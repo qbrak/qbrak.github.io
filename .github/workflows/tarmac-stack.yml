@@ -46,15 +46,19 @@ jobs:
           npm test
 
       - name: Build the game
+        id: game
         run: |
           npm run site
-          # Compare with the committed game. The build writes its own time into game.js, so that is left out.
+          # Compare with the committed game. The build writes its own time into game-*.js, so that is left out.
+          plain() { rm -rf "../$1.plain" && cp -r "../$1" "../$1.plain" && sed -i -E 's/version 20[0-9-]+ [0-9:]+/version/' "../$1.plain"/game*.js; }
           mkdir -p ../committed && git -C .. archive HEAD tarmac-stack | tar x -C ../committed
-          for f in ../committed/tarmac-stack/game.js ../tarmac-stack/game.js; do
-            sed -E 's/version 20[0-9-]+ [0-9:]+/version/' "$f" > "$f.plain"
-          done
-          diff -rq -x game.js ../committed/tarmac-stack ../tarmac-stack && same=yes || same=no
-          rm -r ../committed ../tarmac-stack/game.js.plain
+          mv ../committed/tarmac-stack ../committed-game && rmdir ../committed
+          plain committed-game; plain tarmac-stack
+          diff -rq ../committed-game.plain ../tarmac-stack.plain && same=yes || same=no
+          rm -r ../committed-game.plain ../tarmac-stack.plain
+          # The website publishes the committed game. On main, or when both are the same, that is the one to look at below.
+          if [ "$same" = yes ] || [ "$GITHUB_REF" = refs/heads/main ]; then rm -r ../tarmac-stack && mv ../committed-game ../tarmac-stack; else rm -r ../committed-game; fi
+          echo "same=$same" >> "$GITHUB_OUTPUT"
           if [ "$same" = no ]; then
             echo "::warning::tarmac-stack/ differs from its source. Run 'npm run site' in _tarmac-stack and commit the result before merging to main."
           fi
@@ -75,6 +79,10 @@ jobs:
 
       - name: Check that the game and post render
         run: npm run check-site -- ../_site ../shots
+
+      - name: The published game is the one built from this source
+        if: github.ref == 'refs/heads/main' && steps.game.outputs.same == 'no'
+        run: exit 1
 
       - name: Keep the screenshots
         if: always()

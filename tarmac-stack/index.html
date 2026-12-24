@@ -83,6 +83,7 @@ label{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:15px}la
 <div id="load">Rolling out the tug</div>
 <div id="board" hidden><div class="card"><header><h1>Plan the hangar</h1><button id="bdone" class="go">Done</button></header><div id="blist" role="group" aria-label="Aircraft"></div><canvas id="boardcv" aria-label="Floor plan of the hangar"></canvas><p id="bstat" role="status"></p><div class="row"><button id="bleft">Turn left</button><button id="bright">Turn right</button><button id="bout">Take out</button><button id="bhint">Show one way</button></div></div></div>
 <div id="fault" role="alertdialog" aria-labelledby="faultt" hidden><div class="card"><h2 id="faultt"></h2><p id="faultp"></p><textarea id="faultd" readonly rows="7" aria-label="Error details"></textarea><div class="row"><button id="faultcopy">Copy details</button><button id="faultgo" class="go">Carry on</button></div></div></div>
-<script type="module" src="game.js?v=4b196716c5" onerror="const l=document.getElementById('load');l.textContent='The game file did not load. Check your connection, then tap here to try again.';l.onclick=()=>location.reload()"></script>
-<script>navigator.serviceWorker?.register("sw.js").catch(() => {})</script>
+<script type="module" src="game-4b196716c5.js" onerror="const l=document.getElementById('load');l.textContent='The game file did not load. Check your connection, then tap here to try again.';l.onclick=()=>location.reload()"></script>
+<script>navigator.serviceWorker?.register("sw.js").catch(() => {});
+addEventListener("load", async () => { try { for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) if (new URL(r.url).pathname.startsWith("/tarmac-stack/")) await c.delete(r); } } catch {} })</script>
 </body></html>

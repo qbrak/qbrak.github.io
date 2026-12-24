@@ -26,11 +26,11 @@ const failures = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
 
 // The game loads some parts only when they are needed, so a missing one would not show at the start.
-const folder = join(site, 'tarmac-stack'), files = readdirSync(folder).filter(f => f.endsWith('.js')), named = new Set();
+const folder = join(site, 'tarmac-stack'), files = readdirSync(folder).filter(f => f.endsWith('.js')), named = new Set(), builds = JSON.parse(readFileSync(join(folder, 'builds.json'), 'utf8'));
 for (const f of files) for (const [part] of readFileSync(join(folder, f), 'utf8').matchAll(/part-[\w-]+\.js/g)) named.add(part);
-const parts = files.filter(f => f.startsWith('part-'));
 check([...named].every(f => files.includes(f)), `every part of the game is there (${named.size})`);
-check(parts.every(f => named.has(f)), 'no parts are left over from an older game');
+check(files.every(f => f === 'sw.js' || builds.flat().includes(f)) && builds.flat().every(f => files.includes(f)), `the files are those of the last ${builds.length} builds, no more and no less`);
+check(readFileSync(join(folder, 'index.html'), 'utf8').includes(`src="${builds[0][0]}"`), 'the page loads the newest build');
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROME ?? '/usr/bin/google-chrome',
