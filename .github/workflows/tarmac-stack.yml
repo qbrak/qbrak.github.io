@@ -36,7 +36,7 @@ jobs:
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: 3
+          ruby-version: "3.3" # Liquid 4 does not load on 3.4
           bundler-cache: true
 
       - name: Test the game
