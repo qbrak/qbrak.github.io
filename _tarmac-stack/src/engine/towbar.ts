@@ -1,0 +1,202 @@
+import { solveTyre } from './body.ts';
+import { add, clamp, cross, dot, heading, rad, scale, sub, v3, wrap, yawOf, type V3 } from './math.ts';
+import type { Surface } from './specs.ts';
+import type { Aircraft, Tug } from './vehicles.ts';
+
+/**
+ * Towbar and loose hook.
+ *
+ * Plane end: two pins sit in the holes either side of the nose gear. The bar hinges up and down there, but
+ * swinging it sideways turns the nose wheel, so bar angle is nose gear angle. The bar has its own mass and yaw
+ * motion. Tug end: the bar's ring hangs on the tug's ring with real clearance and pivots freely. Inside that
+ * clearance no force passes; outside it the rings bear on each other and the bar pulls or pushes. Taking up the slack
+ * therefore gives a genuine shock load whose size depends on closing speed and on both vehicles' masses.
+ *
+ * A taildragger uses a triangle bar pinned to both main legs. It cannot swing relative to the aircraft, so the
+ * hook is the only joint, and the unlocked tailwheel casters along behind.
+ *
+ * The hook is one implicit spring-damper contact solved against the exact effective mass of tug, bar and
+ * aircraft, so a 94 kg bar between a 15 t tug and a 168 t aircraft stays stable.
+ */
+/** Why a pin broke: aircraft brakes on, slack taken up too fast, tug braked with the aircraft still rolling, forced past an angle limit, or plain overload. */
+export type PinCause = 'aircraft-brakes' | 'snatch' | 'tug-braked' | 'angle' | 'overload';
+export type HitchEvent = { type: 'pin-axial' | 'pin-turn'; value: number; cause: PinCause; /** Closing speed of the last clunk, m/s. */ closing: number } | { type: 'oversteer' | 'jackknife' | 'clunk' | 'bar-bump'; value: number };
+const TRAIL = 0.07, NOSE_SCRUB = 0.14;
+/** The tug's front ring slides between the two rings on the bar. This far past centre it runs into the bar itself. */
+const THROAT = 0.05;
+/** How crooked the tug may stand to the bar before its ring binds between the bar's two (estimate). */
+export const SQUARE = rad(35);
+
+export class Towbar {
+  /** Yaw rate of the bar over the ground. */ rate = 0;
+  hooked = false; end: 1 | -1 = 1;
+  /** Extra play on top of the real eye-to-pin clearance, in metres of radius. */ extraPlay = 0;
+  /** Signed axial force: positive is tension, negative is compression. */ axial = 0;
+  peak = 0; force = 0; turnMoment = 0;
+  /** Pin position inside the eye, in the bar's own frame (x along the bar, y sideways), in metres. */ pin = { x: 0, y: 0 };
+  aligning = false; private reach = 0; private taut = false; private over = false; private jack = false;
+  private sinceClunk = 9; private closing = 0;
+  readonly events: HitchEvent[] = [];
+  constructor(readonly aircraft: Aircraft, readonly tug: Tug) {}
+
+  get spec() { return this.aircraft.spec.towbar; }
+  /** Ring holes as they are now: wear (`extraPlay`) opens both by the same amount. */
+  get bores() { return { bar: this.spec.eyeBore + this.extraPlay, tug: this.tug.spec.ringBore + this.extraPlay }; }
+  /** Free movement of the joint: the pin's clearance in the bar's rings plus its clearance in the tug's ring. */
+  get play() { const { bar, tug } = this.bores, p = this.tug.spec.pintle; return (bar - p) / 2 + (tug - p) / 2; }
+  /**
+   * Diameter of the largest pin that would pass all three rings with their centres `off` apart: the width of the lens
+   * the holes leave open. The real pin fits exactly while `off` is within `play`, so no pin ever goes in under load.
+   */
+  opening(off: number) { const { bar, tug } = this.bores; return Math.max(0, Math.min(bar, tug, (bar + tug) / 2 - off)); }
+  get yaw() { return this.aircraft.body.yaw + this.aircraft.steer; }
+  get head() { return this.aircraft.towPoint; }
+  get eye(): V3 { const e = add(this.head, scale(heading(this.yaw), this.spec.length)); e.y = this.tug.spec.hitchHeight; return e; }
+  /** Angle between the bar and the tug's hitch direction. */
+  get tugAngle() { return wrap(this.yaw - this.tug.body.yaw - (this.end === 1 ? Math.PI : 0)); }
+
+  /** The angle the tow limit applies to, and the limit itself, in radians. */
+  get limit() { return { angle: !this.aircraft.triangle ? this.aircraft.steer : this.hooked ? this.tugAngle : 0, max: rad(this.aircraft.spec.maxTowAngle) }; }
+
+  /** How far the pintle is from where the crew could swing the eye onto it. */
+  /** Bar not laid out: this aircraft cannot be hooked. */ stowed = false;
+  check(end: 1 | -1) {
+    const d = sub(this.tug.hitch(end), this.head); d.y = 0;
+    const tri = this.aircraft.triangle, miss = Math.hypot(d.x - Math.cos(this.yaw) * this.spec.length, d.z + Math.sin(this.yaw) * this.spec.length);
+    const gap = tri ? miss : Math.hypot(d.x, d.z) - this.spec.length, yaw = yawOf(d), angle = wrap(yaw - this.aircraft.body.yaw);
+    const facing = Math.abs(wrap(yaw - this.tug.body.yaw - (end === 1 ? Math.PI : 0)));
+    const rel = Math.hypot(this.tug.body.vel.x - this.aircraft.body.vel.x, this.tug.body.vel.z - this.aircraft.body.vel.z);
+    return { gap, angle: tri ? 0 : angle, ok: Math.abs(gap) < 0.35 && Math.abs(angle) < rad(this.aircraft.spec.maxTowAngle) * 0.95 && facing < rad(75) && rel < 0.5 };
+  }
+  /**
+   * Where the tug's ring sits relative to the bar's rings, as the driver sees it: `ahead` is how far there is still to
+   * drive (negative when past), `left` how far to the driver's left the bar's rings are. In metres.
+   */
+  ring(end: 1 | -1) {
+    const d = sub(this.eye, this.tug.hitch(end)), f = scale(heading(this.tug.body.yaw), end), ahead = d.x * f.x + d.z * f.z, left = d.x * f.z - d.z * f.x, off = Math.hypot(ahead, left);
+    const c = this.check(end), rel = Math.hypot(this.tug.body.vel.x - this.aircraft.body.vel.x, this.tug.body.vel.z - this.aircraft.body.vel.z);
+    const crooked = wrap(this.yaw - this.tug.body.yaw - (end === 1 ? Math.PI : 0));
+    const opening = this.opening(off), fits = opening >= this.tug.spec.pintle, square = Math.abs(crooked) <= SQUARE, still = rel < 0.03;
+    return { end, ahead, left, off, crooked, /** Gap left by the holes, m. */ opening, fits, square, still, seated: c.ok && fits && square && still };
+  }
+  get closestRing() { const a = this.ring(1), b = this.ring(-1); return a.off <= b.off ? a : b; }
+  /** The unhooked tug is up against the end of this bar, or as good as. */
+  get touching() { const r = this.closestRing; return r.ahead < -THROAT + 0.005 && r.ahead > -THROAT - 0.5 && Math.abs(r.left) < this.tug.spec.width / 2; }
+  /** Bumping: the unhooked tug running into the end of the bar. Load goes through the bar into the nose gear. */
+  private bumping = false;
+  private solveBump(dt: number, I: number) {
+    if (this.stowed) return;
+    const r = this.closestRing, pen = -r.ahead - THROAT, T = this.tug.body, A = this.aircraft.body;
+    if (pen <= 0 || pen > 0.5 || Math.abs(r.left) > this.tug.spec.width / 2) { if (pen < -0.05 || pen > 0.5) this.bumping = false; /* Rocking against the bar is one bump. */ return; }
+    const L = this.spec.length, u = heading(this.yaw), t = v3(u.z, 0, -u.x), n = scale(heading(T.yaw), r.end), Q = this.tug.hitch(r.end), tri = this.aircraft.triangle, P = tri ? this.eye : this.head;
+    const vE = tri ? A.velAt(P) : add(A.velAt(P), scale(t, this.rate * L)), vn = dot(sub(T.velAt(Q), vE), n), b = tri ? 0 : dot(n, t), w = T.invMassAt(Q, n) + A.invMassAt(P, n) + (b * L) ** 2 / I;
+    const k = this.spec.pinAxial / 0.025, c = 2 * 0.4 * Math.sqrt(k / w), soft = 1 / (dt * (c + dt * k)), j = Math.max(0, (vn + pen * dt * k * soft) / (w + soft));
+    if (!this.bumping) { this.bumping = true; this.closing = Math.max(0, vn); this.events.push({ type: 'bar-bump', value: this.closing }); }
+    T.impulse(scale(n, -j), Q); A.impulse(scale(n, j), P); if (!tri) this.rate += (b * L * j) / I;
+  }
+  hook(): boolean {
+    for (const end of [1, -1] as const) {
+      const c = this.check(end); if (!c.ok) continue;
+      const off = this.ring(end).off; this.end = end; this.rate = 0; this.hooked = true;
+      // Close enough for the pin: it drops in where things stand and nothing is pulled about. The offset is just extra slack at first.
+      this.aligning = off > 0.06; if (this.aligning) this.aircraft.steer = c.angle;
+      this.reach = this.aligning ? Math.abs(c.gap) : off; this.peak = 0; this.over = this.jack = false; return true;
+    }
+    return false;
+  }
+  unhook() { this.hooked = false; this.aligning = false; this.axial = this.force = this.turnMoment = 0; this.taut = false; }
+
+  solve(surface: Surface, dt: number) {
+    const a = this.aircraft, A = a.body, L = this.spec.length, I = this.spec.mass * L * L / 3 + 20;
+    // Nose tyres steer with the bar. Their contact patch trails the steering axis slightly.
+    if (a.triangle) { this.solveTriangle(surface, dt); return; }
+    const back = scale(heading(this.yaw), -TRAIL), nose = a.nose;
+    nose.steer = a.steer; solveTyre(A, nose, surface.mu, surface.rolling, dt, back);
+    const s = v3(-heading(this.yaw).z, 0, heading(this.yaw).x);
+    this.rate += cross(back, scale(s, nose.lateral * dt)).y / I;
+
+    this.axial = 0; this.force = 0; this.turnMoment = 0;
+    this.sinceClunk += dt;
+    if (this.hooked) this.solveHook(dt, I); else this.solveBump(dt, I);
+
+    const roll = Math.max(0.02, Math.abs(dot(A.velAt(this.head), heading(this.yaw))));
+    const scrub = surface.mu * nose.load * NOSE_SCRUB * Math.min(1, Math.abs(this.rate) * NOSE_SCRUB * 9 / roll);
+    this.rate -= clamp(this.rate, -scrub * dt / I, scrub * dt / I);
+    if (!this.hooked) this.rate *= Math.exp(-3 * dt);
+    this.solveStops(dt, I);
+    a.steer = wrap(a.steer + (this.rate - A.ang.y) * dt);
+  }
+
+  private solveTriangle(surface: Surface, dt: number) {
+    const a = this.aircraft, A = a.body, tail = a.nose, v = A.velAt(A.world(tail.at)), speed = Math.hypot(v.x, v.z);
+    // The tailwheel swivels to trail whichever way the tail is moving.
+    if (speed > 0.01) this.caster += clamp(wrap(yawOf(v) - A.yaw - this.caster), -1, 1) * Math.min(1, speed * dt / 0.15);
+    tail.steer = this.caster; solveTyre(A, tail, surface.mu, surface.rolling, dt);
+    a.steer = 0; this.rate = A.ang.y; this.axial = this.force = this.turnMoment = 0;
+    this.sinceClunk += dt;
+    if (this.hooked) { this.solveHook(dt, Infinity); if (this.hooked) this.solveStops(dt, A.inertia.y); } else this.solveBump(dt, Infinity);
+    this.rate = A.ang.y;
+  }
+  /** Tailwheel angle, for taildraggers. */ caster = 0;
+
+  private solveHook(dt: number, I: number) {
+    const A = this.aircraft.body, T = this.tug.body, L = this.spec.length;
+    const u = heading(this.yaw), t = v3(u.z, 0, -u.x), P = this.head, Q = this.tug.hitch(this.end);
+    const E = add(P, scale(u, L)), d = v3(Q.x - E.x, 0, Q.z - E.z), dist = Math.hypot(d.x, d.z);
+    this.pin.x = dot(d, u); this.pin.y = dot(d, t);
+    if (this.aligning) { this.reach = Math.max(0, this.reach - 0.2 * dt); if (dist <= this.play * 1.05) this.aligning = false; }
+    else if (this.reach > 0) { this.reach = Math.min(this.reach, Math.max(dist, this.play)); if (Math.abs(this.tug.forwardSpeed) > 0.05) this.reach -= 0.01 * dt; if (this.reach <= this.play) this.reach = 0; }
+    const play = Math.max(this.play, this.reach), pen = dist - play;
+    if (pen <= 0) { this.taut = false; return; }
+    const n = scale(d, 1 / dist), tri = this.aircraft.triangle;
+    // A triangle bar is part of the airframe, so load goes in at the eye. A plain bar passes load through the nose gear.
+    const hold = tri ? E : P, vE = tri ? A.velAt(E) : add(A.velAt(P), scale(t, this.rate * L));
+    const vn = dot(sub(T.velAt(Q), vE), n), b = dot(n, t);
+    const w = T.invMassAt(Q, n) + A.invMassAt(hold, n) + (b * L) ** 2 / I;
+    // The bar's shock absorber and the hitch together give about 25 mm at the pin's shear load (estimate).
+    const k = this.spec.pinAxial / 0.025, c = 2 * 0.3 * Math.sqrt(k / w);
+    const soft = 1 / (dt * (c + dt * k)), bias = pen * dt * k * soft;
+    let j = Math.max(0, (vn + bias) / (w + soft));
+    if (this.aligning) j = Math.min(j, this.spec.pinAxial * 0.08 * dt);
+    if (!this.taut && !this.aligning) { this.sinceClunk = 0; this.closing = Math.abs(vn); }
+    if (!this.taut && !this.aligning && Math.abs(vn) > 0.03) this.events.push({ type: 'clunk', value: Math.abs(vn) });
+    this.taut = true;
+    T.impulse(scale(n, -j), Q); A.impulse(scale(n, j), hold); if (!tri) this.rate += (b * L * j) / I;
+    this.force = j / dt; this.axial = dot(n, u) * this.force;
+    this.peak = Math.max(this.peak, Math.abs(this.axial));
+    if (Math.abs(this.axial) > this.spec.pinAxial) this.shear('pin-axial', Math.abs(this.axial));
+  }
+  private shear(type: 'pin-axial' | 'pin-turn', value: number) {
+    const cause: PinCause = type === 'pin-turn' ? 'angle' : this.aircraft.parkingBrake ? 'aircraft-brakes' : this.tug.brake > 0.3 ? 'tug-braked' : this.sinceClunk < 0.25 && this.closing > 0.15 ? 'snatch' : 'overload';
+    this.unhook(); this.events.push({ type, value, cause, closing: this.closing });
+  }
+
+  /** Nose gear travel limit, and the bar folding against the tug bumper. */
+  private solveStops(dt: number, I: number) {
+    const A = this.aircraft.body, T = this.tug.body, limit = rad(this.aircraft.spec.maxTowAngle);
+    const stop = (excess: number, relRate: number, invI: number) => {
+      const w = 1 / I + invI, k = this.spec.pinTurn / rad(2), c = 2 * Math.sqrt(k / w), g = 1 / (dt * (c + dt * k));
+      return -(relRate + excess * dt * k * g) / (w + g);
+    };
+    const tri = this.aircraft.triangle, s = tri ? this.tugAngle : this.aircraft.steer, over = Math.abs(s) - limit;
+    if (tri) {
+      if (over > 0 && !this.over) this.events.push({ type: 'oversteer', value: Math.abs(s) });
+      if (over > 0) this.over = true; else if (over < -rad(3)) this.over = false;
+    } else if (over > 0) {
+      const j = stop(Math.sign(s) * over, this.rate - A.ang.y, 1 / A.inertia.y);
+      if (j * s < 0) { this.rate += j / I; A.yawImpulse(-j); this.turnMoment = Math.abs(j / dt); }
+      if (!this.over) this.events.push({ type: 'oversteer', value: Math.abs(s) });
+      this.over = true;
+    } else if (over < -rad(3)) this.over = false;
+    if (this.hooked) {
+      const f = this.tugAngle, fold = Math.abs(f) - rad(85);
+      if (fold > 0) {
+        const j = stop(Math.sign(f) * fold, this.rate - T.ang.y, 1 / T.inertia.y);
+        if (j * f < 0) { if (tri) A.yawImpulse(j); else this.rate += j / I; T.yawImpulse(-j); this.turnMoment = Math.max(this.turnMoment, Math.abs(j / dt)); }
+        if (!this.jack) this.events.push({ type: 'jackknife', value: Math.abs(f) });
+        this.jack = true;
+      } else if (fold < -rad(5)) this.jack = false;
+      if (this.turnMoment > this.spec.pinTurn) this.shear('pin-turn', this.turnMoment);
+    }
+  }
+}

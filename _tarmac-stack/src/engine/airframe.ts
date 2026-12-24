@@ -1,0 +1,154 @@
+import type { AircraftSpec } from './specs.ts';
+import { rad, v3, type V3 } from './math.ts';
+
+/**
+ * Parametric airframe. One description feeds both the collision hulls and the rendered mesh, so what you
+ * see is what touches. Local frame: origin on the ground between the main wheels, +X nose, +Y up, +Z right.
+ */
+export interface Ring { x: number; y: number; ry: number; rz: number }
+export interface Panel { name: string; root: Section; tip: Section }
+export interface Section { le: V3; chord: number; thick: number; up: V3 }
+export interface Part { name: string; points: V3[] }
+
+export const noseX = (s: AircraftSpec) => (s.taildragger ? 0 : s.wheelbase) + s.noseOverhang;
+/** Forward position of the towbar head: the nose gear, or the main gear for a triangle bar. */
+export const headX = (s: AircraftSpec) => (s.taildragger ? 0 : s.wheelbase);
+/** Pitches level-attitude geometry to the way a taildragger sits on the ground. */
+export function sit(s: AircraftSpec, p: V3): V3 {
+  if (!s.taildragger) return p;
+  const a = rad(s.taildragger), c = Math.cos(a), k = Math.sin(a), y0 = s.gear.mainR;
+  return v3(p.x * c - (p.y - y0) * k, y0 + p.x * k + (p.y - y0) * c, p.z);
+}
+export const tailX = (s: AircraftSpec) => noseX(s) - s.length;
+
+export function fuselageRings(s: AircraftSpec, n = 14): Ring[] {
+  const f = s.fuselage, R = f.height / 2, W = f.width / 2, nx = noseX(s), tx = tailX(s), out: Ring[] = [];
+  if (f.profile) {
+    const st = f.profile, N = st.length;
+    // One smooth curve through the stations that never overshoots them, so the skin has no creases (Fritsch and Carlson slopes).
+    const d = (i: number, k: number) => (st[i + 1][k] - st[i][k]) / (st[i + 1][0] - st[i][0]), hs = (i: number) => st[i + 1][0] - st[i][0];
+    const slope = (i: number, k: number) => { if (i === 0) return d(0, k); if (i === N - 1) return d(N - 2, k); const a = d(i - 1, k), b = d(i, k); if (a * b <= 0) return 0; const p = 2 * hs(i) + hs(i - 1), q = hs(i) + 2 * hs(i - 1); return (p + q) / (p / a + q / b); };
+    for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < 4; j++) {
+      const u = j / 4, u2 = u * u, u3 = u2 * u, mix = (k: number) => (2 * u3 - 3 * u2 + 1) * st[i][k] + (u3 - 2 * u2 + u) * hs(i) * slope(i, k) + (3 * u2 - 2 * u3) * st[i + 1][k] + (u3 - u2) * hs(i) * slope(i + 1, k);
+      out.push({ x: nx - (st[i][0] + (st[i + 1][0] - st[i][0]) * u), y: (mix(1) + mix(2)) / 2, ry: (mix(2) - mix(1)) / 2, rz: mix(3) / 2 });
+    }
+    const l = st[st.length - 1]; out.push({ x: nx - l[0], y: (l[1] + l[2]) / 2, ry: (l[2] - l[1]) / 2, rz: l[3] / 2 });
+    return out;
+  }
+  for (let i = 0; i <= n; i++) {
+    const t = 1 - Math.cos((i / n) * Math.PI / 2), k = Math.pow(1 - (1 - t) ** 2, 0.6);
+    out.push({ x: nx - t * f.noseLen, y: f.centreY - 0.28 * R * (1 - t) ** 2, ry: Math.max(0.02, R * k), rz: Math.max(0.02, W * k) });
+  }
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, k = 1 - 0.93 * Math.pow(t, 1.75);
+    out.push({ x: tx + f.tailLen * (1 - t), y: f.centreY + R * 0.68 * Math.pow(t, 1.7), ry: R * k, rz: W * k });
+  }
+  return out;
+}
+
+const UP = v3(0, 1, 0);
+export function panels(s: AircraftSpec): Panel[] {
+  const out: Panel[] = [], w = s.wing, half = s.span / 2 - (w.winglet ? 0.35 : 0);
+  const f = s.fuselage;
+  for (const side of [-1, 1]) {
+    const tag = side < 0 ? 'left' : 'right';
+    const tipY = w.y + half * Math.tan(rad(w.dihedral)), tipX = w.rootLeX - half * Math.tan(rad(w.sweep));
+    const tip: Section = { le: v3(tipX, tipY, side * half), chord: w.tipChord, thick: 0.1, up: UP };
+    out.push({ name: `${tag} wing`, root: { le: v3(w.rootLeX, w.y, 0), chord: w.rootChord, thick: 0.13, up: UP }, tip });
+    if (w.winglet) out.push({
+      name: `${tag} wingtip`, root: tip,
+      tip: { le: v3(tipX - w.winglet * 0.75, tipY + w.winglet, side * s.span / 2), chord: 0.55, thick: 0.08, up: v3(0, 0, side) },
+    });
+    const st = s.stab, sh = st.span / 2, high = st.y > s.height * 0.85, stX = st.rootAt !== undefined ? noseX(s) - st.rootAt : tailX(s) + st.rootChord + sh * Math.tan(rad(st.sweep)) * 0.25 + (high ? 0 : s.length * 0.02);
+    const stTip = Math.max(tailX(s) + st.tipChord, stX - sh * Math.tan(rad(st.sweep)));
+    out.push({
+      name: `${tag} tailplane`, root: { le: v3(stX, st.y, 0), chord: st.rootChord, thick: 0.1, up: UP },
+      tip: { le: v3(stTip, st.y + sh * (st.dihedral !== undefined ? Math.tan(rad(st.dihedral)) : st.y > s.height * 0.6 || s.length < 13 ? 0 : 0.1), side * sh), chord: st.tipChord, thick: 0.09, up: UP },
+    });
+  }
+  if (s.canard) for (const side of [-1, 1]) {
+    const c = s.canard;
+    out.push({ name: `${side < 0 ? 'left' : 'right'} foreplane`, root: { le: v3(c.x, c.y, 0), chord: c.rootChord, thick: 0.12, up: UP }, tip: { le: v3(c.x - 0.12, c.y - 0.08, side * c.span / 2), chord: c.tipChord, thick: 0.12, up: UP } });
+  }
+  if (w.strut) for (const side of [-1, 1]) {
+    const z = side * s.span * 0.24, y = w.y + Math.abs(z) * Math.tan(rad(w.dihedral));
+    out.push({ name: `${side < 0 ? 'left' : 'right'} strut`, root: { le: v3(w.rootLeX - 0.4, f.profile ? 1.15 : f.centreY, side * f.width * 0.4), chord: 0.28, thick: 0.3, up: UP }, tip: { le: v3(w.rootLeX - 0.45, y, z), chord: 0.28, thick: 0.3, up: UP } });
+  }
+  const top = s.fin.top ?? s.height, tail = f.profile?.[f.profile.length - 2];
+  const fin = s.fin, base = tail ? (tail[1] + tail[2] * 2) / 3 : f.centreY + f.height * 0.36, h = top - base;
+  const finTipLe = fin.tipAt !== undefined ? noseX(s) - fin.tipAt : tailX(s) + fin.tipChord + 0.15;
+  out.push({
+    name: 'fin', root: { le: v3(Math.max(finTipLe + h * Math.tan(rad(fin.sweep)), tailX(s) + fin.rootChord), base, 0), chord: fin.rootChord, thick: 0.1, up: v3(0, 0, 1) },
+    tip: { le: v3(finTipLe, top, 0), chord: fin.tipChord, thick: 0.09, up: v3(0, 0, 1) },
+  });
+  return out;
+}
+
+/** Closed aerofoil loop, starting at the trailing edge. */
+export function sectionPoints(c: Section, n = 9): V3[] {
+  const top: V3[] = [], bottom: V3[] = [];
+  for (let i = 0; i <= n; i++) {
+    const u = (1 - Math.cos((i / n) * Math.PI)) / 2;
+    const t = 5 * c.thick * c.chord * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
+    const at = (k: number) => v3(c.le.x - u * c.chord + 0, c.le.y + c.up.y * t * k, c.le.z + c.up.z * t * k);
+    top.push(at(1.15)); if (i > 0 && i < n) bottom.push(at(-0.85));
+  }
+  return [...top.reverse(), ...bottom];
+}
+
+const ellipse = (r: Ring, n: number) => Array.from({ length: n }, (_, i) => {
+  const a = (i / n) * 2 * Math.PI; return v3(r.x, r.y + Math.sin(a) * r.ry, Math.cos(a) * r.rz);
+});
+
+export function mainGearX(s: AircraftSpec): number[] {
+  return Array.from({ length: s.gear.mainAxles }, (_, i) => (i - (s.gear.mainAxles - 1) / 2) * s.gear.axleGap);
+}
+
+export const propX = (s: AircraftSpec) => {
+  const e = s.engines; return e.z === 0 ? noseX(s) - 0.3 : e.pusher ? e.x - e.length / 2 - 0.18 : e.x + e.length / 2 + 0.18;
+};
+
+/** The duct of a tail engine, from the intake lip back into the base of the fin. */
+export function centreDuct(s: AircraftSpec): Ring[] {
+  const c = s.engines.centre; if (!c) return [];
+  return [[0, 0, 0.94, 0.94], [0.04, 0, 1.03, 1.03], [0.2, -0.05, 1.1, 1.04], [0.55, -0.18, 1.2, 0.86], [0.8, -0.4, 1.2, 0.56], [1, -0.62, 1.05, 0.26]].map(([u, dy, ry, rz]) => ({ x: c.x - u * c.duct, y: c.y + dy, ry: c.r * ry, rz: c.r * rz }));
+}
+
+/** Convex pieces for collision, each named so the game can say what hit what. */
+export function collisionParts(s: AircraftSpec): Part[] {
+  const rings = fuselageRings(s, 6), parts: Part[] = [], n = rings.length - 1, chunks = s.fuselage.profile ? 6 : 0;
+  if (chunks) for (let i = 0; i < chunks; i++) {
+    const a = Math.round(i * n / chunks), b = Math.round((i + 1) * n / chunks);
+    parts.push({ name: i === 0 ? 'nose' : i === chunks - 1 ? 'tail cone' : 'fuselage', points: rings.slice(a, b + 1).flatMap(r => ellipse(r, 12)) });
+  } else {
+    parts.push({ name: 'nose', points: rings.slice(0, 7).flatMap(r => ellipse(r, 12)) });
+    parts.push({ name: 'fuselage', points: [rings[6], rings[7]].flatMap(r => ellipse(r, 14)) });
+    parts.push({ name: 'tail cone', points: rings.slice(7).flatMap(r => ellipse(r, 10)) });
+  }
+  for (const p of panels(s)) parts.push({ name: p.name, points: [...sectionPoints(p.root, 5), ...sectionPoints(p.tip, 5)] });
+  const e = s.engines;
+  for (const side of e.z ? [-1, 1] : [0]) {
+    const tag = side < 0 ? 'left ' : side > 0 ? 'right ' : '';
+    const disc = (x0: number, x1: number, r: number, n: number) => [x0, x1].flatMap(x => ellipse({ x, y: e.y, ry: r, rz: r }, n)).map(p => v3(p.x, p.y, p.z + side * e.z));
+    if (side) parts.push({ name: `${tag}engine`, points: disc(e.x + e.length / 2, e.x - e.length / 2, e.r, 10) });
+    if (e.prop) { const x = propX(s); parts.push({ name: `${tag}propeller`, points: disc(x - 0.08, x + 0.08, e.prop / 2, 14) }); }
+  }
+  if (e.centre) parts.push({ name: 'centre engine', points: centreDuct(s).flatMap(r => ellipse(r, 10)) });
+  for (const side of [-1, 1]) {
+    const tag = side < 0 ? 'left' : 'right';
+    const gx = mainGearX(s), r = s.gear.mainR, hw = Math.min(0.45, r * 0.75), z = side * s.track / 2, box: V3[] = [];
+    for (const x of [gx[0] - r, gx[gx.length - 1] + r]) for (const y of [Math.min(0.1, r * 0.3), r * 2]) for (const dz of [-hw, hw]) box.push(v3(x, y, z + dz));
+    parts.push({ name: `${tag} main gear`, points: box });
+  }
+  if (s.taildragger) for (const p of parts) p.points = p.points.map(q => sit(s, q));
+  return parts;
+}
+
+export interface Footprint { name: string; points: V3[] }
+/** Collision pieces with the wings and tail cut into short lengths, so that each piece spans little height. */
+export function clearanceParts(s: AircraftSpec, cuts = 4): Footprint[] {
+  const flat = panels(s), names = new Set(flat.map(p => p.name)), out: Footprint[] = collisionParts(s).filter(p => !names.has(p.name));
+  const mix = (a: number, b: number, t: number) => a + (b - a) * t, at = (p: Panel, t: number): Section => ({ le: v3(mix(p.root.le.x, p.tip.le.x, t), mix(p.root.le.y, p.tip.le.y, t), mix(p.root.le.z, p.tip.le.z, t)), chord: mix(p.root.chord, p.tip.chord, t), thick: mix(p.root.thick, p.tip.thick, t), up: p.root.up });
+  for (const p of flat) { const n = p.name === 'fin' ? 2 : cuts; for (let i = 0; i < n; i++) out.push({ name: p.name, points: [...sectionPoints(at(p, i / n), 3), ...sectionPoints(at(p, (i + 1) / n), 3)].map(q => sit(s, q)) }); }
+  return out;
+}

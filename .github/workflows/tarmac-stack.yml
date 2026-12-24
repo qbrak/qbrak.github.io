@@ -1,0 +1,78 @@
+name: "Tarmac Stack"
+
+# Builds the site with this branch's game in it and checks that both render. Never deploys.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "tarmac-stack-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: _tarmac-stack
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: _tarmac-stack/package-lock.json
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: 3
+          bundler-cache: true
+
+      - name: Test the game
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Build the game
+        run: |
+          npm run site
+          if [ -n "$(git status --porcelain ../tarmac-stack)" ]; then
+            echo "::warning::tarmac-stack/ differs from its source. Run 'npm run site' in _tarmac-stack and commit the result before merging to main."
+          fi
+
+      - name: Build the site
+        working-directory: .
+        run: bundle exec jekyll b -d _site
+        env:
+          JEKYLL_ENV: "production"
+
+      - name: Check links
+        working-directory: .
+        run: |
+          bundle exec htmlproofer _site \
+            --disable-external=true \
+            --enforce-https=false \
+            --ignore-urls "/^http:\/\/127.0.0.1/,/^http:\/\/0.0.0.0/,/^http:\/\/localhost/"
+
+      - name: Check that the game and post render
+        run: npm run check-site -- ../_site ../shots
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tarmac-stack-screenshots
+          path: shots
+          if-no-files-found: ignore
