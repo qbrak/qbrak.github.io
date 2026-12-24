@@ -26,8 +26,10 @@ export interface AircraftSpec {
   wing: { rootLeX: number; y: number; rootChord: number; tipChord: number; sweep: number; dihedral: number; winglet: number; strut?: boolean };
   canard?: { x: number; y: number; span: number; rootChord: number; tipChord: number };
   engines: EngineSpec;
-  fin: { rootChord: number; tipChord: number; sweep: number; top?: number; /** Leading edge at the tip, metres aft of the nose, where the fin does not end flush with the tail. */ tipAt?: number };
+  fin: { rootChord: number; tipChord: number; sweep: number; top?: number; /** Leading edge at the tip, metres aft of the nose, where the fin does not end flush with the tail. */ tipAt?: number; /** Two fins side by side: distance of each root from the centre line, degrees it leans out, height of the root and its leading edge in metres aft of the nose. */ pair?: { z: number; cant: number; base: number; rootAt: number } };
   stab: { span: number; rootChord: number; tipChord: number; sweep: number; y: number; /** Degrees. Negative droops towards the tips. */ dihedral?: number; /** Leading edge at the centre line, metres aft of the nose. */ rootAt?: number; /** The two halves are the whole tail: no fin. */ vee?: boolean };
+  /** Wing root extension along the body, as a plain taper: leading edge in metres aft of the nose at the centre line and at `z`, both ending at `to`. */ strake?: { from: number; at: number; to: number; z: number; y: number };
+  /** Fuel tanks slung under the wings (mirrored) or the body (z = 0). Centre of each. */ pods?: { name: string; x: number; y: number; z: number; r: number; length: number }[];
   gear: { mainR: number; noseR: number; mainAxles: number; axleGap: number; /** Two wheels side by side on each main leg. */ dual?: boolean };
   towbar: TowbarSpec;
 }
@@ -171,6 +173,18 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     fin: { rootChord: 2.9, tipChord: 1.15, sweep: 38 }, stab: { span: 6.55, rootChord: 1.5, tipChord: 0.75, sweep: 8, y: 2.75 },
     gear: { mainR: 0.28, noseR: 0.23, mainAxles: 1, axleGap: 0, dual: false }, towbar: bar(7212, 3.3, 32, 0.064),
   },
+  // Span, length, height, tail span, wheelbase, track, tyres and weights: Jane's, Cessna 560 Citation Encore (janes.migavia.com). The
+  // track is 3.7 ft less than on the older 560s, because the Encore has trailing-link main gear. Side profile, nose overhang, wing and tail
+  // chords and engine position are estimates, the chords fitted to the published areas. No towing limit for the Encore itself was found.
+  c56e: {
+    id: 'c56e', name: 'Cessna Citation Encore', group: 'Jets', length: 14.9, span: 16.48, height: 4.63, wheelbase: 6.13, track: 4.05,
+    noseOverhang: 2, oew: 4590, mtow: 7543, maxTowAngle: 90, limitSource: `Citations in ${LIST}`,
+    fuselage: { width: 1.63, height: 1.65, centreY: 1.43, noseLen: 3.2, tailLen: 5.5, profile: [[0, 0.96, 1, 0.04], [0.02, 0.895, 1.065, 0.18], [0.09, 0.81, 1.155, 0.37], [0.25, 0.75, 1.23, 0.54], [0.6, 0.67, 1.36, 0.84], [1.1, 0.62, 1.49, 1.1], [1.8, 0.6, 1.61, 1.33], [2.4, 0.6, 1.7, 1.47], [2.75, 0.6, 1.93, 1.53], [3.15, 0.6, 2.15, 1.58], [3.6, 0.6, 2.24, 1.62], [4.4, 0.6, 2.25, 1.63], [9.2, 0.62, 2.25, 1.63], [11, 0.92, 2.25, 1.32], [12.7, 1.38, 2.22, 0.86], [14, 1.8, 2.17, 0.42], [14.9, 2.02, 2.12, 0.08]] },
+    wing: { rootLeX: 2, y: 0.85, rootChord: 2.55, tipChord: 1.08, sweep: 5, dihedral: 4, winglet: 0 },
+    engines: { x: -2.15, y: 1.86, z: 1.34, r: 0.44, length: 2.5, pylon: 'body' },
+    fin: { rootChord: 2.65, tipChord: 1.2, sweep: 33 }, stab: { span: 6.55, rootChord: 1.6, tipChord: 0.8, sweep: 11, y: 2.42, dihedral: 9, rootAt: 12.55 },
+    gear: { mainR: 0.279, noseR: 0.229, mainAxles: 1, axleGap: 0, dual: false }, towbar: bar(7543, 3.3, 32, 0.064),
+  },
   c750: {
     id: 'c750', name: 'Cessna Citation X', group: 'Jets', length: 22.04, span: 19.39, height: 5.85, wheelbase: 8.9, track: 3.25,
     noseOverhang: 2.9, oew: 9798, mtow: 16375, maxTowAngle: 90, limitSource: `${XLS}, and ${LIST}`,
@@ -190,6 +204,21 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     engines: { x: -2.95, y: 2.97, z: 1.87, r: 0.57, length: 3.15, pylon: 'body', centre: { x: -1.25, y: 4.27, r: 0.49, duct: 5.7 } },
     fin: { rootChord: 3.9, tipChord: 1.25, sweep: 41, tipAt: 18.05 }, stab: { span: 7.72, rootChord: 2.35, tipChord: 1.2, sweep: 36, y: 4.87, dihedral: -6.4, rootAt: 16.25 },
     gear: { mainR: 0.368, noseR: 0.222, mainAxles: 1, axleGap: 0 }, towbar: bar(20640, 4.4, 66),
+  },
+  // Two-seat Navy Hornet. Length, span, height, track, wheelbase, tail span and weights: fas.org (F/A-18C/D). Body, wing and fin
+  // outlines are measured off a three-view drawing at getoutlines.com, which matches the published spans to 2%. Where the wheels
+  // sit under the body, their size and the tanks are estimates. The steering turns 75 degrees each way in its high mode, but no
+  // towing limit was found, so 75 is an estimate too. The Navy's adjustable towbar comes in four lengths; 6.1 m is an estimate.
+  f18: {
+    id: 'f18', name: 'F/A-18D Hornet', group: 'Jets', length: 17.07, span: 11.43, height: 4.66, wheelbase: 5.42, track: 3.11,
+    noseOverhang: 5.6, oew: 10810, mtow: 25401, maxTowAngle: 75,
+    fuselage: { width: 2.3, height: 1.75, centreY: 2.05, noseLen: 3.6, tailLen: 5, profile: [[0, 1.96, 2.02, 0.04], [0.4, 1.8, 2.2, 0.38], [1.8, 1.62, 2.6, 0.86], [3.6, 1.56, 2.9, 1.04], [4.6, 1.55, 3.38, 1.1], [6, 1.53, 3.62, 1.18], [7.9, 1.48, 3.25, 1.5], [9.2, 1.32, 3.1, 2.5], [11.8, 1.22, 2.82, 2.35], [14.2, 1.22, 2.5, 2.1], [15.6, 1.45, 2.3, 1.75], [16.78, 1.58, 2.18, 1.5]] },
+    wing: { rootLeX: 2.87, y: 2.15, rootChord: 4.65, tipChord: 1.75, sweep: 25.3, dihedral: -3, winglet: 0 },
+    strake: { from: 3.5, at: 6.4, to: 11.5, z: 1.32, y: 2.35 },
+    pods: [{ name: 'wing tank', x: 0.3, y: 1.33, z: 2.24, r: 0.37, length: 4.6 }, { name: 'belly tank', x: 2.0, y: 0.94, z: 0, r: 0.37, length: 4.6 }],
+    engines: { x: -4.5, y: 1.88, z: 0.46, r: 0.37, length: 2.5 },
+    fin: { rootChord: 2.95, tipChord: 1.1, sweep: 42, tipAt: 13.85, pair: { z: 1.0, cant: 20, base: 2.4, rootAt: 11.75 } }, stab: { span: 6.58, rootChord: 3.2, tipChord: 0.95, sweep: 46, y: 1.95, dihedral: -2, rootAt: 12.7 },
+    gear: { mainR: 0.38, noseR: 0.28, mainAxles: 1, axleGap: 0, dual: false }, towbar: bar(25401, 6.1, 60),
   },
   glex: {
     id: 'glex', name: 'Bombardier Global Express', group: 'Jets', length: 30.3, span: 28.65, height: 7.57, wheelbase: 12.75, track: 4.06,

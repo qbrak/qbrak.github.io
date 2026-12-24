@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { buildEncore, type OwnModel } from './encore.ts';
 import { addExhausts } from './exhausts.ts';
+import { buildHornet, CANOPY_OPEN } from './hornet-mesh.ts';
 import { centreDuct, fuselageRings, mainGearX, noseX, panels, propX, rad, sectionPoints, tailX, type Aircraft, type AircraftSpec, type Panel, type Ring } from '../engine/index.ts';
 
 /** Paint schemes. Windows are distances aft of the nose, in metres. */
@@ -92,9 +94,16 @@ const cyl = (r: number, a: THREE.Vector3, b: THREE.Vector3, mat: THREE.Material)
 };
 export { cyl, std, metal, dark, rubber };
 
+/** Aircraft drawn by a file of their own instead of the shared shapes below. */
+const OWN: Record<string, (s: AircraftSpec) => OwnModel> = { c56e: buildEncore };
+
 export class AircraftMesh {
   readonly root = new THREE.Group(); private noseGear = new THREE.Group(); private wheels: { m: THREE.Object3D; r: number }[] = []; private chocks = new THREE.Group(); private roll = 0; private last = { x: 0, z: 0 };
+  private canopy: THREE.Object3D | null = null;
   constructor(readonly a: Aircraft) {
+    if (a.spec.id === 'f18') { const h = buildHornet(a.spec); this.root.add(h.body, this.noseGear, this.chocks); this.noseGear.position.x = a.spec.wheelbase; this.noseGear.add(h.nose); this.noseGear.userData.moves = this.chocks.userData.moves = true; this.wheels = h.wheels; for (const w of h.wheels) w.m.userData.moves = true; this.chocks.add(...h.chocks); this.canopy = h.canopy; h.canopy.rotation.z = a.parkingBrake ? CANOPY_OPEN : 0; return; }
+    const own = OWN[a.spec.id]?.(a.spec);
+    if (own) { this.root.add(own.body, this.chocks); this.chocks.userData.moves = true; own.noseGear.position.x = a.spec.wheelbase; this.root.add(this.noseGear = own.noseGear); this.wheels = own.wheels; this.lights(own.body, a.spec); for (const side of [-1, 1]) this.chock(a.spec, side * a.spec.track / 2, a.spec.gear.mainR); return; }
     const s = a.spec, look = LOOKS[s.id] ?? LOOKS.v35, frame = new THREE.Group(), white = std(look.base, 0.35, 0.05), tail = std(look.tail, 0.35, 0.05), wingMat = std(s.group === 'Airliners' || s.group === 'Jets' ? '#c3c9cf' : look.base, 0.4, 0.15);
     this.root.add(frame);
     if (s.taildragger) { const r = rad(s.taildragger); frame.rotation.z = r; frame.position.set(Math.sin(r) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(r)), 0); }
@@ -145,6 +154,9 @@ export class AircraftMesh {
   private lights(f: THREE.Group, s: AircraftSpec) {
     for (const p of panels(s)) if (p.name.endsWith(s.wing.winglet ? 'wingtip' : ' wing')) { const left = p.name.startsWith('left'), m = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.05, s.span * 0.003), 8, 6), new THREE.MeshBasicMaterial({ color: left ? '#ff3b30' : '#2ee86b' })); m.position.set(p.tip.le.x + 0.02, p.tip.le.y, p.tip.le.z); f.add(m); }
   }
+  private chock(s: AircraftSpec, z: number, width: number) {
+    const g = s.gear; for (const d of [-1, 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(g.mainR * 0.42, g.mainR * 0.42, width, 3), std('#f2c21a', 0.8)); c.rotation.set(Math.PI / 2, 0, 0); c.rotation.order = 'YXZ'; c.position.set(d * (g.mainR * 1.12) + (d < 0 ? mainGearX(s)[0] : mainGearX(s).at(-1)!), g.mainR * 0.2, z); this.chocks.add(c); }
+  }
   private gear(f: THREE.Group, s: AircraftSpec) {
     const g = s.gear, top = s.wing.y > s.fuselage.centreY ? (s.engines.prop && s.engines.z > 3.5 && s.track > 6 ? s.engines.y : s.fuselage.centreY * 0.8) : s.wing.y;
     for (const side of [-1, 1]) {
@@ -154,7 +166,7 @@ export class AircraftMesh {
       if (big) this.root.add(cyl(g.mainR * 0.22, new THREE.Vector3(-g.axleGap * 1.1, g.mainR, z), new THREE.Vector3(g.axleGap * 1.1, g.mainR, z), metal));
       if (s.length > 25) { const d = new THREE.Mesh(new THREE.BoxGeometry(g.mainR * 1.6, top * 0.5, 0.05), std('#dfe2e5')); d.position.set(0, top * 0.68, z + side * g.mainR * 0.5); d.castShadow = true; this.root.add(d); }
       for (const x of mainGearX(s)) for (const o of dual ? [-0.75, 0.75] : [0]) { const q = wheel(g.mainR, w); q.position.set(x, g.mainR, z + o * w * 1.15); this.root.add(q); this.wheels.push({ m: q, r: g.mainR }); }
-      for (const d of [-1, 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(g.mainR * 0.42, g.mainR * 0.42, w * (dual ? 3 : 1.8), 3), std('#f2c21a', 0.8)); c.rotation.set(Math.PI / 2, 0, 0); c.rotation.order = 'YXZ'; c.position.set(d * (g.mainR * 1.12) + (d < 0 ? mainGearX(s)[0] : mainGearX(s).at(-1)!), g.mainR * 0.2, z); this.chocks.add(c); }
+      this.chock(s, z, w * (dual ? 3 : 1.8));
     }
     this.noseGear.position.set(s.wheelbase, 0, 0); this.root.add(this.noseGear); void f;
     const h = s.taildragger ? g.noseR * 2.6 : s.fuselage.profile ? Math.max(1.15, s.fuselage.centreY - s.fuselage.height * 0.42) : s.fuselage.centreY - s.fuselage.height * 0.35, dual = g.dual !== false && s.length > 14.6 && !s.taildragger;
@@ -168,5 +180,7 @@ export class AircraftMesh {
     const f = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) }, d = (b.pos.x - this.last.x) * f.x + (b.pos.z - this.last.z) * f.z; this.last = { x: b.pos.x, z: b.pos.z };
     if (Math.abs(d) < 2) this.roll -= d; for (const w of this.wheels) w.m.rotation.z = this.roll / w.r;
     this.noseGear.rotation.y = this.a.triangle ? caster + Math.PI : this.a.steer; this.chocks.visible = this.a.parkingBrake;
+    // The canopy stands open while the aircraft is chocked and shuts for the tow.
+    if (this.canopy) { const to = this.a.parkingBrake ? CANOPY_OPEN : 0, r = this.canopy.rotation; r.z += Math.max(-0.008, Math.min(0.008, to - r.z)); }
   }
 }

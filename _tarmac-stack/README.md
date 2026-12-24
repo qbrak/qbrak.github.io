@@ -65,7 +65,7 @@ This is a game. Use the aircraft's own placard and manual for real towing.
 
 ## Stack the hangar
 
-Five hangars, 3 to 7 aircraft (`STACKS` in `src/game/levels.ts`). `src/game/stacks.json` holds one proven arrangement and
+Six hangars, 3 to 7 aircraft (`STACKS` in `src/game/levels.ts`). `src/game/stacks.json` holds one proven arrangement and
 order for each, found by `scripts/stack.ts`; the tests check that every aircraft goes straight in, in that order, and that
 its tug gets out. The player is free to do it another way.
 
@@ -93,6 +93,13 @@ Sound asks for the `playback` audio session so an iPhone's silent switch does no
 
 The Bonanza is the V-tail V35B. Its size, weights, track and tail span are published figures; the wheelbase, V angle and side profile are estimates. Its job is still stored as `shift-g36`, so finished jobs stay ticked.
 
+## Citation Encore
+
+`c56e` is the house jet of Jacob's Jet Center, the game's own jet center. `render/encore.ts` draws it, and `OWN` in `render/aircraft-mesh.ts`
+hands over to it. Size, wheelbase, track, tyres and weights are Jane's figures for the Encore. The 90 degree tow limit is the lineman's list
+figure for Citations in general: no figure for the Encore itself was found. The body shape, nose overhang, engine position and window
+places are fitted by eye.
+
 ## The airport
 
 The game stands at Billings Logan (KBIL), on the Edwards Jet Center ramps. x is west and z is north.
@@ -114,6 +121,17 @@ There are two tugs of the same shape, `TugSpec.style`: burgundy, and a dark gree
  `tugLayout` places the seat, wheel arches and the leaning-out view, so the driver fits and the front tyres clear at full lock at any size. The collision box is unchanged. Wheelbases are longer than before, with more steering lock, so the turning circle is the same.
 
 The hitch ring is where `Tug.hitch` says. The spring-loaded pin waits behind the ring and is hidden while the bar shows the same pin dropping in. The close cameras look down steeply enough to see the holes over the nose.
+
+## The Navy Hornet
+
+`f18` is a two-seat F/A-18D: plane 10 of the shift, a visitor parked at the end of the row in the King Air C90 and Citation 560 jobs, and in the free tow list.
+
+- Published (fas.org, F/A-18C/D): length, span, height, track, wheelbase, tail span and weights. Outlines are measured off a three-view drawing at getoutlines.com.
+- Estimated: where the wheels sit under the body, tyre sizes, fuel tanks, the 6.1 m towbar and the 75 degree tow limit. 75 degrees is how far the nose wheel steers in its high mode; no towing limit was found.
+- `render/hornet-mesh.ts` builds it, apart from the other aircraft. It joins its parts by material (about 20 draw calls) and tags them with `userData.finish` and `userData.moves`.
+- The canopy stands open while the chocks are in and shuts for the tow. That is only a look: the open canopy is not in the collision shape.
+- Markings are generic: the grey national star and NAVY, with no aircraft number or unit.
+- New spec fields any aircraft can use: `fin.pair` (two leaning fins), `strake` (wing root extension) and `pods` (tanks). They count for collisions.
 
 ## On the website
 

@@ -103,7 +103,7 @@ describe('towing', () => {
     for (const r of [pull, push]) { r.tug.speedLimit = 1; r.tug.throttle = 0.8; run(r.w, 16); }
     expect(Math.abs(deg(pull.a.steer))).toBeLessThan(5); expect(Math.abs(deg(push.a.steer)) + Math.abs(deg(push.bar.tugAngle))).toBeGreaterThan(9);
   });
-  test.each([['v35', 0.8], ['pc12', 0.8], ['a20n', 0.9]])('a driver can push the %s straight back and correct an offset', async (type, speed) => {
+  test.each([['v35', 0.8], ['pc12', 0.8], ['f18', 0.8], ['a20n', 0.9]])('a driver can push the %s straight back and correct an offset', async (type, speed) => {
     const { w, a, tug, bar } = await rig(type as string, { steer: rad(6) }); tug.speedLimit = speed as number; let worst = 0;
     run(w, 40, s => {
       // Steer the way a driver does: heading error asks for bar angle, bar angle error asks for a fold at the ring.

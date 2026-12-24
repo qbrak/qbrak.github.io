@@ -12,3 +12,11 @@ export function drawEmblem(g: CanvasRenderingContext2D, x: number, y: number, r:
   g.save(); g.translate(x, y); g.scale(r / 100, r / 100); g.lineJoin = 'miter'; const d = (q: number, c: string) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, -q); g.lineTo(q, 0); g.lineTo(0, q); g.lineTo(-q, 0); g.fill(); }; d(100, '#1b2320'); d(91, '#ece8d8'); d(83, '#1f5e4a');
   g.strokeStyle = g.fillStyle = '#efe6c8'; g.lineWidth = 15; g.beginPath(); g.moveTo(3, -40); g.lineTo(27, -40); g.moveTo(19.5, -40); g.lineTo(19.5, 12); g.arc(-2, 12, 21.5, 0, Math.PI); g.lineTo(-23.5, 4); g.stroke(); g.beginPath(); g.moveTo(-23.5, -22); g.lineTo(-42, 6); g.lineTo(-5, 6); g.fill(); g.restore();
 }
+/** The joke sign by the line crew's gate: a plump smiling aeroplane, a made-up maker, and the jet center's name on a blue strip. Fills a 512 by 640 canvas. */
+export function drawDessna(g: CanvasRenderingContext2D) {
+  g.fillStyle = '#f7f7f3'; g.fillRect(0, 0, 512, 640); g.fillStyle = '#2459a6'; g.fillRect(0, 480, 512, 160); g.lineCap = g.lineJoin = 'round';
+  const blob = (x: number, y: number, a: number, b: number, t: number, c: string) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, t, 0, 7); g.fill(); };
+  g.fillStyle = '#e8a126'; g.beginPath(); g.moveTo(352, 170); g.lineTo(436, 72); g.lineTo(446, 196); g.fill(); blob(256, 190, 158, 92, 0, '#f2b63a'); blob(292, 214, 92, 22, 0.35, '#c9581f'); blob(178, 142, 42, 26, -0.4, '#dff0f7');
+  blob(142, 178, 11, 14, 0, '#2a2320'); blob(196, 178, 11, 14, 0, '#2a2320'); g.strokeStyle = '#2a2320'; g.lineWidth = 8; g.beginPath(); g.arc(168, 200, 34, 0.35, 2.8); g.stroke(); blob(92, 190, 14, 14, 0, '#c9581f'); blob(82, 144, 9, 46, 0.12, '#6d6258'); blob(82, 236, 9, 46, -0.12, '#6d6258'); for (const x of [214, 300]) blob(x, 292, 21, 21, 0, '#2a2320');
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#26303a'; g.font = 'bold 104px "Trebuchet MS", Verdana, sans-serif'; g.fillText('DESSNA', 256, 400, 460); g.fillStyle = '#fff'; g.font = 'bold 62px Georgia, serif'; g.fillText('Jacob’s', 256, 528, 460); g.fillText('Jet Center', 256, 592, 460);
+}
