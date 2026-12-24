@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { headX } from './airframe.ts';
 import { add, cross, len, quatFromYaw, sub, v3, type V3 } from './math.ts';
-import { AIRCRAFT, SURFACES, TUGS, type AircraftSpec, type Surface, type TugSpec } from './specs.ts';
+import { AIRCRAFT, SURFACES, TUGS, styledTug, type AircraftSpec, type Surface, type TugSpec, type TugStyle } from './specs.ts';
 import { Towbar, type HitchEvent } from './towbar.ts';
 import { Aircraft, Tug, type Gear, type Pose } from './vehicles.ts';
 
@@ -11,7 +11,7 @@ export type WorldEvent =
   | { type: 'tail-tip'; aircraft: string }
   | (HitchEvent & { aircraft: string });
 export interface Clearance { distance: number; from: V3; to: V3; a: string; b: string; partA: string; partB: string }
-export interface SavedState { aircraft: { id: string; type: string; mass: number; pose: Pose; steer: number; brake: boolean }[]; tug: { type: string; ballast: number; gear?: Gear; pose: Pose }; hooked: string | null; surface: string; extraPlay: number }
+export interface SavedState { aircraft: { id: string; type: string; mass: number; pose: Pose; steer: number; brake: boolean }[]; tug: { type: string; style?: TugStyle; ballast: number; gear?: Gear; pose: Pose }; hooked: string | null; surface: string; extraPlay: number }
 
 export const STEP = 1 / 240;
 let ready: Promise<void> | null = null;
@@ -126,12 +126,12 @@ export class TowWorld {
   save(): SavedState {
     return {
       aircraft: this.aircraft.map(a => ({ id: a.id, type: a.spec.id, mass: a.mass, pose: a.pose, steer: a.steer, brake: a.parkingBrake })),
-      tug: { type: this.tug.spec.id, ballast: this.tug.spec.ballast, gear: this.tug.gear, pose: { x: this.tug.body.pos.x, z: this.tug.body.pos.z, yaw: this.tug.body.yaw } },
+      tug: { type: this.tug.spec.id, style: this.tug.spec.style, ballast: this.tug.spec.ballast, gear: this.tug.gear, pose: { x: this.tug.body.pos.x, z: this.tug.body.pos.z, yaw: this.tug.body.yaw } },
       hooked: this.hooked?.aircraft.id ?? null, surface: this.surface.id, extraPlay: this.play,
     };
   }
   static async restore(s: SavedState, obstacles: Obstacle[] = []) {
-    const w = await TowWorld.create(); w.surface = SURFACES[s.surface]; w.setTug({ ...TUGS[s.tug.type], ballast: s.tug.ballast }, s.tug.pose); w.tug.gear = s.tug.gear ?? 1;
+    const w = await TowWorld.create(); w.surface = SURFACES[s.surface]; w.setTug({ ...styledTug(TUGS[s.tug.type], s.tug.style), ballast: s.tug.ballast }, s.tug.pose); w.tug.gear = s.tug.gear ?? 1;
     for (const a of s.aircraft) { const n = w.addAircraft(a.id, a.type, a.pose, a.mass); n.steer = a.steer; n.parkingBrake = a.brake; }
     obstacles.forEach(o => w.addObstacle(o)); w.extraPlay = s.extraPlay;
     w.physics.step(); if (s.hooked) w.bars.get(s.hooked)?.hook();

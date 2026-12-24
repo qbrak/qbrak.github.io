@@ -1,5 +1,5 @@
 import { expect, test, describe } from 'vitest';
-import { AIRCRAFT, SURFACES, TUGS, TowWorld, clamp, collisionParts, deg, overhang, Stacker, predictPath, rad, towLoad, tugFor, tugPoseFor, type Gear, type Towbar } from '../src/engine/index.ts';
+import { GREEN, styledTug, AIRCRAFT, SURFACES, TUGS, TowWorld, clamp, collisionParts, deg, overhang, Stacker, predictPath, rad, towLoad, tugFor, tugPoseFor, type Gear, type Towbar } from '../src/engine/index.ts';
 import { Crew } from '../src/game/crew.ts';
 import { LEVELS, SHIFT, STACKS } from '../src/game/levels.ts';
 
@@ -200,5 +200,14 @@ describe('levels', () => {
     const w = await TowWorld.create(); w.setTug('open5', { x: 900, z: 900, yaw: 0 }); L.obstacles?.forEach(o => w.addObstacle(o)); L.parked?.forEach(p => w.addAircraft(p.id, p.type, p.pose));
     L.aircraft.forEach((a, i) => w.addAircraft(a.id, a.type, L.plan[i])); run(w, 0.1);
     for (const a of w.aircraft.filter(q => L.aircraft.some(m => m.id === q.id))) { expect(overhang(a.spec, a.pose, L.zone)).toBeLessThan(0); expect(w.clearance(a, 5)?.distance ?? 9).toBeGreaterThan(0.5); }
+  });
+
+  test('the green tug pulls harder and comes on more sharply, turns the same, and a saved game keeps it', async () => {
+    const pull = async (style: 'burgundy' | 'green') => { const w = await TowWorld.create(), spec = AIRCRAFT.b77w, pose = { x: 0, z: 0, yaw: 0 }, tug = styledTug(TUGS.open8, style); w.setTug(tug, tugPoseFor(spec, tug, pose)); w.addAircraft('p', 'b77w', pose); w.step(); w.hook(); w.tug.throttle = -1; let early = 0, top = 0; run(w, 4, t => { const f = Math.abs(w.tug.tractive); if (t < 0.4) early = f; top = Math.max(top, f); }); w.dispose(); return { early, top }; };
+    const a = await pull('burgundy'), b = await pull('green'); expect(b.top / a.top).toBeCloseTo(GREEN.pull, 1); expect(b.early / a.early).toBeGreaterThan(1.3);
+    const w = await TowWorld.create(), spec = styledTug(TUGS.open15, 'green'); w.setTug(spec, { x: 0, z: 0, yaw: 0 }); expect(spec.maxSteer).toBe(TUGS.open15.maxSteer); expect((await TowWorld.restore(w.save())).tug.spec).toEqual(spec);
+  });
+  test.each(Object.keys(AIRCRAFT))('the green tug pulls %s in every gear without breaking a pin', async type => {
+    for (const gear of [1, 2, 3] as Gear[]) { const w = await TowWorld.create(), spec = AIRCRAFT[type], pose = { x: 0, z: 0, yaw: 0 }, tug = styledTug(tugFor(spec), 'green'); w.setTug(tug, tugPoseFor(spec, tug, pose)); const a = w.addAircraft('p', type, pose); w.step(); w.hook(); a.parkingBrake = false; w.tug.gear = gear; run(w, 6, s => { w.tug.throttle = -Math.min(0.75, s * 0.8); }); expect(w.drainEvents().filter(e => e.type.startsWith('pin'))).toEqual([]); expect(Math.hypot(a.pose.x, a.pose.z)).toBeGreaterThan(0.2); w.dispose(); }
   });
 });

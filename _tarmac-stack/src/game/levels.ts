@@ -1,5 +1,6 @@
 import plans from './plans.json' with { type: 'json' };
 import stacks from './stacks.json' with { type: 'json' };
+import type { Look, Site } from '../render/billings.ts';
 import { AIRCRAFT, tugFor, type Obstacle, Pose, Zone } from '../engine/index.ts';
 /** Where the tug starts: `back` metres short of the bar, `side` metres off line, `yaw` degrees crooked, bar swung `bar` degrees. */
 export interface Approach { back: number; side: number; yaw: number; bar: number }
@@ -8,7 +9,7 @@ export interface Level {
   aircraft: { id: string; type: string; pose: Pose }[];
   obstacles?: Obstacle[];
   /** Aircraft already on stand. They stay where they are and must not be touched. */ parked?: { id: string; type: string; pose: Pose }[];
-  /** A hangar to fill: the player chooses the order and the places. */ stack?: boolean; /** An order that works for `plan`, as indexes into `aircraft`. */ order?: number[];
+  /** Which Edwards hangar the job stands at. */ site?: Site; /** Time of day, unless the player picks one. */ look?: Look; /** A hangar to fill: the player chooses the order and the places. */ stack?: boolean; /** An order that works for `plan`, as indexes into `aircraft`. */ order?: number[];
   /** Set on shift levels: the job opens with this hookup, then moves the same aircraft. */ hookup?: Approach;
   /** How to do it, one line for the start card. */ how: string;
   /** One arrangement that fits, found by scripts/solve.ts and checked by the tests. Shown as the parking plan. */
@@ -95,7 +96,7 @@ function stack(id: string, name: string, w: number, d: number, h: number, types:
     for (const i of slots) { const s = AIRCRAFT[types[i]]; at.set(i, { x: x + s.span / 2, z: z0 + s.length - s.noseOverhang - s.wheelbase }); x += s.span + gap; } z0 += Math.max(0, ...row.map(i => AIRCRAFT[types[i]].length)) + 28;
   }
   const heavy = types.reduce((a, b) => (AIRCRAFT[a].mtow > AIRCRAFT[b].mtow ? a : b));
-  return lvl({ id, name, brief, stack: true, tug: tugFor(AIRCRAFT[heavy]).id, zone, obstacles: hangar(zone, h), aircraft: types.map((type, i) => ({ id: `${type}-${i}`, type, pose: { ...at.get(i)!, yaw: -N } })),
+  return lvl({ id, name, brief, stack: true, site: d > 25 ? 'east2' : 'east1', tug: tugFor(AIRCRAFT[heavy]).id, zone, obstacles: hangar(zone, h), aircraft: types.map((type, i) => ({ id: `${type}-${i}`, type, pose: { ...at.get(i)!, yaw: -N } })),
     how: 'Plan it first. The deepest goes in first, tail first, and a low wing can go under a high one.', plan: done?.plan ?? [], order: done?.order ?? [] });
 }
 /** Hangars to fill, easy to packed. Each has a proven arrangement and order in stacks.json (scripts/stack.ts). */
@@ -106,3 +107,5 @@ export const STACKS: Level[] = [
   stack('stack-q400', 'Under the Q400', 33.5, 37, 10, ['q400', 'pc12', 'c208', 'v35', 'ttx'], 'One big aircraft and a lot of space under its wings.'),
   stack('stack-packed', 'Full house', 37, 32, 8, ['c750', 'c560', 'p180', 'c208', 'g58', 'v35', 'ttx'], 'Seven aircraft, and hardly a metre to spare.'),
 ];
+/** Jobs that run in the evening, so that the airport is seen in both lights. */
+for (const l of [...LEVELS, ...SHIFT, ...STACKS]) if (['triangle', 'jets', 'shift-c208', 'stack-charter', 'stack-packed'].includes(l.id)) l.look = 'sunset';

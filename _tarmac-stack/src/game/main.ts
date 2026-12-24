@@ -1,5 +1,6 @@
-import { AIRCRAFT, PICK_UP, SURFACES, TUGS, TowWorld, SQUARE, clamp, deg, overhang, overlaps, planHull, patchesAt, patchesHit, predictPath, rad, toWorld, wrap, tugFor, tugPoseFor, type Aircraft, type Clearance, type Gear, type Patch, type Pose, type SavedState, type Towbar, type WorldEvent } from '../engine/index.ts';
+import { type TugStyle, styledTug, AIRCRAFT, PICK_UP, SURFACES, TUGS, TowWorld, SQUARE, clamp, deg, overhang, overlaps, planHull, patchesAt, patchesHit, predictPath, rad, toWorld, wrap, tugFor, tugPoseFor, type Aircraft, type Clearance, type Gear, type Patch, type Pose, type SavedState, type Towbar, type WorldEvent } from '../engine/index.ts';
 import { loadDriver } from '../render/driver.ts';
+import type { Look } from '../render/billings.ts';
 import { TowScene, type View } from '../render/scene.ts';
 import { drawInstruments, readings } from './instruments.ts';
 import { Board } from './board.ts';
@@ -29,13 +30,16 @@ const RAM = 0.12, BACK_OFF = 1.2;
 const GLANCES = [['gl', 0.9], ['gb', 2.95], ['gr', -0.9]] as const;
 
 class Game {
+  /** Time of day the player picked, or empty to let the job decide. */ private light: Look | '' = '';
   readonly board = new Board(); /** The player's own plan for a hangar, by aircraft. */ private planned: (Pose | null)[] = [];
   /** An error is on screen: nothing moves. */ frozen = false; /** A job is being set up, so the world and the level do not match yet. */ private loading = false;
   /** In a hookup round: the hookup game itself, or the first half of a shift job. */ private pinning = false; /** How the hookup half of this shift job went. */ private pinned = '';
   world!: TowWorld; level!: Level; stats = fresh(); done = false; paused = true; readonly scene: TowScene; readonly sound = new Sound(); readonly crew = new Crew(); /** Throttle strength from the menu. */ strength = 1;
   private keys = new Set<string>(); private pad = { steer: 0, drive: 0, brake: false }; private last = 0; private hud = 0; private slow = 0; private near: Towbar | null = null; private toastAt = 0; /** Said once about the aircraft brakes since the lever was last let go. */ private told = false; private call: CrewCall | null = null; private hushed = new Map<string, number>(); private keepUntil = 0; private free = 'c208'; private get movers() { return this.world.aircraft.filter(a => this.level.aircraft.some(q => q.id === a.id)); } private round = 0; private precise = true; private bumped = false; private ready = false; private knocked = false; private pathAt = 0; private heading: 1 | -1 = -1; private guide = true; private inside = new Set<string>(); private touched = new Map<string, number>(); private slack = 0; private ballast: number | null = null; private surface = 'dry';
   constructor() {
+    try { const l = localStorage.getItem('tarmac-light'); if (l === 'day' || l === 'sunset') this.light = l; } catch { /* private mode */ }
     try { const v = localStorage.getItem('tarmac-view'); this.pick = CAMS.find(c => c[1] === v)?.[1] ?? null; } catch { /* private mode */ }
+    try { if (localStorage.getItem('tarmac-tug') === 'green') this.style = 'green'; } catch { /* private mode */ }
     this.scene = new TowScene($<HTMLCanvasElement>('view')); const fit = () => this.scene.resize(innerWidth, innerHeight); addEventListener('resize', fit); fit(); this.bind(); this.menu();
   }
   private freeLevel(type: string): Level {
@@ -51,7 +55,7 @@ class Game {
     const L = this.level = id === 'hookup' ? hookupLevel(this.round) : id === 'free' ? this.freeLevel(this.free) : [...SHIFT, ...STACKS, ...LEVELS].find(l => l.id === id) ?? SHIFT[0], old = this.world; this.paused = true;
     if (snap) { this.world = await TowWorld.restore(snap.world, L.obstacles); this.stats = { ...fresh(), ...snap.stats, minGap: snap.stats.minGap ?? Infinity }; this.surface = snap.world.surface; this.slack = snap.world.extraPlay; }
     else {
-      const w = this.world = await TowWorld.create(), a = L.aircraft[L.order?.[0] ?? 0], base = TUGS[L.tug], spec = { ...base, ballast: this.ballast === null ? base.ballast : this.ballast * base.ballast };
+      const w = this.world = await TowWorld.create(), a = L.aircraft[L.order?.[0] ?? 0], base = styledTug(TUGS[L.tug], this.style), spec = { ...base, ballast: this.ballast === null ? base.ballast : this.ballast * base.ballast };
       const H = L.hookup ?? { back: id === 'first' || id === 'free' ? 0 : 3, side: 0.35, yaw: 4, bar: 0 }, gap = H.back, bar = rad(H.bar), p = tugPoseFor(AIRCRAFT[a.type], spec, a.pose, bar, 1);
       if (gap) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); p.x -= c * gap + s * H.side; p.z += s * gap - c * H.side; p.yaw += rad(H.yaw); }
       w.setTug(spec, p); L.aircraft.forEach(q => w.addAircraft(q.id, q.type, q.pose)); L.parked?.forEach(q => w.addAircraft(q.id, q.type, q.pose)); L.obstacles?.forEach(o => w.addObstacle(o)); w.surface = SURFACES[this.surface]; w.extraPlay = this.slack; w.aircraft[0].steer = AIRCRAFT[a.type].taildragger ? 0 : bar; for (let i = 0; i < 60; i++) w.step();
@@ -60,7 +64,7 @@ class Game {
     this.planned = snap?.planned ?? L.aircraft.map(() => null); this.board.close(); $('planit').hidden = $('jobplan').hidden = !L.stack;
     this.pinning = snap ? !!snap.pinning && !this.world.hooked : !!L.hookup; this.pinned = '';
     for (const q of L.parked ?? []) this.world.bars.get(q.id)!.stowed = true;
-    this.world.drainEvents(); this.done = false; this.keepUntil = 0; this.crew.reset(); this.call = null; this.hushed.clear(); this.inside.clear(); this.touched.clear(); this.scene.spot = L.parked || L.stack ? L.zone : null; old?.dispose(); this.ready = this.knocked = this.bumped = false; this.face(false); this.scene.load(this.world, id === 'hookup' ? null : L.zone, this.ghosts()); this.away = false; this.scene.view = this.pick ?? (L.parked && !this.pinning ? 'top' : 'chase'); this.lookTo(0); this.showView(); this.scene.showPlan = !!L.parked || !!L.stack; $('title').textContent = L.name; $('result').hidden = $('back').hidden = true; $('sheet').hidden = true; this.paused = false; this.last = 0; this.syncSettings(); this.showGear(); this.slowTick(); if (snap || keep) this.toast(L.brief, 6); else this.startCard();
+    this.world.drainEvents(); this.done = false; this.keepUntil = 0; this.crew.reset(); this.call = null; this.hushed.clear(); this.inside.clear(); this.touched.clear(); this.scene.spot = L.parked || L.stack ? L.zone : null; old?.dispose(); this.ready = this.knocked = this.bumped = false; this.face(false); this.scene.load(this.world, id === 'hookup' ? null : L.zone, this.ghosts(), L.stack ? L.name : 'Workshop', L.site, this.light || L.look); this.away = false; this.scene.view = this.pick ?? (L.parked && !this.pinning ? 'top' : 'chase'); this.lookTo(0); this.showView(); this.scene.showPlan = !!L.parked || !!L.stack; $('title').textContent = L.name; $('result').hidden = $('back').hidden = true; $('sheet').hidden = true; this.paused = false; this.last = 0; this.syncSettings(); this.showGear(); this.slowTick(); if (snap || keep) this.toast(L.brief, 6); else this.startCard();
   }
   /** In the middle of a job, not on a card. */
   get playing() { return !!this.world && !this.loading && !this.paused && !this.done; }
@@ -250,7 +254,14 @@ class Game {
   }
   private setGear(g: Gear) { if (this.world.tug.gear !== g) { trouble.step(`gear ${g}`); this.world.tug.gear = g; this.scene.driver.shiftGear(); this.sound.shift(); } this.showGear(); }
   private showGear() { const t = this.world.tug; for (const g of [1, 2, 3]) $(`g${g}`).setAttribute('aria-pressed', String(t.gear === g)); }
-  private syncSettings() { const t = this.world.tug.spec, base = TUGS[t.id]; $<HTMLInputElement>('slack').value = String(Math.round(this.world.bars.values().next().value!.play * 2000)); $('slackv').textContent = `${$<HTMLInputElement>('slack').value} mm`; $<HTMLInputElement>('ballast').value = String(Math.round((t.ballast / base.ballast) * 100)); $('ballastv').textContent = `${(t.ballast / 1000).toFixed(1)} t`; $<HTMLSelectElement>('surface').value = this.world.surface.id; $('tugname').textContent = `${t.name}, four-wheel drive, front steering`; $<HTMLInputElement>('plan').checked = this.scene.showPlan; }
+  /** Which tug the player drives. It stays for every job. */ private style: TugStyle = 'burgundy'; private get base() { const t = this.world.tug.spec; return styledTug(TUGS[t.id], t.style); }
+  /** Swap the tug where it stands, from the start card or the menu. */
+  private pickTug(style: TugStyle) {
+    if (this.loading || !this.world || style === this.style) return; trouble.step(`${style} tug`); const card = !$('job').hidden, snap = this.snapshot(), full = this.world.tug.spec.ballast / this.base.ballast; this.style = style;
+    try { localStorage.setItem('tarmac-tug', style); } catch { /* private mode */ }
+    snap.world.tug.style = style; snap.world.tug.ballast = styledTug(TUGS[snap.world.tug.type], style).ballast * full; void this.start(this.level.id, snap).then(() => { if (card) this.startCard(); else { $('sheet').hidden = false; this.paused = true; this.syncSettings(); } });
+  }
+  private syncSettings() { const t = this.world.tug.spec, base = styledTug(TUGS[t.id], t.style); this.style = t.style ?? 'burgundy'; for (const b of document.querySelectorAll<HTMLElement>('[data-tug]')) b.setAttribute('aria-pressed', String(b.dataset.tug === this.style)); $<HTMLInputElement>('slack').value = String(Math.round(this.world.bars.values().next().value!.play * 2000)); $('slackv').textContent = `${$<HTMLInputElement>('slack').value} mm`; $<HTMLInputElement>('ballast').value = String(Math.round((t.ballast / base.ballast) * 100)); $('ballastv').textContent = `${(t.ballast / 1000).toFixed(1)} t`; $<HTMLSelectElement>('surface').value = this.world.surface.id; $('tugname').textContent = `${this.style === 'green' ? 'Green' : 'Burgundy'}: ${t.name}, four-wheel drive, front steering`; $<HTMLInputElement>('plan').checked = this.scene.showPlan; }
   private bind() {
     const sel = $<HTMLSelectElement>('type'); for (const g of ['Pistons', 'Turboprops', 'Jets', 'Airliners']) { const o = document.createElement('optgroup'); o.label = g; for (const a of Object.values(AIRCRAFT).filter(x => x.group === g)) o.append(new Option(`${a.name} (limit ${a.maxTowAngle}°${a.limitSource ? '' : ', estimate'})`, a.id)); sel.append(o); } sel.value = this.free;
     $('freego').onclick = () => { this.free = sel.value; void this.start('free'); }; $('again').onclick = $('restart').onclick = () => void this.start(this.level.id); $('next').onclick = () => { if (this.following) void this.start(this.following.id); }; $('stay').onclick = () => { this.face(false); $('result').hidden = true; $('back').hidden = false; };
@@ -270,12 +281,14 @@ class Game {
     const view = () => { const order = CAMS.map(c => c[1]), c = this.scene; this.look(order[(order.indexOf(c.close && c.view !== 'pov' ? 'wing' : c.view) + 1) % order.length]); }; for (const [id, v] of CAMS) press(id, () => this.look(v)); for (const [id, v] of GLANCES) press(id, () => this.lookTo(v)); for (const g of [1, 2, 3] as Gear[]) press(`g${g}`, () => this.setGear(g));
     const plan = () => { this.scene.showPlan = !this.scene.showPlan; $<HTMLInputElement>('plan').checked = this.scene.showPlan; }; $('plan').onchange = plan;
     $('slack').oninput = () => { const mm = +$<HTMLInputElement>('slack').value, b = this.world.bars.values().next().value!; this.slack = this.world.extraPlay + mm / 2000 - b.play; this.world.extraPlay = this.slack; $('slackv').textContent = `${mm} mm`; };
-    $('ballast').onchange = () => { const f = +$<HTMLInputElement>('ballast').value / 100; this.ballast = f; const snap = this.snapshot(); snap.world.tug.ballast = TUGS[this.world.tug.spec.id].ballast * f; void this.start(this.level.id, snap).then(() => sheet(true)); }; $('ballast').oninput = () => { $('ballastv').textContent = `${(TUGS[this.world.tug.spec.id].ballast * +$<HTMLInputElement>('ballast').value / 1e5).toFixed(1)} t`; };
+    $('ballast').onchange = () => { const f = +$<HTMLInputElement>('ballast').value / 100; this.ballast = f; const snap = this.snapshot(); snap.world.tug.ballast = this.base.ballast * f; void this.start(this.level.id, snap).then(() => sheet(true)); }; $('ballast').oninput = () => { $('ballastv').textContent = `${(this.base.ballast * +$<HTMLInputElement>('ballast').value / 1e5).toFixed(1)} t`; };
+    for (const b of document.querySelectorAll<HTMLElement>('[data-tug]')) b.onclick = () => this.pickTug(b.dataset.tug as TugStyle);
     const power = $<HTMLInputElement>('power'), setPower = (v: number) => { this.strength = v / 100; power.value = String(v); $('powerv').textContent = `${v}%`; };
     // A tap anywhere on the panel folds or unfolds it. The camera buttons and messages below it move with its height.
     let small = innerWidth < innerHeight ? innerHeight < 760 : innerHeight < 430; /* Little room, as in Safari on a phone: start with it folded. */ try { const v = localStorage.getItem('tarmac-panel2'); if (v) small = v === 'small'; } catch { /* private mode */ } this.fold(small, false);
     $('panel').onclick = e => { this.fold(!this.folded); if (e.detail) $('fold').blur(); };
     new ResizeObserver(() => document.documentElement.style.setProperty('--panel', `${$('panel').offsetHeight}px`)).observe($('panel'));
+    const light = $<HTMLSelectElement>('light'); light.value = this.light; light.onchange = () => { this.light = light.value as Look | ''; this.scene.setLook(this.light || this.level.look || 'day'); try { localStorage.setItem('tarmac-light', this.light); } catch { /* private mode */ } };
     try { const v = Number(localStorage.getItem('tarmac-power')); if (v >= 40 && v <= 200) setPower(v); } catch { /* private mode */ }
     power.oninput = () => { setPower(+power.value); try { localStorage.setItem('tarmac-power', power.value); } catch { /* private mode */ } };
     $('precise').onchange = () => { this.precise = $<HTMLInputElement>('precise').checked; this.slowTick(); }; $('hookgame').onclick = () => void this.start('hookup');

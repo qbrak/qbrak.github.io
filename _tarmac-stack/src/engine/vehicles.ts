@@ -102,7 +102,7 @@ export class Tug {
     // It also caps the effort, which builds with a short lag. A heavy aircraft still gets the full pull.
     const goalSpeed = this.throttle * this.gearSpeed, idle = Math.abs(this.throttle) < 0.02 || this.brake > 0.05;
     // Slowing down answers quicker than speeding up, so a lever pulled back while rolling checks the tug at once.
-    const slowing = goalSpeed * v < 0 && Math.abs(v) > 0.05 || Math.abs(goalSpeed) < Math.abs(v) && Math.abs(this.asked) > Math.abs(goalSpeed), step = (slowing ? Math.max(this.pickUp, 0.9) : this.pickUp) * dt;
+    const slowing = goalSpeed * v < 0 && Math.abs(v) > 0.05 || Math.abs(goalSpeed) < Math.abs(v) && Math.abs(this.asked) > Math.abs(goalSpeed), quick = s.response ?? 1, step = (slowing ? Math.max(this.pickUp * quick, 0.9) : this.pickUp * quick) * dt;
     if (slowing && Math.abs(this.asked) > Math.abs(v) && this.asked * v > 0) this.asked = v;
     if (idle) this.asked = v; else this.asked += clamp(goalSpeed - this.asked, -step, step);
     // The driver also feeds in what it takes to keep rolling: the tug's own drag at once, the load's drag by feel.
@@ -111,7 +111,7 @@ export class Tug {
     const want = roll + clamp(slow / (0.3 + 0.05 * this.gearSpeed) + this.trim, -1, 1) * (0.4 + 0.6 * Math.abs(this.throttle)) * Math.min(s.maxForce * GEARS[this.inGear].pull, s.power / Math.max(Math.abs(v), 0.3));
     const goal = freewheel || this.shift > 0 || this.brake > 0.05 || Math.abs(this.throttle) < 0.02 ? 0 : want;
     // Lifting off acts faster than pressing on, so speed settles instead of surging.
-    this.effort += (goal - this.effort) * Math.min(1, dt / (goal * this.effort < 0 || Math.abs(goal) < Math.abs(this.effort) ? 0.12 : 0.45));
+    this.effort += (goal - this.effort) * Math.min(1, dt / (goal * this.effort < 0 || Math.abs(goal) < Math.abs(this.effort) ? 0.12 : 0.45 / quick));
     const hold = Math.abs(this.throttle) < 0.02 && !freewheel ? 0.18 : 0;
     const wb = s.wheelbase, a = this.steerAngle;
     for (const t of this.wheels) supportTyre(this.body, t, dt);

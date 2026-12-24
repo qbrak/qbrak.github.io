@@ -47,7 +47,11 @@ export interface TugSpec {
   power: number; maxSpeed: number; brakeForce: number; maxSteer: number;
   /** Diameter of the pin that joins the rings. */ pintle: number; /** Hole diameter of the tug's own ring. */ ringBore: number;
   hitchHeight: number;
+  /** Which of the two tugs this is. Burgundy when left out. */ style?: TugStyle;
+  /** How quickly speed and pull build, as a share of the burgundy tug's. 1 when left out. */ response?: number;
 }
+/** Two tugs of the same shape, in every size. */
+export type TugStyle = 'burgundy' | 'green';
 export interface Surface { id: string; name: string; mu: number; rolling: number }
 
 const LB = 0.45359237, G = 9.81;
@@ -254,25 +258,31 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
 export const TUGS: Record<string, TugSpec> = {
   /** Open-top four-wheel-drive tractor with concrete in the body, front-wheel steering. Pull is the 5,000 lbf published for this class (Textron MA50); size and mass are estimates. */
   open5: {
-    id: 'open5', name: 'Open 4WD tug, 5 t', chassis: 2600, ballast: 2400, length: 3.0, width: 1.55, height: 1.25, wheelbase: 1.6, track: 1.25, wheelR: 0.36,
-    maxForce: 22240, power: 45000, maxSpeed: 6.7, brakeForce: 26000, maxSteer: 38, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.45,
+    id: 'open5', name: 'Open 4WD tug, 5 t', chassis: 2600, ballast: 2400, length: 3.0, width: 1.55, height: 1.25, wheelbase: 1.95, track: 1.25, wheelR: 0.33,
+    maxForce: 22240, power: 45000, maxSpeed: 6.7, brakeForce: 26000, maxSteer: 43.6, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.45,
   },
   /** Middle size for large business jets and regional turboprops (estimate). */
   open8: {
-    id: 'open8', name: 'Open 4WD tug, 8 t', chassis: 4200, ballast: 3800, length: 3.6, width: 1.8, height: 1.35, wheelbase: 1.85, track: 1.46, wheelR: 0.41,
-    maxForce: 62000, power: 70000, maxSpeed: 6.7, brakeForce: 52000, maxSteer: 37, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.52,
+    id: 'open8', name: 'Open 4WD tug, 8 t', chassis: 4200, ballast: 3800, length: 3.6, width: 1.8, height: 1.35, wheelbase: 2.35, track: 1.46, wheelR: 0.37,
+    maxForce: 62000, power: 70000, maxSpeed: 6.7, brakeForce: 52000, maxSteer: 43.8, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.52,
   },
   /** The same idea for narrowbody airliners; 120 kN matches the published TLD TMX-150 drawbar pull. */
   open15: {
-    id: 'open15', name: 'Open 4WD tug, 15 t', chassis: 8000, ballast: 7000, length: 4.8, width: 2.2, height: 1.45, wheelbase: 2.3, track: 1.8, wheelR: 0.48,
-    maxForce: 120000, power: 95000, maxSpeed: 6.5, brakeForce: 110000, maxSteer: 36, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.62,
+    id: 'open15', name: 'Open 4WD tug, 15 t', chassis: 8000, ballast: 7000, length: 4.8, width: 2.2, height: 1.45, wheelbase: 3.05, track: 1.8, wheelR: 0.45,
+    maxForce: 120000, power: 95000, maxSpeed: 6.5, brakeForce: 110000, maxSteer: 43.9, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.62,
   },
   /** 45 t, 7.18 x 2.98 x 1.65 m and 330 kN published. */
   tmx450: {
-    id: 'tmx450', name: 'TLD TMX-450', chassis: 37000, ballast: 8000, length: 7.18, width: 2.98, height: 1.65, wheelbase: 3.4, track: 2.35, wheelR: 0.62,
-    maxForce: 330000, power: 190000, maxSpeed: 6.5, brakeForce: 320000, maxSteer: 35, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.72,
+    id: 'tmx450', name: 'TLD TMX-450', chassis: 37000, ballast: 8000, length: 7.18, width: 2.98, height: 1.65, wheelbase: 4.4, track: 2.35, wheelR: 0.55,
+    maxForce: 330000, power: 190000, maxSpeed: 6.5, brakeForce: 320000, maxSteer: 42.2, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.72,
   },
 };
+/** The green tug against the burgundy one, after how the real pair drove: a bit more power, and a bit jerkier as it comes on. The sizes of the steps are game choices. */
+export const GREEN = { pull: 1.15, response: 1.6 };
+/** A tug of this size in the chosen style. */
+export function styledTug(s: TugSpec, style: TugStyle = 'burgundy'): TugSpec {
+  return style === 'burgundy' ? s : { ...s, style, response: GREEN.response, maxForce: s.maxForce * GREEN.pull, power: s.power * GREEN.pull };
+}
 export const tugFor = (a: AircraftSpec): TugSpec => (a.mtow > 150000 ? TUGS.tmx450 : a.mtow > 50000 ? TUGS.open15 : a.mtow > 17000 ? TUGS.open8 : TUGS.open5);
 
 /** Friction and rolling coefficients (estimates in the usual textbook ranges). */

@@ -93,6 +93,27 @@ Sound asks for the `playback` audio session so an iPhone's silent switch does no
 
 The Bonanza is the V-tail V35B. Its size, weights, track and tail span are published figures; the wheelbase, V angle and side profile are estimates. Its job is still stored as `shift-g36`, so finished jobs stay ticked.
 
+## The airport
+
+The game stands at Billings Logan (KBIL), on the Edwards Jet Center ramps. x is west and z is north.
+
+- `render/billings.ts` draws the land, buildings, town, sky and lamps. `render/billings-data.ts` holds the baked data. `tools/billings` has the scripts that made it.
+- `render/hangar.ts` draws the hangar round the physics walls and cuts away what blocks the camera.
+- `Level.site` picks the place: `ramp`, `east1` or `east2`. `Level.look` picks `day` or `sunset`, unless the player chooses in the menu. The wet ground at sunset is only a look: grip comes from Surface.
+- Real: ground heights, land colour, runways, taxiways, roads, building outlines and the tower's height.
+- Estimated: other building heights, doors, wall colours, lamps, the fuel farm, and everything parked. Work areas are drawn level. The grass edge above the town is up to 7 m lower than life (`BRINK`) so that the town shows, and mountains past 60 km are drawn 1.6 times as tall (`LIFT`).
+- Scenery is not in the physics: aircraft can pass through it.
+
+## Tug
+
+`render/tug-mesh.ts` draws every tug from its `TugSpec`: an open, slab-sided tractor in a matte sprayed liner, whose grain is painted in code.
+
+There are two tugs of the same shape, `TugSpec.style`: burgundy, and a dark green one that `styledTug` makes from the same spec with the factors in `GREEN` (more power, and pull that comes on faster, so it jerks a little). They apply to every size. The player picks on the start card or in the menu, and the choice is kept (`tarmac-tug`).
+
+ `tugLayout` places the seat, wheel arches and the leaning-out view, so the driver fits and the front tyres clear at full lock at any size. The collision box is unchanged. Wheelbases are longer than before, with more steering lock, so the turning circle is the same.
+
+The hitch ring is where `Tug.hitch` says. The spring-loaded pin waits behind the ring and is hidden while the bar shows the same pin dropping in. The close cameras look down steeply enough to see the holes over the nose.
+
 ## On the website
 
 This folder is the source. Jekyll skips folders that start with an underscore, so nothing here is published. The game people play is in
