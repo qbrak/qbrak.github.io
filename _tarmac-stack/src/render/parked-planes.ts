@@ -277,21 +277,33 @@ export class ParkedPlanes {
     });
     const map = new THREE.CanvasTexture(c); map.onUpdate = () => { c.width = c.height = 1; }; /* On the graphics chip now, so the canvas gives its memory back. */ map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.36, metalness: 0.04 }); mat.userData.finish = 'paint';
     for (const [line, k] of kits) { const q = new THREE.BufferGeometry(), index = new Uint32Array(k.idx); for (const [n, a, m] of [['position', k.pos, 3], ['normal', k.nor, 3], ['uv', k.uv, 2], ['color', k.col, 3]] as const) q.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); q.setIndex(new THREE.BufferAttribute(index.slice(), 1)); q.computeBoundingSphere(); const mesh = new THREE.Mesh(q, mat); mesh.name = `parked ${line}`; this.lines.set(line, { mesh, index, planes: ones.get(line)! }); this.root.add(mesh); }
-    // Shadows are a picture on the ground: the sun does not move during a job, and these planes don't either.
+    // Shadows are a picture on the ground: these planes don't move, and it is drawn again when the sun has.
     this.paper.width = this.paper.height = SHADE * GRID; this.tex = new THREE.CanvasTexture(this.paper); this.tex.flipY = false; const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     list.forEach((p, i) => { const h = this.sizes[i] / 2, u = (i % GRID) / GRID, v = Math.floor(i / GRID) / GRID, e = 1 / GRID; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = p.x + a * h, z = p.z + b * h; pos.push(x, ground(x, z) + 0.03, z); uv.push(u + (a + 1) / 2 * e, v + (b + 1) / 2 * e); } const o = i * 4; idx.push(o, o + 2, o + 1, o, o + 3, o + 2); });
     this.shadeAt = new Uint16Array(idx); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(new THREE.BufferAttribute(this.shadeAt.slice(), 1)); this.shade = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color: '#14213a', map: this.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); this.shade.name = 'parked shadows'; this.shade.renderOrder = -1; this.root.add(this.shade);
   }
-  /** Draw the shadows for a sun direction. At sunset only the soft shade underneath is left. */
-  look(sun: THREE.Vector3, dusk: boolean) {
-    const g = this.paper.getContext('2d')!; g.clearRect(0, 0, this.paper.width, this.paper.height);
+  /** Follow the sun in bigger steps and draw one plane a frame. */ thrift = false; private parts = new Map<string, ReturnType<typeof collisionParts>>();
+  private sun = new THREE.Vector3(); private hard = -1; private next = Infinity; private readonly tint = new THREE.Color('#14213a');
+  /**
+   * Follow the sun. `hard` is how clear its shadows are, 0 to 1; without it only the soft shade underneath is left. `day` is 1 in
+   * daylight and 0 at night. A few planes are drawn each frame and shown together, unless `now` asks for all of them at once.
+   */
+  look(sun: THREE.Vector3, hard: number, day: number, now: boolean) {
+    (this.shade.material as THREE.MeshBasicMaterial).color.copy(this.tint).multiplyScalar(0.08 + 0.92 * day);
+    if (now || this.next === Infinity && (Math.abs(hard - this.hard) > 0.12 || hard > 0.02 && this.sun.angleTo(sun) > (this.thrift ? 0.1 : 0.05))) { this.next = 0; this.sun.copy(sun); this.hard = hard; }
+    if (this.next === Infinity) return; const end = now ? this.list.length : Math.min(this.list.length, this.next + (this.thrift ? 1 : 3)); this.draw(this.next, end); this.next = end;
+    if (end === this.list.length) { this.next = Infinity; this.tex.needsUpdate = true; }
+  }
+  private draw(from: number, to: number) {
+    const g = this.paper.getContext('2d')!, { sun, hard } = this, up = Math.max(0.05, sun.y), long = Math.min(1, 1.1 * up / (Math.hypot(sun.x, sun.z) + 1e-6)) / up; /* A low sun would throw them out of the picture, so they stop growing there. */
     this.list.forEach((p, i) => {
-      const f = SHADE / this.sizes[i], ox = (i % GRID + 0.5) * SHADE, oy = (Math.floor(i / GRID) + 0.5) * SHADE, c = Math.cos(p.yaw), n = Math.sin(p.yaw), parts = collisionParts(specOf(p.type)).filter(q => !q.name.includes('propeller')); g.save(); g.beginPath(); g.rect(ox - SHADE / 2 + 1, oy - SHADE / 2 + 1, SHADE - 2, SHADE - 2); g.clip();
+      if (i < from || i >= to) return;
+      const f = SHADE / this.sizes[i], ox = (i % GRID + 0.5) * SHADE, oy = (Math.floor(i / GRID) + 0.5) * SHADE, c = Math.cos(p.yaw), n = Math.sin(p.yaw), parts = this.parts.get(p.type) ?? this.parts.set(p.type, collisionParts(specOf(p.type)).filter(q => !q.name.includes('propeller'))).get(p.type)!; g.save(); g.beginPath(); g.rect(ox - SHADE / 2 + 1, oy - SHADE / 2 + 1, SHADE - 2, SHADE - 2); g.clip(); g.clearRect(ox - SHADE / 2, oy - SHADE / 2, SHADE, SHADE);
       const cast = (kx: number, kz: number) => { g.beginPath(); for (const q of parts) { hullOf(q.points.map(v => [ox + (v.x * c + v.z * n - v.y * kx) * f, oy + (-v.x * n + v.z * c - v.y * kz) * f])).forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); } g.fill(); };
       // The soft shade underneath is the blurred shadow of a shape drawn far off the picture, which works in every browser, unlike a filter.
-      g.save(); g.shadowColor = `rgba(255,255,255,${dusk ? 0.42 : 0.24})`; g.shadowBlur = f * 2.2; g.shadowOffsetX = FARAWAY; g.translate(-FARAWAY, 0); cast(0, 0); g.restore();
-      if (!dusk) { g.fillStyle = 'rgba(255,255,255,.56)'; cast(sun.x / sun.y, sun.z / sun.y); } g.restore();
-    }); this.tex.needsUpdate = true;
+      g.save(); g.shadowColor = `rgba(255,255,255,${0.42 - 0.18 * hard})`; g.shadowBlur = f * 2.2; g.shadowOffsetX = FARAWAY; g.translate(-FARAWAY, 0); cast(0, 0); g.restore();
+      if (hard > 0.02) { g.fillStyle = `rgba(255,255,255,${0.56 * hard})`; cast(sun.x * long, sun.z * long); } g.restore();
+    });
   }
   /** Leave out planes that would stand in a job's way. `seed` decides who is visiting. */
   /** Those that are there now. */ standing: Parked[] = [];

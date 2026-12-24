@@ -153,6 +153,6 @@ export class Walk {
   }
   /** Back on the tug, with everything as it was. */
   stop() {
-    if (!this.active) return; const { scene } = this.host; this.active = false; document.body.classList.remove('walking'); this.noise.stop(); this.pad.dispose(); this.visited?.dispose(); this.visited = this.room = null; if (this.take) scene.camera.remove(this.take.p.mesh); this.take = null; scene.camera.remove(this.tools.hand); scene.scene.remove(this.root, this.tools.world, scene.camera); this.tools.dispose(); this.bed.dispose(); this.life.dispose(); for (const p of this.parts) { p.mesh.traverse(o => { const m = o as THREE.Mesh; if (m.geometry) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); p.glint.material.dispose(); } scene.setWalk(false); scene.endWalk(); this.host.hold(false);
+    if (!this.active) return; const { scene } = this.host; this.active = false; document.body.classList.remove('walking'); this.noise.stop(); this.pad.dispose(); this.visited?.dispose(); this.visited = this.room = null; if (this.take) scene.camera.remove(this.take.p.mesh); this.take = null; scene.camera.remove(this.tools.hand); scene.scene.remove(this.root, this.tools.world, scene.camera); this.tools.dispose(); this.bed.dispose(); this.life.dispose(); for (const p of this.parts) { p.mesh.traverse(o => { const m = o as THREE.Mesh; if (m.geometry) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); p.glint.material.map?.dispose(); p.glint.material.dispose(); } scene.setWalk(false); scene.endWalk(); this.host.hold(false);
   }
 }

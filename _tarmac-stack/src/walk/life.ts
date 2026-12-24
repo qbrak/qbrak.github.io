@@ -65,5 +65,5 @@ export class Life {
   readonly root = new THREE.Group(); /** How far the small gate stands open, 0 to 1. It opens for whoever walks up, and stays so. */ gate = 0; private opened = false; onGate: () => void = () => {}; private rabbit: Rabbit; private weed = new Tumbleweed(); readonly departure = new Departure();
   constructor() { this.rabbit = new Rabbit({ x: -44, z: -127 }); this.root.add(rocks(), lot(), this.rabbit.root, this.weed.root, this.departure.root); }
   update(dt: number, you: P, blocks: Block[], still: boolean) { if (!this.opened && Math.hypot(you.x - GATE.x, you.z - GATE.z) < 3.4) { this.opened = true; this.onGate(); } if (this.opened) this.gate = Math.min(1, this.gate + dt / 1.1); this.rabbit.update(dt, you, blocks); if (!still) this.weed.update(dt, you, blocks); return this.departure.update(dt, you); }
-  dispose() { this.root.traverse(o => { const m = o as THREE.Mesh; if (m.geometry) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); }
+  dispose() { this.root.traverse(o => { const m = o as THREE.Mesh; if (m.geometry) { m.geometry.dispose(); const q = m.material as THREE.MeshStandardMaterial; q.map?.dispose(); q.dispose(); } }); }
 }

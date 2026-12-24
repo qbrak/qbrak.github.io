@@ -51,5 +51,5 @@ export class WeedBed {
     this.time.value += dt; for (const w of this.weeds) if (w.done && w.wilt < 1) w.wilt = Math.min(1, w.wilt + dt * (w.wilt < 0.35 ? 0.4 : 0.05));
     for (const k of this.kinds) { k.list.forEach((w, i) => k.state.setXY(i, Math.min(1, w.got / w.need), w.wilt)); k.state.needsUpdate = true; }
   }
-  dispose() { for (const m of [...this.kinds.map(k => k.mesh), this.spots]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); m.dispose(); } this.gaps.geometry.dispose(); (this.gaps.material as THREE.Material).dispose(); }
+  dispose() { for (const m of [...this.kinds.map(k => k.mesh), this.spots]) { m.geometry.dispose(); const q = m.material as THREE.MeshStandardMaterial; q.map?.dispose(); q.dispose(); m.dispose(); } this.gaps.geometry.dispose(); (this.gaps.material as THREE.Material).dispose(); }
 }

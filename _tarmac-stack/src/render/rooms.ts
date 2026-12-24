@@ -1,16 +1,21 @@
 import * as THREE from 'three';
+import { BAY, bayCorners } from './bay.ts';
+import { FINISH } from './gfx/tone.ts';
+import { SKY_MAP, SKY_MAP_GLSL } from './gfx/sky-map.ts';
+import { MIRROR } from './gfx/frame.ts';
 import { DAY, SHEET, SUNSET } from './rooms-picture.ts';
 
 type V3 = readonly [number, number, number];
 /** One flat picture of a room: straight at a side of its box, everything between `near` and `far` along the way it looks. `rate` is pixels per metre. */
-export interface Slice { room: 0 | 1; look: V3; up: V3; near: number; far: number; rate: number; /** What stands nearest the windows, cut out, on its own plane at this z. */ front?: number }
+export interface Slice { room: 0 | 1 | 2; look: V3; up: V3; near: number; far: number; rate: number; /** What stands nearest the windows, cut out, on its own plane at this z. */ front?: number }
 /** The insides behind the ramp windows as plain boxes, in the airport's frame (x west, z north): the lobby, and the room of the line crew. */
-export const ROOMS: readonly { lo: V3; hi: V3 }[] = [{ lo: [-24.1, 0.04, -25.6], hi: [7.45, 3.05, -14.95] }, { lo: [-28.65, 0.04, -21.6], hi: [-24.32, 2.75, -14.95] }];
+export const ROOMS: readonly { lo: V3; hi: V3 }[] = [{ lo: [-17.6, 0.04, -22.75], hi: [7.45, 3.05, -14.95] }, { lo: [-30.1, 0.04, -21.6], hi: [-24.32, 2.75, -14.95] }, { lo: [-19.6, 0.04, -17.88], hi: [-14.55, 2.75, -14.95] }];
 const S: V3 = [0, 0, -1], W: V3 = [1, 0, 0], E: V3 = [-1, 0, 0], UP: V3 = [0, 1, 0], DOWN: V3 = [0, -1, 0], N: V3 = [0, 0, 1];
 /** In the order the shader counts them: back, front, floor, ceiling, west and east side of each room. */
 export const SLICES: readonly Slice[] = [
-  { room: 0, look: S, up: UP, near: -19.3, far: -27, rate: 44 }, { room: 0, look: S, up: UP, near: -15.1, far: -19.3, rate: 44, front: -17.2 }, { room: 0, look: DOWN, up: S, near: 0.12, far: -0.1, rate: 24 }, { room: 0, look: UP, up: N, near: 2.7, far: 3.4, rate: 14 }, { room: 0, look: W, up: UP, near: 4.4, far: 7.8, rate: 44 }, { room: 0, look: E, up: UP, near: -17.7, far: -30, rate: 44 },
-  { room: 1, look: S, up: UP, near: -19.4, far: -22, rate: 56 }, { room: 1, look: S, up: UP, near: -15.6, far: -19.4, rate: 56, front: -17.6 }, { room: 1, look: DOWN, up: S, near: 0.12, far: -0.1, rate: 24 }, { room: 1, look: UP, up: N, near: 2.55, far: 3.1, rate: 14 }, { room: 1, look: W, up: UP, near: -25.4, far: -24, rate: 44 }, { room: 1, look: E, up: UP, near: -27.6, far: -29, rate: 44 },
+  { room: 0, look: S, up: UP, near: -19.3, far: -27, rate: 44 }, { room: 0, look: S, up: UP, near: -15.1, far: -19.3, rate: 44, front: -17.2 }, { room: 0, look: DOWN, up: S, near: 0.12, far: -0.1, rate: 24 }, { room: 0, look: UP, up: N, near: 2.7, far: 3.4, rate: 14 }, { room: 0, look: W, up: UP, near: 4.4, far: 7.8, rate: 44 }, { room: 0, look: E, up: UP, near: -15.4, far: -25, rate: 44 },
+  { room: 1, look: S, up: UP, near: -20.2, far: -25.5, rate: 56 }, { room: 1, look: S, up: UP, near: -15.6, far: -20.2, rate: 56, front: -17.9 }, { room: 1, look: DOWN, up: S, near: 0.12, far: -0.1, rate: 24 }, { room: 1, look: UP, up: N, near: 2.55, far: 3.1, rate: 14 }, { room: 1, look: W, up: UP, near: -25.4, far: -23.5, rate: 44 }, { room: 1, look: E, up: UP, near: -28.6, far: -30.5, rate: 44 },
+  { room: 2, look: S, up: UP, near: -17.2, far: -18.1, rate: 56 }, { room: 2, look: S, up: UP, near: -15.1, far: -17.4, rate: 56, front: -16.3 }, { room: 2, look: DOWN, up: S, near: 0.12, far: -0.1, rate: 24 }, { room: 2, look: UP, up: N, near: 2.55, far: 3.1, rate: 14 }, { room: 2, look: W, up: UP, near: -14.9, far: -14, rate: 40 }, { room: 2, look: E, up: UP, near: -19, far: -20, rate: 40 },
 ];
 
 /**
@@ -24,29 +29,31 @@ export class LitRooms {
     const pos: number[] = [], nor: number[] = [], room: number[] = [], Z = -14.7, X1 = 7.7, at = (px: number) => -24.1 + (px - 255) * 31.8 / 1430;
     const pane = (at: V3, along: V3, tall: number, k: number) => { /* A little over the edge, so that the glass behind never shows from the side. */ const O = 0.014, l = Math.hypot(...along), o = [at[0] - along[0] / l * O, at[1] - O, at[2] - along[2] / l * O], u = along.map(q => q * (1 + 2 * O / l)), h = tall + 2 * O; for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { pos.push(o[0] + u[0] * s, o[1] + h * t, o[2] + u[2] * s); nor.push(-u[2] / l, 0, u[0] / l); room.push(k); } };
     // The same panes as Buildings.office draws, 25 mm further out.
-    for (const [a, b, n] of [[562, 684, 2], [710, 824, 2], [1012, 1112, 2], [1138, 1252, 2], [1282, 1392, 2], [1424, 1530, 2], [1560, 1604, 1]]) for (let i = 0; i < n; i++) { const w = (at(b) - at(a)) / n, x0 = at(a) + w * i + (i ? 0.04 : 0), x1 = at(a) + w * (i + 1) - (i < n - 1 ? 0.04 : 0); pane([x0, 0.75, Z + 0.125], [x1 - x0, 0, 0], 2, 0); }
+    for (const [a, b, n] of [[562, 684, 2], [710, 824, 2], [1012, 1112, 2], [1138, 1252, 2], [1282, 1392, 2], [1424, 1530, 2], [1560, 1604, 1]]) for (let i = 0; i < n; i++) { const w = (at(b) - at(a)) / n, x0 = at(a) + w * i + (i ? 0.04 : 0), x1 = at(a) + w * (i + 1) - (i < n - 1 ? 0.04 : 0); pane([x0, 0.75, Z + 0.125], [x1 - x0, 0, 0], 2, a === 562 ? 2 : 0); }
     pane([at(886), 0.93, Z + 1.905], [at(946) - at(886), 0, 0], 1.49, 0); pane([at(840) - 0.105, 0.1, Z + 0.25], [0, 0, 0.9], 2.3, 0); pane([at(1000) + 0.105, 0.1, Z + 1.15], [0, 0, -0.9], 2.3, 0);
-    for (const d of [1.1, 4.5]) pane([X1 + 0.215, 0.43, Z - d - 0.08], [0, 0, -0.79], 2.19, 0); for (let i = 0; i < 3; i++) pane([-28.52 + i * 0.66, 1.03, Z + 0.455], [0.62, 0, 0], 1.34, 1);
+    for (const d of [1.1, 4.5]) pane([X1 + 0.215, 0.43, Z - d - 0.08], [0, 0, -0.79], 2.19, 0); const c = bayCorners(); for (let i = 0; i < 3; i++) { const [p, q] = [c[i], c[i + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], e = i ? 0.07 : 0.13, w = l - e - (i < 2 ? 0.07 : 0.13), o = 0.04; pane([p[0] + d[0] * e - d[1] * o, BAY.lo, p[1] + d[1] * e + d[0] * o], [d[0] * w, 0, d[1] * w], BAY.hi - BAY.lo, 1); }
     const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['room', room, 1]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
     const v = (a: readonly number[]) => `vec${a.length}(${a.map(q => q.toFixed(4)).join(',')})`, list = (t: string, n: string, a: string[]) => `const ${t} ${n}[${a.length}] = ${t}[${a.length}](${a.join(',')});`;
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { map: { value: null }, eye: { value: new THREE.Vector3() }, dusk: { value: 0 } }, vertexShader: 'attribute float room; varying float r; varying vec3 p, n; void main(){ r = room; p = position; n = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `uniform sampler2D map; uniform vec3 eye; uniform float dusk; varying float r; varying vec3 p, n;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...SKY_MAP, map: { value: null }, eye: { value: new THREE.Vector3() } }, vertexShader: 'attribute float room; varying float r; varying vec3 p, n; void main(){ r = room; p = position; n = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `${SKY_MAP_GLSL} uniform sampler2D map; uniform vec3 eye; varying float r; varying vec3 p, n;
       ${list('vec3', 'LO', ROOMS.map(q => v(q.lo)))} ${list('vec3', 'HI', ROOMS.map(q => v(q.hi)))} ${list('vec4', 'AT', SHEET.at.map(v))} ${list('float', 'RATE', SLICES.map(s => s.rate.toFixed(1)))} ${list('float', 'FRONT', SLICES.filter(s => s.front).map(s => s.front!.toFixed(2)))}
       // One slice at u, v (0 to 1), from the size at which a pixel of the screen covers a pixel of the sheet, and never from the slice next to it.
       vec4 look(int i, vec2 u, float wide){ vec4 a = AT[i]; float l = clamp(log2(max(wide * RATE[i], 1.)), 0., 5.); vec2 m = min(vec2(.5 * exp2(ceil(l))), a.zw * .5), q = a.xy + clamp(u * a.zw, m, a.zw - m); return textureLod(map, q / ${v([SHEET.w, SHEET.h])}, l); }
       void main(){
-        int k = r > .5 ? 1 : 0, b = k * 6, i; vec3 lo = LO[k], hi = HI[k], s = hi - lo, d = normalize(p - eye), far = (mix(lo, hi, step(0., d)) - p) / (d + vec3(equal(d, vec3(0.))) * 1e-5); float spread = length(fwidth(d)), out0 = distance(p, eye), t = min(far.x, min(far.y, far.z)); vec3 w = (p + d * t - lo) / s; vec2 u;
+        int k = int(r + .5), b = k * 6, i; vec3 lo = LO[k], hi = HI[k], s = hi - lo, d = normalize(p - eye), far = (mix(lo, hi, step(0., d)) - p) / (d + vec3(equal(d, vec3(0.))) * 1e-5); float spread = length(fwidth(d)), out0 = distance(p, eye), t = min(far.x, min(far.y, far.z)); vec3 w = (p + d * t - lo) / s; vec2 u;
         if (t == far.z) { i = 0; u = w.xy; } else if (t == far.y) { if (d.y < 0.) { i = 2; u = vec2(w.x, 1. - w.z); } else { i = 3; u = w.xz; } } else if (d.x > 0.) { i = 4; u = w.zy; } else { i = 5; u = vec2(1. - w.z, w.y); }
         vec3 c = look(b + i, u, spread * (out0 + t)).rgb;
         float f = (FRONT[k] - p.z) / min(d.z, -1e-4); vec2 q = ((p + d * f - lo) / s).xy; if (d.z < 0. && f > 0. && f < t && q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) { vec4 o = look(b + 1, q, spread * (out0 + f)); c = mix(c, o.rgb / max(o.a, .01), o.a); }
-        // The sky in the glass: faint straight on, strong along the wall.
-        vec3 e = reflect(d, n), sky = mix(mix(vec3(.66, .75, .84), vec3(.34, .52, .75), clamp(e.y * 2.5, 0., 1.)), mix(vec3(.80, .54, .52), vec3(.30, .26, .46), clamp(e.y * 2.5, 0., 1.)), dusk); sky = mix(sky, sky * .62, smoothstep(.0, -.06, e.y)); float g = pow(1. - abs(dot(d, n)), 4.); c = mix(c, sky, mix(.13, .05, dusk) + .7 * g);
-        gl_FragColor = vec4(c, 1.);
+        // The pictures hold what the screen should show, so turn them back into light: the opposite of the tone curve.
+        c = pow(c, vec3(2.2)); float top = max(c.r, max(c.g, c.b)); if (top > .68) c *= (.36 + .1024 / (1. - min(top, .96))) / top;
+        // The sky in the glass: faint straight on, strong along the wall. Below the horizon it is the ramp.
+        vec3 e = reflect(d, n), sky = skyMap(vec3(e.x, max(e.y, .02), e.z)); sky *= 1. - .6 * smoothstep(.0, -.06, e.y); c = mix(c, sky, .06 + .7 * pow(1. - abs(dot(d, n)), 4.));
+        gl_FragColor = vec4(c, 1.);${FINISH}
       }` }));
-    this.mesh.name = 'lit rooms'; this.mesh.visible = false; this.mesh.onBeforeRender = (_r, _s, c) => { this.mesh.worldToLocal((this.mesh.material.uniforms.eye.value as THREE.Vector3).setFromMatrixPosition(c.matrixWorld)); this.mesh.material.uniformsNeedUpdate = true; };
+    this.mesh.name = 'lit rooms'; this.mesh.layers.enable(MIRROR); this.mesh.visible = false; this.mesh.onBeforeRender = (_r, _s, c) => { this.mesh.worldToLocal((this.mesh.material.uniforms.eye.value as THREE.Vector3).setFromMatrixPosition(c.matrixWorld)); this.mesh.material.uniformsNeedUpdate = true; };
   }
   /** Day and sunset have a sheet each, read the first time it is wanted. */
   look(sunset: boolean) {
-    const url = sunset ? SUNSET : DAY, u = this.mesh.material.uniforms, show = (t: THREE.Texture) => { u.map.value = t; u.dusk.value = sunset ? 1 : 0; this.mesh.visible = true; }; if (this.want === url) return; this.want = url; const old = this.sheets.get(url); if (old) { show(old); return; }
+    const url = sunset ? SUNSET : DAY, u = this.mesh.material.uniforms, show = (t: THREE.Texture) => { u.map.value = t; this.mesh.visible = true; }; if (this.want === url) return; this.want = url; const old = this.sheets.get(url); if (old) { show(old); return; }
     const i = new Image(); i.onload = () => { const t = new THREE.Texture(i); t.premultiplyAlpha = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; this.sheets.set(url, t); if (this.want === url) show(t); }; i.src = url;
   }
 }

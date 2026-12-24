@@ -67,10 +67,15 @@ label{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:15px}la
 <label>Slack in the ring <span id="slackv"></span><input id="slack" type="range" min="4" max="90" step="1"></label>
 <label>Concrete in the tug <span id="ballastv"></span><input id="ballast" type="range" min="0" max="150" step="5"></label>
 <label class="tick">Show where wings and tail will go<input id="guide" type="checkbox" checked></label>
+<label class="tick">Tow angle by the nose wheel, driver view<input id="dial" type="checkbox" checked></label>
 <label class="tick">Show the parking plan<input id="plan" type="checkbox"></label>
 <label class="tick">Precise hookup<input id="precise" type="checkbox" checked></label>
 <label class="tick">Crew slows the tug near a limit<input id="crew" type="checkbox" checked></label>
-<label>Time of day<select id="light"><option value="">Changes with the job</option><option value="day">Morning</option><option value="sunset">Sunset</option></select></label>
+<label>Graphics<select id="quality"><option value="">Automatic</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label>
+<label>A day takes<select id="dayrate"><option value="1">24 minutes</option><option value="0.4">1 hour</option><option value="0.016666666666666666">Real time</option><option value="0">Time stands still</option></select></label>
+<label class="tick">Weather changes by itself<input id="autosky" type="checkbox"></label>
+<label class="tick">Weather changes the grip<input id="skygrip" type="checkbox"></label>
+<label class="tick">Softer lightning flashes<input id="softsky" type="checkbox"></label>
 <label>Surface<select id="surface"><option value="dry">Dry</option><option value="wet">Wet</option><option value="ice">Icy</option></select></label></div>
 <button id="restart">Restart this job</button><p class="fine">Tow limits marked as estimates still need the real placard value. This is a game, not guidance for ramp work.</p><p class="fine">Airport: Billings Logan, Montana. Building heights, doors and parked aircraft are estimates. Map data © OpenStreetMap contributors and Overture Maps Foundation. Land colour contains modified Copernicus Sentinel data 2025. Heights: Mapzen terrain tiles (USGS and others).</p></div></div>
 <div id="job" hidden><div class="card"><h1 id="jobname"></h1><p id="jobbrief"></p><dl><dt id="jobmovet">Move</dt><dd id="jobmove"></dd><dt id="jobtot">To</dt><dd id="jobto"></dd><dt>Done</dt><dd id="jobdone"></dd><dt>How</dt><dd id="jobhow"></dd></dl><div class="tugs" role="group" aria-label="Tug"><button data-tug="burgundy"><i style="background:#6b1a2b"></i><span>Burgundy<small>Smooth, moody engine</small></span></button><button data-tug="green"><i style="background:#26351f"></i><span>Green<small>Strong, a bit jerky</small></span></button><button data-tug="white"><i style="background:#f6f7f6"></i><span>White<small>Smooth, always runs</small></span></button></div><div class="row"><button id="alljobs">All jobs</button><button id="jobplan" hidden>Plan it</button><button id="begin" class="go">Start</button></div></div></div>

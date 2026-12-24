@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import { COLOUR, DOTS, FAR, MAP, NEAR } from './billings-data.ts';
+import { AIR } from './air.ts';
+import { COLOURS, FINISH, HAZE, HEAVEN, LAND, LOOKUP, PICTURE, SkyDome, YEAR, season, settle } from './sky.ts';
 import { LitRooms } from './rooms.ts';
 import { ParkedPlanes, type Area } from './parked-planes.ts';
+import { BAY, bayCorners } from './bay.ts';
 import { drawDessna, drawEmblem, drawName } from './sign.ts';
 import { Soup, type Cell, type P3 } from './soup.ts';
+import { FRAME, MIRROR } from './gfx/frame.ts';
+import { BOXES, STREAKS, Ground, detailTexture } from './gfx/ground.ts';
+import { Above } from './gfx/sky-map.ts';
 
 /**
  * Billings Logan International (KBIL), seen from the ramp at Edwards Jet Center. x is west, z is north, metres.
@@ -11,11 +17,8 @@ import { Soup, type Cell, type P3 } from './soup.ts';
  * Estimated: building heights other than the tower, wall colours, where doors are, and everything parked.
  */
 export type Look = 'day' | 'sunset';
-/** Unit vectors towards the light. Day: 27 degrees up in the south-east, about 10:20 on 8 October, the day of the satellite
- * picture. Sunset: the glow just right of the tower as seen from Edwards, drawn 11 degrees up so that it still rakes the ramp. */
-const LIGHT: Record<Look, THREE.Vector3> = { day: new THREE.Vector3(-0.766 * 0.891, 0.454, -0.643 * 0.891).normalize(), sunset: new THREE.Vector3(0.94, 0.2, 0.3).normalize() };
-/** Towards the light of the look in use. */ export const SUN = LIGHT.day.clone();
-/** 1 at sunset, for every shader that draws sky or stands in it. */ export const DUSK = { value: 0 };
+/** Towards whatever throws the shadows now: sun, moon or a flash. */ export const SUN = new THREE.Vector3(-0.68, 0.45, -0.57).normalize();
+/** How far the lamps are lit, 0 by day to 1 after dark, for every shader that shows lamplight. */ export const DUSK = { value: 0 };
 /** Mountains beyond 60 km are drawn this many times taller than they are, because a phone's wide view shrinks them. 1 is true scale. */
 export const LIFT = 1.6;
 /**
@@ -51,33 +54,8 @@ function natural(x: number, z: number) {
   return ((at(i, j) * (1 - u) + at(i, j + 1) * u) * (1 - t) + (at(i + 1, j) * (1 - u) + at(i + 1, j + 1) * u) * t) * NEAR.unit;
 }
 
-/** Tiling noise: red fine grain, green sealed cracks, blue soft blotches, alpha slab joints. One tile is six slabs of 6.1 m. */
-export function detailTexture() {
-  const n = 1024, d = new Uint8Array(n * n * 4); let s = 77; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.lineCap = 'round'; g.strokeStyle = '#fff';
-  for (let k = 0; k < 26; k++) { let x = r() * n, y = r() * n, a = r() * 7; g.lineWidth = 1.5 + r() * 2.2; for (let i = 0; i < 14; i++) { const x1 = x + Math.cos(a) * 26, y1 = y + Math.sin(a) * 26; for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x1 + ox, y1 + oy); g.stroke(); } x = x1; y = y1; a += (r() - 0.5) * 1.3; } }
-  const crack = g.getImageData(0, 0, n, n).data, lat = (m: number) => { const v = Float32Array.from({ length: m * m }, r); return (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, w = y - j, p = u * u * (3 - 2 * u), q = w * w * (3 - 2 * w), a = (b: number, e: number) => v[(e % m) * m + b % m]; return (a(i, j) * (1 - p) + a(i + 1, j) * p) * (1 - q) + (a(i, j + 1) * (1 - p) + a(i + 1, j + 1) * p) * q; }; };
-  const a = lat(8), b = lat(21), e = lat(55), f = lat(256), joint = n / 6;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4, u = x / n, v = y / n, jx = Math.abs(((x + joint / 2) % joint) - joint / 2), jy = Math.abs(((y + joint / 2) % joint) - joint / 2); d[i] = 255 * (0.55 * f(u * 256, v * 256) + 0.45 * r()); d[i + 1] = crack[i]; d[i + 2] = 255 * (0.5 * a(u * 8, v * 8) + 0.3 * b(u * 21, v * 21) + 0.2 * e(u * 55, v * 55)); d[i + 3] = 255 * Math.max(0, 1 - Math.min(jx, jy) / 1.8); }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return t;
-}
 
-/** Sky as the eye sees it, shared by the dome, the haze over distant land and the reflections. Needs `dusk`. */
-const SKY = /* glsl */`uniform float dusk;
-vec3 skyAt(vec3 n, vec3 s) { float h = max(n.y, 0.);
-  if (dusk > .5) { float g = dot(n.xz, s.xz) / (length(n.xz) * length(s.xz) + 1e-4), w = max(g, 0.); vec3 c = mix(vec3(.050,.056,.165), vec3(.018,.020,.075), smoothstep(0., .7, h));
-    c += vec3(.135,.026,.085) * smoothstep(-.35, .95, g) * exp(-h * 2.6); c += vec3(.80,.13,.09) * w * w * w * exp(-h * 6.5); c += vec3(1.05,.58,.20) * pow(w, 16.) * exp(-h * 15.); return c + vec3(.8,.72,.5) * pow(w, 60.) * exp(-h * 26.); }
-  vec3 c = mix(vec3(.70,.80,.875), vec3(.40,.60,.82), smoothstep(0., .20, h)); c = mix(c, vec3(.13,.31,.60), smoothstep(.12, .85, h)); float a = max(dot(n, s), 0.); return c + vec3(1.,.80,.55) * (pow(a, 6.) * .13 + pow(a, 60.) * .22); }`;
-/** The same sky with its clouds: thin streaks by day, a broken sheet lit from below at sunset. `n` is the tiling noise. */
-const CLOUDS = /* glsl */`
-vec3 cloudsAt(vec3 v, vec3 s, sampler2D n, float t) { vec3 c = skyAt(v, s); vec2 p = v.xz / (v.y + .09) + t * .0006; float a = texture2D(n, p * vec2(.045, .13) + .3).b, b = texture2D(n, p * vec2(.11, .31) + .7).b, e = texture2D(n, p * vec2(.35, .8)).b, m = a * .55 + b * .3 + e * .15;
-  if (dusk > .5) { float g = dot(v.xz, s.xz) / (length(v.xz) * length(s.xz) + 1e-4), w = smoothstep(-.15, 1., g), k = smoothstep(.36, .66, m) * smoothstep(.02, .10, v.y); vec3 hot = mix(vec3(.62,.07,.09), vec3(1.,.30,.09), smoothstep(.45, .75, b * .6 + e * .4)); vec3 q = mix(vec3(.040,.036,.085), hot, w * w * exp(-v.y * 1.9)); return mix(c, q, k * .82); }
-  return mix(c, vec3(.97,.97,.96), smoothstep(.50, .84, m + .03) * smoothstep(.015, .16, v.y) * .75); }`;
-/** The sunset clouds again for the wet ground, where ripples hide the finest layer: one texture read in place of three. */
-const PUDDLE = CLOUDS.replace('cloudsAt', 'cloudsNear').replace(/float a = texture2D.*?, m = [^;]*;/, 'float b = texture2D(n, p * vec2(.045, .13) + .3).b, e = b, m = b;');
-/** Most lamps that can draw a streak on the wet ramp. */ const STREAKS = 12; /** Most buildings that the wet ramp mirrors. */ const WALLS = 5;
-/** Upright box round a building, in world metres. `open` is a lit doorway in its north face. */
-export interface Mirrored { x0: number; z0: number; x1: number; z1: number; h: number; open?: boolean }
+
 
 /** The six-sided or simpler outline of a mapped building, as points. */
 const outline = (b: number[]) => { const o: { x: number; z: number }[] = []; for (let i = 1; i < b.length; i += 2) o.push({ x: b[i], z: b[i + 1] }); return o; };
@@ -97,42 +75,39 @@ function signs() {
   const tex = (q: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(q); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }, w = 8.2, y = 8.0, x = -8.2, z = -15.3, s = new Soup([0.898, 0.18, 0.898, 0.18]), quad = (x0: number, x1: number, y0: number, y1: number, d: number, col: string, u: Cell) => s.quad([x0, y0, d], [x1, y0, d], [x1, y1, d], [x0, y1, d], col, u);
   for (let i = 0; i < 5; i++) quad(x - w / 2, x + w / 2, y, y + w * 0.24, z + i * 0.045, i === 4 ? '#fff' : '#8a8f8c', [0, 0.52, 1, 1]);
   const bar = (a: P3, b: P3, t = 0.03) => s.quad([a[0] - t, a[1], a[2]], [a[0] + t, a[1], a[2]], [b[0] + t, b[1], b[2]], [b[0] - t, b[1], b[2]], '#fff'); for (let i = 0; i <= 8; i++) { const v = x - w / 2 + 0.3 + (w - 0.6) * i / 8; bar([v, 7.3, z - 0.05], [v, 8.5, z - 0.05]); if (i < 8 && i % 2 === 0) bar([v, 7.4, z - 0.06], [v + 0.95, 8.4, z - 0.06]); if (i % 4 === 0) bar([v, 7.2, z - 1.6], [v, 9.2, z - 0.06]); } s.box(x - w / 2 + 0.2, 8.08, z - 0.1, x + w / 2 - 0.2, 8.14, z - 0.06, '#fff');
-  const ex = -20.66, ey = 4.45, r = 1.34; quad(ex - r, ex + r, ey - r, ey + r, -14.5, '#fff', [0, 0, 0.25, 0.5]); { const d = -24.9, q = 1.1, X = 7.92; s.quad([X, 3 - q, d + q], [X, 3 - q, d - q], [X, 3 + q, d - q], [X, 3 + q, d + q], '#fff', [0, 0, 0.25, 0.5]); } quad(-26.3 - 0.95, -26.3 + 0.95, 2.72, 3.22, -14.6, '#fff', [301 / 1024, 123 / 512, 719 / 1024, 231 / 512]);
+  const ex = -20.66, ey = 4.45, r = 1.34; quad(ex - r, ex + r, ey - r, ey + r, -14.5, '#fff', [0, 0, 0.25, 0.5]); { const d = -24.9, q = 1.1, X = 7.92; s.quad([X, 3 - q, d + q], [X, 3 - q, d - q], [X, 3 + q, d - q], [X, 3 + q, d + q], '#fff', [0, 0, 0.25, 0.5]); } quad(-25.47 - 0.95, -25.47 + 0.95, 2.72, 3.22, -14.6, '#fff', [301 / 1024, 123 / 512, 719 / 1024, 231 / 512]);
   const m = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.9, envMapIntensity: 0.4, side: THREE.DoubleSide, transparent: true, alphaTest: 0.35, vertexColors: true, emissive: '#fff', emissiveMap: tex(e), emissiveIntensity: 0 })); m.onBeforeRender = () => { m.material.emissiveIntensity = DUSK.value * 0.85; }; return m;
 }
 
 export class Airfield {
-  readonly root = new THREE.Group(); private dome: THREE.Mesh; private far = new THREE.Group(); private owned = new Map<number, THREE.Mesh>(); readonly parked = new ParkedPlanes(ground); private rooms = new LitRooms(); private paper = document.createElement('canvas'); private pic = new THREE.CanvasTexture(this.paper); private drawn = -1; readonly detail = detailTexture(); private time = { value: 0 };
-  /** What only shows at sunset: lamps, lit doors. */ private night = new THREE.Group(); /** The wet-ground code is compiled in only when it is wet. */ private ground!: THREE.MeshStandardMaterial; private wall!: THREE.MeshStandardMaterial; private lampAt = { value: Array.from({ length: STREAKS }, () => new THREE.Vector4()) }; /** Mirrored lamps as the camera sees them: direction, and how narrow the streak is. The same for every pixel, so worked out here once a frame. */ private lampDir = { value: Array.from({ length: STREAKS }, () => new THREE.Vector4()) }; /** Footprints of the buildings in the mirror, and their height with 1 for an open lit door. */ private wallAt = { value: Array.from({ length: WALLS }, () => new THREE.Vector4()) }; private wallTop = { value: Array.from({ length: WALLS }, () => new THREE.Vector2()) }; private near: (Mirrored & { take: number })[] = []; private lampCol = { value: Array.from({ length: STREAKS }, () => new THREE.Color(0)) }; private streaks: { x: number; y: number; z: number; c: string; w: number }[] = [];
+  readonly root = new THREE.Group(); private dome: SkyDome; /** Shadows the buildings throw on the ground, drawn again as the sun moves. */ private shade = document.createElement('canvas'); private shadePic = new THREE.CanvasTexture(this.shade); private shadeAt = new THREE.Vector3(); private shadeK = { value: 0 }; private glow = { value: 0 }; /** Snow on buildings and what stands about. */ private load = { value: 0 }; private slush = { value: 0 }; private far = new THREE.Group(); private owned = new Map<number, THREE.Mesh>(); readonly parked = new ParkedPlanes(ground); private rooms = new LitRooms(); private paper = document.createElement('canvas'); private pic = new THREE.CanvasTexture(this.paper); private drawn = -1; readonly detail = detailTexture(); private time = { value: 0 };
+  /** What only shows at sunset: lamps, lit doors. */ private night = new THREE.Group(); private ground!: Ground; private env = { value: 1 }; private above!: Above; private wall!: THREE.MeshStandardMaterial; private lampAt = { value: Array.from({ length: STREAKS }, () => new THREE.Vector4()) }; /** Mirrored lamps as the camera sees them: direction, and how narrow the streak is. The same for every pixel, so worked out here once a frame. */ private lampDir = { value: Array.from({ length: STREAKS }, () => new THREE.Vector4()) }; private lampCol = { value: Array.from({ length: STREAKS }, () => new THREE.Color(0)) }; private streaks: { x: number; y: number; z: number; c: string; w: number }[] = [];
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene) {
-    const sun = { value: SUN }, tex = new THREE.Texture(), img = new Image(); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.flipY = false; tex.anisotropy = 4; img.onload = () => { tex.image = img; tex.needsUpdate = true; }; img.src = `data:image/webp;base64,${COLOUR.webp}`;
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { s: sun, n: { value: this.detail }, t: this.time, dusk: DUSK }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.999999;}', fragmentShader: `varying vec3 d;uniform vec3 s;uniform sampler2D n;uniform float t;${SKY}${CLOUDS}
-      void main(){ vec3 v=normalize(d); vec3 c=v.y<0.?mix(skyAt(v,s),mix(vec3(.36,.31,.25),vec3(.030,.024,.040),dusk),smoothstep(0.,-.12,v.y)):cloudsAt(v,s,n,t);
-        c+=vec3(1.,.93,.8)*pow(max(dot(v,s),0.),1800.)*3.*(1.-dusk); gl_FragColor=vec4(c,1.);
-        #include <colorspace_fragment>
-      }`.replace('#include <colorspace_fragment>', '\n#include <colorspace_fragment>\n') })); /* Sky and distant land come after everything near, so hidden pixels cost nothing. */ this.dome.renderOrder = 2; this.dome.frustumCulled = false; this.dome.name = 'sky';
-    // Reflections and fill light come from this same sky, not from a studio.
-    scene.add(this.dome);
-    this.land(tex, sun); this.root.add(this.far); this.buildings(); this.lines(); this.ramp(); this.dots(); this.lights(); this.root.add(this.rooms.mesh); scene.add(this.root); this.look('day');
+    const tex = new THREE.Texture(), img = new Image(); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.flipY = false; tex.anisotropy = 4; img.onload = () => { tex.image = img; tex.needsUpdate = true; }; img.src = `data:image/webp;base64,${COLOUR.webp}`;
+    this.dome = new SkyDome(renderer, this.detail); scene.add(this.dome.mesh); // Sky and distant land come after everything near, so hidden pixels cost nothing.
+    this.land(tex); this.root.add(this.far); this.buildings(); this.lines(); this.ramp(); this.dots(); this.lights(); this.root.add(this.rooms.mesh); scene.add(this.root); settle(this.root, this.load);
   }
-  private skies = new Map<Look, THREE.Texture>(); private now: Look | null = null;
-  /** Change the time of day. Reflections and fill light are taken from the new sky the first time it is used. */
-  look(l: Look) {
-    if (l === this.now) return; this.now = l; SUN.copy(LIGHT[l]); DUSK.value = l === 'sunset' ? 1 : 0; this.night.visible = l === 'sunset'; this.wall.emissiveIntensity = DUSK.value; this.ground.defines = l === 'sunset' ? { ...this.ground.defines, WET: '' } : { STANDARD: '' }; this.ground.needsUpdate = true; this.drawn = -1; this.parked.look(SUN, l === 'sunset'); this.rooms.look(l === 'sunset');
-    let t = this.skies.get(l); if (!t) { const pm = new THREE.PMREMGenerator(this.renderer), box = new THREE.Scene(); this.dome.position.set(0, 0, 0); box.add(this.dome); t = pm.fromScene(box, 0.02, 0.1, 100).texture; pm.dispose(); this.scene.add(this.dome); this.skies.set(l, t); } this.scene.environment = t;
+  /** Buildings round the ramp as boxes, and the five that matter to this job, for the wet ground of phones: it has no mirrored picture, and the sky must not shine from under a wall. */ private blocks: { x0: number; x1: number; z0: number; z1: number; top: number; id: number }[] = []; private boxes = { value: Array.from({ length: BOXES }, () => new THREE.Vector4()) }; private boxTop = { value: new Array<number>(BOXES).fill(0) };
+  /** Paint the sky at half the pace. */ thrift = false; private beat = false;
+  /** Brightness of the reflections against when they were taken. */ get gain() { return this.dome.gain; }
+  /** Follow the sky: lamps, reflections, fill light, building shadows and season. `now` does the slow parts at once. */
+  weather(dt: number, now: boolean) {
+    const k = DUSK.value = AIR.lamps; this.night.visible = k > 0.01; this.glow.value = k; this.wall.emissiveIntensity = k; this.rooms.look(k > 0.5); this.load.value = AIR.snowLand; this.slush.value = AIR.snowRamp * 0.8; season();
+    if (now || !this.thrift || (this.beat = !this.beat)) this.dome.paint(now); const t = this.dome.reflect(dt, now); if (t) { this.scene.environment = t; this.above.draw(this.renderer); }
+    this.shadeK.value = Math.min(1, Math.max(0, (AIR.sunAlt - 2) / 6)) * AIR.through; if (this.shadeK.value > 0.02 && (now || this.shadeAt.angleTo(SUN) > 0.025) && AIR.flash < 0.2) this.shadows();
+    this.parked.thrift = this.thrift; this.parked.look(SUN, this.shadeK.value, Math.min(1, Math.max(0, (AIR.sunAlt + 8) / 12)), now);
   }
   /** Put the job at a site: `z` slides it further back, and `hangar` means the game draws its own building there. Parked planes keep out of the `busy` ground, given in the job's coordinates. */
-  place(site: Site, z: number, hangar: boolean, flood: THREE.Vector3, busy: Area[] = [], hall: Mirrored | null = null) { const q = SITES[site]; this.root.position.set(-q.x, -ground(q.x, q.z + 60), z - 10 - q.z); for (const [k, m] of this.owned) m.visible = !hangar || q.take !== k; const gone = hangar ? q.take : 0; if (gone !== this.drawn) { this.picture(gone); this.pic.needsUpdate = true; } { const { x, z: d } = this.root.position; this.parked.clear(busy.map(a => ({ x0: a.x0 - x, x1: a.x1 - x, z0: a.z0 - d, z1: a.z1 - d })), site === 'ramp' ? [] : ['east'], Math.round(busy.reduce((v, a) => v + a.x1 - a.z0, 0))); }
-    { const o = this.root.position, away = (b: Mirrored) => Math.hypot(Math.max(b.x0, -b.x1, 0), Math.max(b.z0, -b.z1, 0)), all: Mirrored[] = this.near.filter(b => !hangar || b.take !== q.take).map(b => ({ ...b, x0: b.x0 + o.x, x1: b.x1 + o.x, z0: b.z0 + o.z, z1: b.z1 + o.z, h: b.h + o.y })).sort((a, b) => away(a) - away(b)); if (hall) all.unshift(hall); this.wallAt.value.forEach((v, i) => { const b = all[i]; if (b) v.set(b.x0, b.z0, b.x1, b.z1); this.wallTop.value[i].set(b?.h ?? 0, b?.open ? 1 : 0); }); }
+  place(site: Site, z: number, hangar: boolean, flood: THREE.Vector3, busy: Area[] = []) { const q = SITES[site]; this.root.position.set(-q.x, -ground(q.x, q.z + 60), z - 10 - q.z); for (const [k, m] of this.owned) m.visible = !hangar || q.take !== k; /* The lit rooms belong to the main building. */ this.rooms.mesh.visible = !hangar || q.take !== SITES.ramp.take; const gone = hangar ? q.take : 0; if (gone !== this.drawn) { this.picture(gone); this.pic.needsUpdate = true; this.shadows(); } { const { x, z: d } = this.root.position; this.parked.clear(busy.map(a => ({ x0: a.x0 - x, x1: a.x1 - x, z0: a.z0 - d, z1: a.z1 - d })), site === 'ramp' ? [] : ['east'], Math.round(busy.reduce((v, a) => v + a.x1 - a.z0, 0))); }
+    { const { x, y, z: d } = this.root.position, h = FRAME.hall.value, near = this.blocks.filter(b => b.id !== gone).map(b => ({ x0: b.x0 + x, x1: b.x1 + x, z0: b.z0 + d, z1: b.z1 + d, top: b.top + y })), off = (b: typeof near[0]) => Math.hypot(Math.max(b.x0, -b.x1, 0), Math.max(b.z0, -b.z1, 0)) / b.top;
+      near.sort((a, b) => off(a) - off(b)); if (hangar) near.unshift({ x0: h.x - 0.35, x1: h.z + 0.35, z0: h.y - 0.35, z1: h.w, top: FRAME.hallTop.value.y + 0.8 }); for (let i = 0; i < BOXES; i++) { const b = near[i]; this.boxes.value[i].set(b.x0, b.z0, b.x1, b.z1); this.boxTop.value[i] = b.top; } }
     // The nearest lamps leave a streak on the wet ground. The first is the floodlight over the work.
     const o = this.root.position, all = this.streaks.map(l => ({ ...l, x: l.x + o.x, y: l.y + o.y, z: l.z + o.z })).sort((a, b) => Math.hypot(a.x, a.z) / a.w - Math.hypot(b.x, b.z) / b.w); all.unshift({ x: flood.x, y: flood.y, z: flood.z, c: '#eaf4ff', w: 1.6 }); for (let i = 0; i < STREAKS; i++) { const l = all[i]; this.lampAt.value[i].set(l.x, l.y, l.z, l.w); this.lampCol.value[i].set(l.c).multiplyScalar(Math.min(1, l.w)); } }
-  /** Parts that this job cannot show: lamps by day, and the real building that the game's own hangar stands in for. */
-  get idle(): THREE.Object3D[] { return [...(this.night.visible ? [] : [this.night]), ...[...this.owned.values()].filter(m => !m.visible)]; }
-  update(camera: THREE.Camera, time: number) { const p = camera.position; this.dome.position.copy(p); this.time.value = time; if (DUSK.value) this.lampAt.value.forEach((l, i) => { const x = l.x - p.x, y = -l.y - p.y, z = l.z - p.z, far = Math.hypot(x, y, z); this.lampDir.value[i].set(x / far, y / far, z / far, 1 / (0.0035 + 0.9 * l.w / far)); }); }
+  update(camera: THREE.Camera, time: number) { const p = camera.position; this.dome.mesh.position.copy(p); this.time.value = time; this.env.value = this.scene.environmentIntensity; if (DUSK.value > 0.01 && (AIR.wet > 0.01 || AIR.ice > 0.01)) this.lampAt.value.forEach((l, i) => { const x = l.x - p.x, y = -l.y - p.y, z = l.z - p.z, far = Math.hypot(x, y, z); this.lampDir.value[i].set(x / far, y / far, z / far, 1 / (0.0035 + 0.9 * l.w / far)); }); }
 
-  private land(tex: THREE.Texture, sun: { value: THREE.Vector3 }) {
+  private land(tex: THREE.Texture) {
     // Once the picture is on the graphics chip, the canvas gives back its 16 MB. Painting sets its size again.
-    this.pic.onUpdate = () => { this.paper.width = this.paper.height = 1; }; this.pic.colorSpace = THREE.SRGBColorSpace; this.pic.flipY = false; this.pic.anisotropy = 4; this.picture();
+    this.pic.onUpdate = () => { this.paper.width = this.paper.height = 1; }; this.pic.colorSpace = THREE.SRGBColorSpace; this.pic.flipY = false; this.pic.anisotropy = 4; this.picture(); this.shadePic.flipY = false; this.shadePic.generateMipmaps = false; this.shadePic.minFilter = THREE.LinearFilter; this.shadows();
     const uvAt = (a: number, r: number) => [a, Math.log(r / COLOUR.r0) / Math.log(COLOUR.r1 / COLOUR.r0)];
     const mesh = (g: typeof NEAR, h: Int16Array, y: (v: number, x: number, z: number, r: number) => number, fill: boolean) => {
       const pos: number[] = [], uv: number[] = [], idx: number[] = [], w = g.az + 1;
@@ -142,37 +117,17 @@ export class Airfield {
       for (let i = g.rings - 2; i >= 0; i--) for (let j = 0; j < g.az; j++) { const a = i * w + j, b = a + 1, c = a + w, d = c + 1, hid = (k: number) => h[Math.floor(k / w) * g.az + (k % w) % g.az] === -32768; if (hid(a) || hid(b) || hid(c) || hid(d)) continue; idx.push(a, b, c, b, d, c); }
       const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setIndex(idx); o.computeVertexNormals(); return o;
     };
-    const farMat = new THREE.ShaderMaterial({ depthWrite: false, uniforms: { s: sun, m: { value: tex }, dusk: DUSK }, vertexShader: `varying vec2 u;varying vec3 w,q;void main(){u=uv;q=normal;vec4 p=modelMatrix*vec4(position,1.);w=p.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*p;gl_Position.z=gl_Position.w*.99999;}`,
-      fragmentShader: `varying vec2 u;varying vec3 w,q;uniform vec3 s;uniform sampler2D m;${SKY}
-        void main(){ vec3 a=texture2D(m,u).rgb; float l=max(dot(normalize(q),s),0.); vec3 c=a*mix(vec3(1.,.9,.74)*l*1.15+vec3(.30,.36,.46),vec3(.55,.20,.16)*l+vec3(.060,.050,.115),dusk); c=c*1.35/(1.+c*.45);
-          float d=length(w); vec3 t=exp(-d/vec3(125000.,95000.,70000.)); vec3 e=normalize(vec3(w.x,0.,w.z)); gl_FragColor=vec4(c*t+skyAt(e,s)*mix(vec3(.80,.87,.96),vec3(.36,.38,.62),dusk)*(1.-t),1.);
-          #include <colorspace_fragment>
+    const farMat = new THREE.ShaderMaterial({ depthWrite: false, uniforms: { ...HEAVEN, ...PICTURE, ...YEAR, lamps: DUSK, m: { value: tex }, tDet: { value: this.detail } }, vertexShader: `varying vec2 u;varying vec3 w,q;varying float high;void main(){u=uv;q=normal;float r=length(position.xz);high=position.y/mix(1.,${LIFT.toFixed(2)},smoothstep(15000.,60000.,r));vec4 p=modelMatrix*vec4(position,1.);w=p.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*p;gl_Position.z=gl_Position.w*.99999;}`,
+      fragmentShader: `varying vec2 u;varying vec3 w,q;varying float high;uniform float lamps;uniform sampler2D m,tDet;${COLOURS}${LOOKUP}${HAZE}${LAND}
+        void main(){ vec3 e=normalize(vec3(w.x,0.,w.z)); float grain=texture2D(tDet,w.xz/9000.).b; vec3 a=landColour(texture2D(m,u).rgb,high,grain); vec3 N=normalize(q); float l=max(dot(N,sunD),0.)*mist.w, day=clamp(dot(cLit,vec3(.34)),0.,1.);
+          // Open shade is the blue of the sky; the last sun turns the snow on the Beartooths pink.
+          vec3 c=a*(mix(vec3(1.,.36,.22),vec3(1.,.9,.74),smoothstep(0.,.35,sunD.y))*l*1.15*smoothstep(-.03,.10,sunD.y)+(skyMid*.42+skyUp*.25)*(1.-.35*cov.y)+cShade*.22); c=c*1.35/(1.+c*.45); c+=vec3(.5,.55,.85)*boltV.z*.10;
+          float d=length(w); vec3 t=exp(-d/vec3(125000.,95000.,70000.)); vec3 s=skyPic(e).rgb; c=c*t+s*mix(vec3(.45,.48,.70),vec3(.80,.87,.96),day)*(1.-t); gl_FragColor=vec4(hazed(c,d,mix(s,hazeC,max(mist.x,.35))),1.);${FINISH}
         }` });
     const f = new THREE.Mesh(mesh(FAR, far16, (v, _x, _z, r) => (v === -32768 ? 0 : v * FAR.unit * (1 + (LIFT - 1) * step(15000, 60000, r))), false), farMat); f.renderOrder = 3; f.frustumCulled = false; this.far.add(f);
-    const g = mesh(NEAR, near16, (_v, x, z) => ground(x, z), true), mat = new THREE.MeshStandardMaterial({ roughness: 0.96, envMapIntensity: 0.55 }), pic = this.pic, O = `vec2(${PIC.x.toFixed(1)},${PIC.z.toFixed(1)})`;
-    mat.onBeforeCompile = p => {
-      Object.assign(p.uniforms, { tSat: { value: tex }, tPic: { value: pic }, tDet: { value: this.detail }, s: sun, dusk: DUSK, time: this.time, wallAt: this.wallAt, wallTop: this.wallTop, lampAt: this.lampAt, lampDir: this.lampDir, lampCol: this.lampCol });
-      p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gUv; varying vec3 gP, gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv = uv; gP = position; gW = (modelMatrix * vec4(position, 1.)).xyz;');
-      p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 gUv; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet; uniform vec3 s; uniform float time; uniform vec4 lampDir[${STREAKS}]; uniform vec4 lampAt[${STREAKS}]; uniform vec4 wallAt[${WALLS}]; uniform vec2 wallTop[${WALLS}]; uniform vec3 lampCol[${STREAKS}]; vec4 gWet;${SKY}${PUDDLE}`).replace('#include <opaque_fragment>', `
-        // After rain, at sunset: the tarmac mirrors the sky, and each lamp draws a long streak towards the eye.
-        #ifdef WET
-        if (gWet.x > .01) { vec3 e = normalize(gW - cameraPosition); float up = max(-e.y, .002), F = .025 + .975 * pow(1. - up, 5.); vec2 rip = (gWet.yz - .5) * (.03 + .10 * up); vec3 v = normalize(vec3(e.x + rip.x, up + .015 + abs(rip.y) * .5, e.z + rip.y)); 
-          // A building stands in the way of the sky behind it, in the mirror too.
-          float hit = 1e6; vec3 m = vec3(0.); vec2 inv = 1. / (v.xz + vec2(equal(v.xz, vec2(0.))) * 1e-5);
-          for (int i = 0; i < ${WALLS}; i++) { vec4 b = wallAt[i]; vec2 p = (b.xy - gW.xz) * inv, q = (b.zw - gW.xz) * inv, lo = min(p, q), hi = max(p, q); float n = max(lo.x, lo.y), y = gW.y + n * v.y; if (n > 0. && n < hit && n < min(hi.x, hi.y) && y < wallTop[i].x) { hit = n; m = wallTop[i].y > .5 && v.z < 0. && lo.y > lo.x && y < wallTop[i].x - 1.7 ? vec3(.36, .345, .325) : vec3(.085, .070, .125); } }
-          if (hit > 9e5) m = cloudsNear(v, s, tDet, time); m *= F * .74 + .03;
-          for (int i = 0; i < ${STREAKS}; i++) { if (hit < 9e5 && distance(lampAt[i].xz, gW.xz) > hit * length(v.xz) + 1.) continue; vec3 l = lampDir[i].xyz; float u = (e.x * l.z - e.z * l.x) * lampDir[i].w + (gWet.y - .5) * 1.2; if (abs(u) < 2.6 && dot(e.xz, l.xz) > 0.) { float k = e.y - l.y; m += lampCol[i] * exp(-u * u - abs(k) / (k < 0. ? .11 : .05)) * (F * .9 + .10); } }
-          outgoingLight = mix(outgoingLight, outgoingLight * (1.05 - .75 * F) + m, gWet.x); }
-        #endif
-        #include <opaque_fragment>`).replace('#include <color_fragment>', `{
-        vec2 q = (gP.xz - ${O}) / ${PIC.size.toFixed(1)}; vec2 e = min(q, 1. - q); float inside = smoothstep(0., .04, min(e.x, e.y)); vec4 pic = texture2D(tPic, q); float pave = pic.a * inside; float r = length(gP.xz);
-        vec4 a = texture2D(tDet, gP.xz / 36.6), b = texture2D(tDet, gP.zx / 151. + .37); vec4 f = texture2D(tDet, gP.xz / 7.3);
-        vec2 dx = dFdx(gUv), dy = dFdy(gUv); vec3 land = vec3(.17,.13,.09); if (r >= 60. && pave < .996) land = textureGrad(tSat, gUv, dx, dy).rgb; /* Most of the ramp is paved and needs no look at the satellite picture. */ land *= .72 + .34 * f.r + .30 * b.b * a.b * 2.; vec3 c = pic.a > .004 ? pic.rgb : vec3(.3);
-        float old = smoothstep(.19, .28, c.g); c *= .80 + .16 * a.r + .17 * f.r; c *= .78 + .44 * mix(a.b, b.b, .6); float close = smoothstep(9., 1.5, length(gW - cameraPosition)); if (close > 0.) { vec4 n = texture2D(tDet, gP.xz / 1.9); c *= mix(1., .74 + .40 * n.r + .16 * n.b, close); }
-        c *= 1. - a.g * mix(.10, .26, old); c *= 1. - a.a * mix(.12, .36, old);
-        diffuseColor.rgb = mix(land, c, pave); gWet = vec4(pave * (.55 + .45 * smoothstep(.40, .60, a.b * .5 + b.b * .5)), f.b, a.b, 0.); }`);
-    };
-    this.ground = mat; const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = 1; m.name = 'ground'; this.root.add(m);
+    const g = mesh(NEAR, near16, (_v, x, z) => ground(x, z), true);
+    const m = new THREE.Mesh(g); this.ground = new Ground(m, { sat: tex, pic: this.pic, detail: this.detail, area: PIC, dusk: DUSK, boxes: this.boxes, boxTop: this.boxTop, lampDir: this.lampDir, lampCol: this.lampCol, env: this.env, shade: this.shadePic, shadeK: this.shadeK }); this.above = new Above();
+ m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = 1; m.name = 'ground'; this.root.add(m);
   }
 
   /** Pavement, paint and building shadows around the ramp, painted once. Clear where there is grass. */
@@ -186,9 +141,13 @@ export class Airfield {
     // Room for the largest jobs, then the ramps as the satellite picture shows them: old patched pavement, and new asphalt in front of Edwards.
     fill([-128, 130, -128, -128, 60, -112, 118, -100, 118, 130], '#98948a'); fill([-131, 40, -131, -118, -40, -106, -36, 30], '#918e87'); fill([-46, 98, -46, 26, -34, -14, 74, -4, 88, 128, 40, 128], '#6e7073'); fill([-125, -40, -60, -28, -60, -100, -125, -112], '#7f7f7e'); fill([-398, 40, -398, -120, -205, -120, -205, 40], '#98948a'); fill([-238, -50, -238, -186, -374, -204, -374, -86, -300, 6], '#6a6c70');
     for (const a of MAP.runway) { line(a, 46, '#6d6b68'); line(a, 0.9, '#e9e7df', 0, [36, 24]); const [[x0, z0], [x1, z1]] = pairs(a).slice(0, 2), l = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / l * 21.5, nz = (x1 - x0) / l * 21.5; for (const s of [1, -1]) line([x0 + nx * s, z0 + nz * s, x1 + nx * s, z1 + nz * s], 0.9, '#e9e7df'); }
-    // Stall lines in the car parks and tie-down rows.
-    for (const b of MAP.near) { const o = outline(b), q = bounds(o); if (b[0] === without) continue; if (DUSK.value) continue; const h = heightOf(b[0], q), dx = -SUN.x / SUN.y * h, dz = -SUN.z / SUN.y * h; g.fillStyle = 'rgba(14,24,44,.66)'; for (let i = 0; i < o.length; i++) { const p = o[i], n = o[(i + 1) % o.length]; g.beginPath(); g.moveTo(p.x, p.z); g.lineTo(n.x, n.z); g.lineTo(n.x + dx, n.z + dz); g.lineTo(p.x + dx, p.z + dz); g.fill(); } }
     this.drawn = without;
+  }
+  /** Building shadows for the present sun: small and soft, so drawing them again now and then costs little. */
+  private shadows() {
+    const n = 512, c = this.shade; if (c.width !== n) c.width = c.height = n; const g = c.getContext('2d')!, k = n / PIC.size, up = Math.max(0.1, SUN.y); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.setTransform(k, 0, 0, k, -PIC.x * k, -PIC.z * k); g.fillStyle = '#fff'; this.shadeAt.copy(SUN);
+    for (const b of MAP.near) { const o = outline(b); if (b[0] === this.drawn) continue; const h = heightOf(b[0], bounds(o)), dx = -SUN.x / up * h, dz = -SUN.z / up * h; for (let i = 0; i < o.length; i++) { const p = o[i], q = o[(i + 1) % o.length]; g.beginPath(); g.moveTo(p.x, p.z); g.lineTo(q.x, q.z); g.lineTo(q.x + dx, q.z + dz); g.lineTo(p.x + dx, p.z + dz); g.fill(); } }
+    this.shadePic.needsUpdate = true;
   }
 
   /** Yellow lines of the mapped taxiways, as real strips so they stay sharp up close, and the tie-down spots. The ramp itself has no painted lines. */
@@ -200,7 +159,7 @@ export class Airfield {
     // The second line, further west, and the back lane have the same spots closer together, for small aircraft. The second line starts right by the building.
     for (const [x, z0, step, wing, tail, n] of [[-30, 11, 19.5, 3.7, 7.2, 5], [4, -0.4, 12.6, 2.74, 4.7, 8], [-98, -100.2, 12.6, 2.74, 4.7, 5]]) for (let i = 0; i < n; i++) for (const [dx, dz] of [[0.3, -wing], [0.3, wing], [-tail, 0]])
       for (const [q, c, h] of [[0.42, '#d08f3c', 0.014], [0.15, '#1b1b1b', 0.02]] as const) s.add(new THREE.CircleGeometry(q, 16), new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(x + dx, h, z0 + i * step + dz), c);
-    const m = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide })); m.receiveShadow = true; m.name = 'line'; this.root.add(m);
+    const m = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ name: 'paint', vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide })); m.receiveShadow = true; m.name = 'line'; this.root.add(m); settle(m, this.slush);
   }
 
   private buildings() {
@@ -213,8 +172,8 @@ export class Airfield {
     { const y = g.createLinearGradient(0, 0, 0, 256); y.addColorStop(0, '#5b7c9f'); y.addColorStop(0.62, '#8fa9bd'); y.addColorStop(0.72, '#33414c'); y.addColorStop(0.86, '#4a565e'); y.addColorStop(1, '#a9adac'); g.fillStyle = y; g.fillRect(1010, 0, 14, 256); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const u = (x0: number, x1: number): [number, number, number, number] => [x0 / 1024, 0.01, x1 / 1024, 0.99], RIB = u(66, 318), DOOR = u(336, 636), GLASS = u(658, 1006), PANE = u(1012, 1014), DIM = u(1019, 1021), plain: [number, number, number, number] = [0.02, 0.5, 0.02, 0.5];
     const all = new Soup(plain), own = new Map(Object.values(SITES).map(q => [q.take, new Soup(plain)])), mat = this.wall = new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.88, metalness: 0.05, emissive: '#fff', emissiveMap: litWindows(), emissiveIntensity: 0 });
-    this.near = MAP.near.filter(b => b[0] > 600).map(b => { const q = bounds(outline(b)), h = heightOf(b[0], q); return { ...q, take: b[0], h: Math.max(0, ground((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2)) + h }; });
     for (const b of MAP.near) {
+      { const q = bounds(outline(b)); this.blocks.push({ ...q, top: Math.max(0, ground((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2)) + heightOf(b[0], q), id: b[0] }); }
       if (b[0] === SITES.ramp.take) { this.office(own.get(b[0])!, RIB, PANE, DIM); continue; }
       let o = outline(b); const q = bounds(o), mine = own.has(b[0]), s = own.get(b[0]) ?? all, area = b[0], h = heightOf(area, q), cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, y0 = Math.min(ground(cx, cz), ...o.map(p => ground(p.x, p.z))) - 0.3, top = area === 380 ? CREW_TOP() : Math.max(0, ground(cx, cz)) + h, terminal = area > 10000, shedLike = area > 600 && area !== 1157 && !terminal && o.length < 9; if (shedLike) o = [{ x: q.x0, z: q.z0 }, { x: q.x1, z: q.z0 }, { x: q.x1, z: q.z1 }, { x: q.x0, z: q.z1 }];
       const cargo = area === 1157, wide = q.x1 - q.x0 > q.z1 - q.z0, wall = cargo ? '#c2a886' : terminal ? '#ffffff' : area > 2000 && q.x1 < -240 ? '#cfd4d3' : area > 600 ? ['#eceeed', '#e4e2da', '#d9dcdd'][Math.round(area) % 3] : '#cfc8ba', jet = cx < 60 && cz < 40, area2 = o.reduce((v, p, i) => { const n = o[(i + 1) % o.length]; return v + p.x * n.z - n.x * p.z; }, 0); if (area2 > 0) o = [...o].reverse();
@@ -237,7 +196,7 @@ export class Airfield {
     const tw = new THREE.Matrix4().setPosition(TOWER.x, 0, TOWER.z), y = ground(TOWER.x, TOWER.z), cyl = (a: number, b: number, h: number, at: number, col: string, n = 8) => all.add(new THREE.CylinderGeometry(a, b, h, n), new THREE.Matrix4().makeTranslation(0, y + at, 0).premultiply(tw), col); cyl(3.6, 4.2, 27, 13.5, '#cfc6b4'); cyl(5.6, 3.8, 3, 28, '#b8ad99'); cyl(5.7, 5.7, 1.2, 29.8, '#e6e2d8'); cyl(6.2, 5.3, 3.6, 32, '#2c3d49'); cyl(6.6, 6.6, 0.7, 34.1, '#e6e2d8'); cyl(0.12, 0.12, 5, 36.5, '#888', 5);
     // Everything parked stands where the list in parked-planes.ts says.
     this.root.add(this.parked.root);
-    const add = (q: Soup) => { const m = new THREE.Mesh(q.geometry(), mat); this.root.add(m); return m; }; add(all).name = 'buildings'; for (const [k, q] of own) this.owned.set(k, add(q)); this.owned.get(SITES.ramp.take)!.add(signs()); this.town();
+    const add = (q: Soup) => { const m = new THREE.Mesh(q.geometry(), mat); m.layers.enable(MIRROR); this.root.add(m); return m; }; add(all).name = 'buildings'; for (const [k, q] of own) this.owned.set(k, add(q)); this.owned.get(SITES.ramp.take)!.add(signs()); this.town();
   }
 
   /**
@@ -254,7 +213,10 @@ export class Airfield {
     for (const [a, b] of [[X0 - over, mid], [mid, X1 + over]]) { const z1 = Z + 1.5, z0 = B - 0.6; s.quad([a, top(a) + 0.3, z1], [b, top(b) + 0.3, z1], [b, top(b) + 0.3, z0], [a, top(a) + 0.3, z0], '#d9dad6'); s.quad([a, top(a), z0], [b, top(b), z0], [b, top(b), z1], [a, top(a), z1], '#a99f90'); s.quad([a, top(a), z1], [b, top(b), z1], [b, top(b) + 0.3, z1], [a, top(a) + 0.3, z1], TRIM); s.quad([b, top(b), z0], [a, top(a), z0], [a, top(a) + 0.3, z0], [b, top(b) + 0.3, z0], TRIM); }
     { const z1 = Z + 1.5, z0 = B - 0.6, l = X0 - over, g = X1 + over; s.quad([l, top(l), z0], [l, top(l), z1], [l, top(l) + 0.3, z1], [l, top(l) + 0.3, z0], TRIM); s.quad([g, top(g), z1], [g, top(g), z0], [g, top(g) + 0.3, z0], [g, top(g) + 0.3, z1], TRIM); }
     // The low wing on the east side, and the small lean-to at the back.
-    wall([-28.9, Z], [X0, Z], W); wall([X0, -42.6], [-28.9, -42.6], W); wall([-28.9, -42.6], [-28.9, Z], W); s.box(-29.3, W, -43, X0, W + 0.22, Z + 0.35, TRIM, 'XY'); s.quad([-29.3, W + 0.22, Z + 0.35], [X0, W + 0.22, Z + 0.35], [X0, W + 0.22, -43], [-29.3, W + 0.22, -43], '#d9dad6'); s.box(-20.6, y0, -65.2, 3.9, 3.4, B, TAN, 'yZ');
+    { // Its roof falls away from the main building, by a photo from the ramp: 3.85 m high at the wall, 3.35 m at the outer edge.
+      const l = -30.35, back = -41, o = l - 0.35, q = (x: number) => 3.85 + (x - X0) * 0.08, z1 = Z + 0.35, z0 = back - 0.35, t = 0.2; wall([l, back], [l, Z], q(l)); for (const [z, a, b] of [[Z, l, X0], [back, X0, l]]) s.quad([a, y0, z], [b, y0, z], [b, q(b), z], [a, q(a), z], TAN, rib);
+      s.quad([o, q(o) + t, z1], [X0, q(X0) + t, z1], [X0, q(X0) + t, z0], [o, q(o) + t, z0], '#d9dad6'); s.quad([o, q(o), z0], [X0, q(X0), z0], [X0, q(X0), z1], [o, q(o), z1], '#a99f90'); s.quad([o, q(o), z1], [X0, q(X0), z1], [X0, q(X0) + t, z1], [o, q(o) + t, z1], TRIM); s.quad([X0, q(X0), z0], [o, q(o), z0], [o, q(o) + t, z0], [X0, q(X0) + t, z0], TRIM); s.quad([o, q(o), z0], [o, q(o), z1], [o, q(o) + t, z1], [o, q(o) + t, z0], TRIM); }
+    s.box(-20.6, y0, -65.2, 3.9, 3.4, B, TAN, 'yZ');
     // A window is a dark frame with panes set in front of it, each layer clear of the last so that none flickers.
     const window = (a: number, b: number, lo: number, hi: number, panes: number) => { s.box(a - 0.09, lo - 0.09, Z, b + 0.09, hi + 0.09, Z + 0.07, FRAME, 'z'); const w = (b - a) / panes; for (let i = 0; i < panes; i++) s.quad([a + w * i + (i ? 0.04 : 0), lo, Z + 0.1], [a + w * (i + 1) - (i < panes - 1 ? 0.04 : 0), lo, Z + 0.1], [a + w * (i + 1) - (i < panes - 1 ? 0.04 : 0), hi, Z + 0.1], [a + w * i + (i ? 0.04 : 0), hi, Z + 0.1], '#fff', pane()); };
     for (let i = 0; i < 8; i++) window(at(566 + i * 140), at(566 + i * 140 + 126), 4.15, 5.3, 2); for (const [a, b, n] of [[562, 684, 2], [710, 824, 2], [1012, 1112, 2], [1138, 1252, 2], [1282, 1392, 2], [1424, 1530, 2], [1560, 1604, 1]]) window(at(a), at(b), 0.75, 2.75, n);
@@ -267,9 +229,14 @@ export class Airfield {
       face(0, 14, y0, E, 0.03, FLAT); for (const d of [6.3, 10.1, 14]) face(d - 0.02, d + 0.02, 0, E, 0.05, '#857b6c'); slab(0.1, 6, 4.05, 5.35, 0.07, FRAME); for (let i = 0; i < 5; i++) face(0.2 + i * 1.16, 0.2 + i * 1.16 + 1.06, 4.15, 5.25, 0.1, '#fff', pane()); slab(0, 6, 0, 2.95, 0.12, STONE); for (const d of [1.1, 4.5]) { slab(d, d + 0.95, 0.35, 2.7, 0.16, FRAME); face(d + 0.08, d + 0.87, 0.43, 2.62, 0.19, '#fff', lit); } slab(2.45, 3.6, 0, 2.6, 0.16, '#2c2723'); face(2.6, 3.45, 0.15, 2.45, 0.19, '#4a3f38');
       const a = 1, b = 5, o = 1.3; for (let i = 0; i < 12; i++) { const u = a + (b - a) * i / 12, v = a + (b - a) * (i + 1) / 12; s.quad([X1 + o, 3, Z - u], [X1 + o, 3, Z - v], [X1 + 0.1, 3.9, Z - v], [X1 + 0.1, 3.9, Z - u], i % 2 ? GREEN : '#245443'); } face(a, b, 2.65, 3, o, '#173a2f'); s.quad([X1 + 0.1, 2.65, Z - a], [X1 + o, 2.65, Z - a], [X1 + o, 3, Z - a], [X1 + 0.1, 3.9, Z - a], GREEN); s.quad([X1 + o, 2.65, Z - b], [X1 + 0.1, 2.65, Z - b], [X1 + 0.1, 3.9, Z - b], [X1 + o, 3, Z - b], GREEN); s.quad([X1 + 0.1, 2.99, Z - b], [X1 + o, 2.99, Z - b], [X1 + o, 2.99, Z - a], [X1 + 0.1, 2.99, Z - a], '#12281f'); for (const d of [1.95, 4.05]) { s.add(new THREE.CylinderGeometry(0.3, 0.2, 0.8, 10), new THREE.Matrix4().makeTranslation(X1 + 0.75, 0.4, Z - d), '#201d1c'); s.add(new THREE.IcosahedronGeometry(0.38, 1), new THREE.Matrix4().makeTranslation(X1 + 0.75, 1.05, Z - d), '#7d8a2e'); } }
     // Downpipe under the west eave, and the box behind the emblem.
-    { const h = top(X1 + over); s.quad([X1 + over - 0.1, h - 0.05, Z + 1.2], [X1 + over, h - 0.05, Z + 1.2], [X1 + 0.12, h - 1.6, Z + 0.1], [X1 + 0.02, h - 1.6, Z + 0.1], TRIM); s.box(X1, 0, Z + 0.02, X1 + 0.1, h - 1.55, Z + 0.12, TRIM, 'yx'); const x = -20.66, y = 4.45, q = 1.3; for (const [a, b] of [[[x - q, y], [x, y - q]], [[x, y - q], [x + q, y]], [[x + q, y], [x, y + q]], [[x, y + q], [x - q, y]]]) s.quad([a[0], a[1], Z], [b[0], b[1], Z], [b[0], b[1], Z + 0.18], [a[0], a[1], Z + 0.18], TRIM); s.box(-27.27, 2.7, Z, -25.33, 3.24, Z + 0.08, '#23262a', 'z'); }
+    { const h = top(X1 + over); s.quad([X1 + over - 0.1, h - 0.05, Z + 1.2], [X1 + over, h - 0.05, Z + 1.2], [X1 + 0.12, h - 1.6, Z + 0.1], [X1 + 0.02, h - 1.6, Z + 0.1], TRIM); s.box(X1, 0, Z + 0.02, X1 + 0.1, h - 1.55, Z + 0.12, TRIM, 'yx'); const x = -20.66, y = 4.45, q = 1.3; for (const [a, b] of [[[x - q, y], [x, y - q]], [[x, y - q], [x + q, y]], [[x + q, y], [x, y + q]], [[x, y + q], [x - q, y]]]) s.quad([a[0], a[1], Z], [b[0], b[1], Z], [b[0], b[1], Z + 0.18], [a[0], a[1], Z + 0.18], TRIM); s.box(-26.44, 2.7, Z, -24.5, 3.24, Z + 0.08, '#23262a', 'z'); }
     // The room at the east end where the line crew sit: a bay window, a dark door in a red frame, and cones by the wall.
-    s.box(-26, 0, Z, -24.95, 2.3, Z + 0.07, '#7c2f28', 'zy'); s.box(-25.87, 0, Z, -25.08, 2.15, Z + 0.1, '#1c1a19', 'zy'); s.box(-28.6, 0.95, Z, -26.5, 2.45, Z + 0.4, FRAME, 'z'); for (let i = 0; i < 3; i++) s.quad([-28.52 + i * 0.66, 1.03, Z + 0.43], [-27.92 + i * 0.66 + 0.02, 1.03, Z + 0.43], [-27.92 + i * 0.66 + 0.02, 2.37, Z + 0.43], [-28.52 + i * 0.66, 2.37, Z + 0.43], '#fff', i === 1 ? dim : lit); for (let i = 0; i < 4; i++) { const x = -23.7 + i * 0.5; s.add(new THREE.ConeGeometry(0.15, 0.7, 10), new THREE.Matrix4().makeTranslation(x, 0.38, Z + 0.4), '#e8622a'); s.box(x - 0.19, 0, Z + 0.21, x + 0.19, 0.04, Z + 0.59, '#e8622a', 'y'); }
+    s.box(-26, 0, Z, -24.95, 2.3, Z + 0.07, '#7c2f28', 'zy'); s.box(-25.87, 0, Z, -25.08, 2.15, Z + 0.1, '#1c1a19', 'zy'); {
+      // Three sides, each a dark frame with a pane set in it, under a shallow lid.
+      const c = bayCorners(), { lo, hi } = BAY, y = lo - 0.1, t = hi + 0.1; for (let i = 0; i < 3; i++) { const [p, q] = [c[i], c[i + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], at = (a: number, h: number, off: number): P3 => [p[0] + d[0] * a - d[1] * off, h, p[1] + d[1] * a + d[0] * off]; s.quad(at(0, y, 0), at(l, y, 0), at(l, t, 0), at(0, t, 0), FRAME); const e = i ? 0.1 : 0.16, r = l - (i < 2 ? 0.1 : 0.16); s.quad(at(e, lo, 0.015), at(r, lo, 0.015), at(r, hi, 0.015), at(e, hi, 0.015), '#fff', i === 1 ? dim : lit); }
+      const at = (i: number, h: number): P3 => [c[i][0], h, c[i][1]]; s.quad(at(1, t), at(2, t), [c[3][0], t + 0.08, Z], [c[0][0], t + 0.08, Z], TRIM); s.quad(at(0, y), at(3, y), at(2, y), at(1, y), TRIM); s.quad(at(0, t), at(1, t), [c[0][0], t + 0.08, Z], [c[0][0], t + 0.08, Z], TRIM); s.quad(at(2, t), at(3, t), [c[3][0], t + 0.08, Z], [c[3][0], t + 0.08, Z], TRIM);
+    }
+    for (let i = 0; i < 4; i++) { const x = -23.7 + i * 0.5; s.add(new THREE.ConeGeometry(0.15, 0.7, 10), new THREE.Matrix4().makeTranslation(x, 0.38, Z + 0.4), '#e8622a'); s.box(x - 0.19, 0, Z + 0.21, x + 0.19, 0.04, Z + 0.59, '#e8622a', 'y'); }
     // Lamps on the roof edge, aerials.
     for (const px of [540, 1445]) { const x = at(px), y = top(x) + 0.3; s.box(x - 0.04, y, Z + 1.2, x + 0.04, y + 0.45, Z + 1.28, '#3b3f42', 'y'); s.box(x - 0.22, y + 0.4, Z + 1.1, x + 0.22, y + 0.75, Z + 1.35, '#3b3f42'); } for (const [px, h] of [[934, 2.9], [998, 3.4], [1088, 2.8]]) s.box(at(px) - 0.025, top(at(px)) + 0.3, Z - 1.5, at(px) + 0.025, top(at(px)) + h, Z - 1.45, '#6d7377', 'y');
     // Planters by the door and a golf cart at the wall.
@@ -284,15 +251,19 @@ export class Airfield {
     const near = new Soup(), far: { d: number; add: (s: Soup) => void }[] = [], cols = ['#b9ab98', '#a8a49c', '#c8c2b6', '#8f7466', '#d2d0ca', '#97a0a6'];
     for (let i = 0; i < MAP.city.length; i += 6) { const [x, z, w, d, a, h] = MAP.city.slice(i, i + 6), r = Math.hypot(x, z); if (r > 6500) continue; const m = new THREE.Matrix4().makeRotationY(a / 100).setPosition(x, heightFar(x, z) + h / 2, z), add = (s: Soup) => { s.add(new THREE.BoxGeometry(w, h, d), m, cols[(i / 6) % cols.length]); }; if (r < 3000) add(near); else if (h >= 14) far.push({ d: r, add }); }
     const n = new THREE.Mesh(near.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })); this.root.add(n);
-    const f = new Soup(); far.sort((a, b) => b.d - a.d).forEach(q => q.add(f)); const o = new THREE.Mesh(f.geometry(), new THREE.ShaderMaterial({ depthWrite: false, vertexColors: true, uniforms: { s: { value: SUN }, dusk: DUSK }, vertexShader: 'varying vec3 c;varying vec3 w;uniform vec3 s;uniform float dusk;void main(){c=color*mix(vec3(max(dot(normal,s),0.)*.9+.35),vec3(.5,.18,.15)*max(dot(normal,s),0.)+vec3(.06,.05,.11),dusk);vec4 p=modelMatrix*vec4(position,1.);w=p.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*p;gl_Position.z=min(gl_Position.z,gl_Position.w*.99998);}', fragmentShader: `varying vec3 c,w;uniform vec3 s;${SKY}void main(){float t=exp(-length(w)/90000.);gl_FragColor=vec4(mix(skyAt(normalize(vec3(w.x,0.,w.z)),s),c,t),1.);\n#include <colorspace_fragment>\n}` })); o.renderOrder = 5; o.frustumCulled = false; this.far.add(o);
+    const f = new Soup(); far.sort((a, b) => b.d - a.d).forEach(q => q.add(f)); const o = new THREE.Mesh(f.geometry(), new THREE.ShaderMaterial({ depthWrite: false, vertexColors: true, uniforms: { ...HEAVEN, ...PICTURE, ...YEAR, lamps: DUSK }, vertexShader: 'varying vec3 c,w;uniform vec3 sunD,skyUp,skyMid,cShade;uniform vec4 mist,lieV;void main(){float l=max(dot(normal,sunD),0.)*mist.w*smoothstep(-.03,.1,sunD.y);c=mix(color,vec3(.80,.84,.90),smoothstep(.5,.9,normal.y)*lieV.x*.9)*(mix(vec3(1.,.36,.22),vec3(1.,.93,.82),smoothstep(0.,.35,sunD.y))*l*.9+skyMid*.40+skyUp*.2+cShade*.2);vec4 p=modelMatrix*vec4(position,1.);w=p.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*p;gl_Position.z=min(gl_Position.z,gl_Position.w*.99998);}', fragmentShader: `varying vec3 c,w;uniform float lamps;${COLOURS}${LOOKUP}${HAZE}void main(){float d=length(w);vec3 s=skyPic(normalize(vec3(w.x,0.,w.z))).rgb;gl_FragColor=vec4(hazed(mix(s,c,exp(-d/90000.)),d,hazeC),1.);${FINISH}}` })); o.renderOrder = 5; o.frustumCulled = false; this.far.add(o);
   }
 
   /** The town's trees and roofs as round and square dots a few metres across: from the ramp it is seen edge on, where a flat picture would smear. */
   private dots() {
     const pos: number[] = [], kind: number[] = []; for (const [k, s] of [DOTS.trees, DOTS.roofs].entries()) { const a = new Int16Array(bytes(s).buffer); for (let i = 0; i < a.length; i += 2) { pos.push(a[i], heightFar(a[i], a[i + 1]) + (k ? 4 : 5), a[i + 1]); kind.push(k + ((i * 0.0709) % 1) * 0.9); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 1)); const size = { value: 1 };
-    const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { s: { value: SUN }, size, dusk: DUSK }, vertexShader: 'attribute float kind;varying float k;varying vec3 w;uniform float size;void main(){k=kind;vec4 p=modelMatrix*vec4(position,1.);w=p.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*p;gl_PointSize=clamp(size*projectionMatrix[1][1]*(k<1.?13.+k*7.:9.+(k-1.)*9.)/gl_Position.w,1.2,40.);gl_Position.z=min(gl_Position.z,gl_Position.w*.99998);}', fragmentShader: `varying float k;varying vec3 w;uniform vec3 s;${SKY}void main(){vec2 q=gl_PointCoord*2.-1.;bool roof=k>=1.;if(roof?abs(q.y)>.55:dot(q,q)>1.)discard;float f=fract(k*7.3);vec3 c=roof?mix(vec3(.62,.60,.56),vec3(.92,.91,.88),f)*(q.y<0.?1.:.62):mix(vec3(.20,.27,.12),vec3(.40,.37,.15),f*f)*(1.1-.45*q.y-.25*q.x);if(dusk>.5)c=roof&&f>.45?mix(vec3(1.,.55,.20),vec3(.95,.90,.75),step(.8,f))*(1.2-f*.5):c*vec3(.085,.065,.12);float t=exp(-length(w)/60000.);gl_FragColor=vec4(mix(skyAt(normalize(vec3(w.x,0.,w.z)),s),c,t),1.);\n#include <colorspace_fragment>\n}` }));
-    m.onBeforeRender = r => { size.value = r.domElement.height / 2; }; m.renderOrder = 4; m.frustumCulled = false; this.far.add(m);
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { ...HEAVEN, ...PICTURE, ...YEAR, size, lamps: DUSK }, vertexShader: 'attribute float kind;varying float k;varying vec3 w;uniform float size;void main(){k=kind;vec4 p=modelMatrix*vec4(position,1.);w=p.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*p;gl_PointSize=clamp(size*projectionMatrix[1][1]*(k<1.?13.+k*7.:9.+(k-1.)*9.)/gl_Position.w,1.2,40.);gl_Position.z=min(gl_Position.z,gl_Position.w*.99998);}', fragmentShader: `varying float k;varying vec3 w;uniform float lamps;uniform vec4 yearV,lieV;${COLOURS}${LOOKUP}${HAZE}void main(){vec2 q=gl_PointCoord*2.-1.;bool roof=k>=1.;float f=fract(k*7.3);if(roof?abs(q.y)>.55:dot(q,q)>mix(.45,1.,yearV.y))discard;
+        // Cottonwoods: green in summer, yellow in October, bare in winter, about a third of them evergreen.
+        vec3 leafy=mix(vec3(.15,.27,.08),vec3(.24,.34,.11),f);leafy=mix(leafy,mix(vec3(.62,.42,.07),vec3(.52,.24,.06),f*f),yearV.z*step(.33,f));leafy=mix(vec3(.21,.18,.15),leafy,f<.33?1.:yearV.y);
+        vec3 c=roof?mix(vec3(.62,.60,.56),vec3(.92,.91,.88),f)*(q.y<0.?1.:.62):leafy*(1.1-.45*q.y-.25*q.x);c=mix(c,vec3(.80,.84,.90),lieV.x*(roof?(q.y<0.?.95:.1):.38*step(q.y,.1)));
+        c*=(cLit*.55+skyMid*.45)*(1.-.4*cov.y)+cPink*.12;if(roof&&f>.45)c=mix(c,mix(vec3(1.,.55,.20),vec3(.95,.90,.75),step(.8,f))*(1.2-f*.5),lamps);float d=length(w);vec3 s=skyPic(normalize(vec3(w.x,0.,w.z))).rgb;gl_FragColor=vec4(hazed(mix(s,c,exp(-d/60000.)),d,hazeC),1.);${FINISH}}` }));
+    m.onBeforeRender = r => { size.value = (r.getRenderTarget()?.height ?? r.domElement.height) / 2; }; m.renderOrder = 4; m.frustumCulled = false; this.far.add(m);
   }
 
   /** Fence, concrete barriers, fuel trucks and light poles along Aviation Place, after street photos. */
@@ -310,7 +281,7 @@ export class Airfield {
     // The tall two-post sign beside the car park, left blank.
     { const y = ground(24, -28); for (const e of [-1.35, 1.35]) s.add(new THREE.BoxGeometry(0.28, 8.4, 0.28), M(24 + e, y + 4.2, -28), '#1d2022'); s.add(new THREE.BoxGeometry(3, 2.2, 0.36), M(24, y + 7.4, -28), '#1d2022'); s.add(new THREE.BoxGeometry(2.4, 1.7, 0.4), M(24, y + 7.4, -28), '#eef0ef'); }
     for (const [x, z] of [[-62, -20], [92, 6], [-120, -122], [26, -112]]) { const y = ground(x, z); s.add(new THREE.CylinderGeometry(0.09, 0.15, 11, 8), M(x, y + 5.5, z), '#a4a9ac'); s.add(new THREE.CylinderGeometry(0.5, 0.5, 0.9, 10), M(x, y + 0.45, z), '#d8b73a'); for (const e of [-1, 1]) { s.add(new THREE.BoxGeometry(2, 0.07, 0.07), new THREE.Matrix4().makeRotationZ(e * 0.18).setPosition(x + e, y + 11.1, z), '#a4a9ac'); s.add(new THREE.BoxGeometry(0.8, 0.13, 0.3), M(x + e * 2.2, y + 11.3, z), '#d5d8d9'); } }
-    const mesh = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); mesh.castShadow = mesh.receiveShadow = true; this.root.add(mesh);
+    const mesh = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(MIRROR); this.root.add(mesh);
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!; g.strokeStyle = 'rgba(190,196,200,.9)'; g.lineWidth = 3; for (let i = -64; i < 128; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(1, 6);
     const mesh2 = (len: number, at: (d: number) => [number, number]) => { const net = new THREE.PlaneGeometry(len, 2.1, 40, 1), p = net.attributes.position, uv = net.attributes.uv; for (let i = 0; i < p.count; i++) { const d = p.getX(i) + len / 2, [x, z] = at(d); p.setXYZ(i, x, ground(x, z) + 1.05 + p.getY(i), z); uv.setX(i, d / 0.35); } net.computeVertexNormals(); this.root.add(new THREE.Mesh(net, wire)); }, wire = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
     mesh2(len, d => [a[0] + dx * d, a[1] + dz * d]); for (const [p, q] of FENCE) mesh2(Math.hypot(q[0] - p[0], q[1] - p[1]), d => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) * d / l, p[1] + (q[1] - p[1]) * d / l]; }); { const net = new THREE.PlaneGeometry(0.95, 2.1), uv = net.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 2.7); const m = new THREE.Mesh(net, wire); m.position.set(0.475, 1.05, 0); this.leaf.add(m); } mesh2(36, d => [21 + d, -24]);
@@ -348,11 +319,11 @@ export class Airfield {
     const edge = (a: number[], from: number, off: number, gap: number, reach: number, c: string, m: number) => { const p = pairs(a, from); for (let i = 1; i < p.length; i++) { const [u, v] = [p[i - 1], p[i]], l = Math.hypot(v[0] - u[0], v[1] - u[1]); for (let d = gap / 2; d < l; d += gap) for (const e of [-off, off]) { const x = u[0] + (v[0] - u[0]) * d / l - (v[1] - u[1]) / l * e, z = u[1] + (v[1] - u[1]) * d / l + (v[0] - u[0]) / l * e; if (Math.hypot(x, z) < reach && Math.hypot(x, z) > 130) put(x, 0.45, z, c, m); } } };
     for (const a of MAP.taxi) edge(a, 0, 13, 34, 1100, '#2f5dff', 0.7); for (const a of MAP.runway) edge(a, 0, 24, 60, 2600, '#fff3d6', 0.9);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('size', new THREE.Float32BufferAttribute(size, 1)); const k = { value: 1 };
-    const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, uniforms: { k }, vertexShader: 'attribute float size;varying vec3 c;uniform float k;void main(){c=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(k*projectionMatrix[1][1]*size/gl_Position.w,2.5,160.);}', fragmentShader: 'varying vec3 c;void main(){float r=length(gl_PointCoord*2.-1.);float a=smoothstep(1.,0.,r);gl_FragColor=vec4(c*a*a*.5+(c*.5+.5)*smoothstep(.32,.08,r),1.);\n#include <colorspace_fragment>\n}' }));
-    m.onBeforeRender = r => { k.value = r.domElement.height / 2; }; m.frustumCulled = false; m.renderOrder = 6; this.night.add(m);
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, uniforms: { k, sight: HEAVEN.sight, on: this.glow }, vertexShader: 'attribute float size;varying vec3 c;uniform float k,sight,on;void main(){vec3 w=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;float d=length(w)*1.1/sight;c=color*on*exp(-d*d);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(k*projectionMatrix[1][1]*size/gl_Position.w,2.5,160.);}', fragmentShader: 'varying vec3 c;void main(){float r=length(gl_PointCoord*2.-1.);float a=1.-smoothstep(0.,1.,r);gl_FragColor=vec4(c*a*a*.5+(c*.5+dot(c,vec3(.4)))*(1.-smoothstep(.08,.32,r)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+    m.onBeforeRender = r => { k.value = (r.getRenderTarget()?.height ?? r.domElement.height) / 2; }; m.frustumCulled = false; m.renderOrder = 6; m.layers.enable(MIRROR); this.night.add(m);
     // The cargo door standing open, and the main hangar with people still at work.
     const s = new Soup(), y = Math.min(ground(114, -42), ground(114, -10)); s.quad([113.9, y, -23], [113.9, y, -14.6], [113.9, y + 5.1, -14.6], [113.9, y + 5.1, -23], '#e6fff3'); s.quad([12.05, 0, -97], [12.05, 0, -71.5], [12.05, 7.3, -71.5], [12.05, 7.3, -97], '#ffe9c4');
-    const lit = new THREE.Mesh(s.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false })); this.night.add(lit); this.root.add(this.night);
+    const lit = new THREE.Mesh(s.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false })); lit.material.color.multiplyScalar(3); lit.layers.enable(MIRROR); this.night.add(lit); this.root.add(this.night);
   }
 }
 /** Ground height out to the edge of town, from whichever grid covers the point. */

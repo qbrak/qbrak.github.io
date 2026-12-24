@@ -6,7 +6,7 @@ import { drawEmblem, drawName } from '../render/sign.ts';
 import type { Mat } from './build.ts';
 import { LIGHT, POINTS } from './light.ts';
 import { unpack } from './pack.ts';
-import { BOARD, CABINET, LINE, W, room } from './room.ts';
+import { BOARD, CABINET, E, LAMPS, LINE, LOW, N, RAMP_WINDOWS, S1, W, room } from './room.ts';
 
 /** Things on this layer show in the polished floor. */ const SHINE = 4;
 /** One line on the job board. */ export interface Job { name: string; state: 'done' | 'next' | 'open' }
@@ -34,7 +34,7 @@ function art() {
   at(768, 0, 256, 256, () => { g.fillStyle = '#efe7d2'; g.fillRect(0, 0, 256, 256); drawEmblem(g, 128, 128, 112); });
   at(0, 256, 256, 256, () => { g.fillStyle = '#17392d'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#d9c68f'; g.lineWidth = 3; g.strokeRect(9, 9, 238, 238); drawEmblem(g, 128, 62, 40); drawName(g, 36, 158, 184, '#efe6c8'); g.fillStyle = '#efe6c8'; g.textAlign = 'center'; g.font = 'italic 22px Georgia, serif'; g.fillText('Welcome', 128, 122); g.font = '17px Georgia, serif'; g.fillText('Coffee is on. So is the fire.', 128, 200); g.font = '14px Georgia, serif'; g.fillText('Ramp through the glass doors', 128, 226); });
   at(256, 256, 256, 64, () => { g.fillStyle = '#121413'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#ff4a34'; g.font = 'bold 50px sans-serif'; g.textAlign = 'center'; g.fillText('EXIT', 128, 50); });
-  at(256, 320, 256, 64, () => { g.fillStyle = '#17392d'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#efe6c8'; g.font = 'bold 34px Georgia, serif'; g.textAlign = 'center'; g.fillText('LINE CREW', 128, 44); });
+  at(256, 320, 256, 64, () => { g.fillStyle = '#17392d'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#efe6c8'; g.font = 'bold 46px Georgia, serif'; g.textAlign = 'center'; g.fillText('STAFF', 128, 49); });
   at(256, 384, 256, 128, () => { g.fillStyle = '#0d1a26'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#17324a'; g.fillRect(0, 0, 256, 18); for (let i = 0; i < 7; i++) { g.fillStyle = i === 2 ? '#e8b23a' : '#5f8fb4'; g.fillRect(10, 28 + i * 14, 40 + (i * 53) % 60, 6); g.fillStyle = '#35566f'; g.fillRect(130, 28 + i * 14, 50 + (i * 29) % 60, 6); } });
   // An old-style chart of the field, not to scale.
   at(512, 256, 256, 256, () => { g.fillStyle = '#e9e2c9'; g.fillRect(0, 0, 256, 256); g.strokeStyle = 'rgba(120,96,60,.4)'; g.lineWidth = 1; for (let i = 0; i < 9; i++) { g.beginPath(); for (let x = 0; x <= 256; x += 8) g.lineTo(x, 176 + i * 9 + Math.sin(x * 0.03 + i * 0.3) * 9); g.stroke(); } g.strokeStyle = '#4a5560'; g.lineWidth = 9; g.lineCap = 'butt'; for (const [x0, y0, x1, y1] of [[22, 92, 232, 64], [70, 40, 176, 128]]) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } g.strokeStyle = '#8b98a2'; g.lineWidth = 3; g.beginPath(); g.moveTo(26, 112); g.lineTo(236, 84); g.stroke(); g.fillStyle = '#2c6a50'; g.fillRect(150, 114, 30, 12); g.fillStyle = '#8a4b3a'; g.fillRect(64, 122, 34, 10); g.fillStyle = '#3a3a34'; g.font = 'bold 15px Georgia, serif'; g.fillText('BILLINGS', 14, 26); g.font = '11px Georgia, serif'; g.fillText('The Rims', 100, 206); g.strokeStyle = '#a8432f'; g.lineWidth = 2; g.beginPath(); g.arc(165, 120, 22, 0, 7); g.stroke(); });
@@ -56,16 +56,20 @@ function art() {
   sign(0, 768, 256, 48, 'Coffee and ice', '#1d4a38', '#f1ead2', 'bold 29px sans-serif'); sign(0, 816, 256, 48, 'Maintenance hangar', '#1d4a38', '#f1ead2', 'bold 23px sans-serif'); sign(0, 864, 128, 64, 'ATIS', '#eceae2', '#22282c', 'bold 36px sans-serif');
   // Silver wings with the emblem.
   at(256, 800, 320, 96, () => { for (const e of [-1, 1]) { g.save(); g.translate(160, 40); g.scale(e, 1); for (let i = 0; i < 4; i++) { g.fillStyle = ['#d5d9dc', '#b6bcc1', '#d5d9dc', '#b6bcc1'][i]; g.beginPath(); g.moveTo(20, -20 + i * 11); g.lineTo(146 - i * 26, -26 + i * 12); g.lineTo(132 - i * 26, -14 + i * 12); g.lineTo(20, -8 + i * 11); g.fill(); } g.restore(); } g.fillStyle = '#e3e5e5'; g.fillRect(8, 74, 304, 20); g.fillStyle = '#1d3a2e'; g.font = 'bold 16px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText("JACOB'S JET CENTER", 160, 85); drawEmblem(g, 160, 38, 37); });
+  at(256, 912, 192, 108, () => {
+    g.fillStyle = '#eef3f4'; g.fillRect(0, 0, 192, 108); g.fillStyle = '#17392d'; g.fillRect(0, 0, 192, 20); g.fillStyle = '#ffffff'; g.font = 'bold 12px sans-serif'; g.textAlign = 'left'; g.fillText('Lesson 3: the turn limit', 8, 14); g.fillStyle = '#c9d3d6'; g.fillRect(8, 27, 112, 70);
+    g.save(); g.translate(76, 62); g.fillStyle = '#ffffff'; g.fillRect(-26, -4, 56, 8); g.fillRect(-6, -30, 12, 60); g.fillRect(22, -12, 7, 24); g.restore(); g.strokeStyle = '#d0402c'; g.lineWidth = 2; g.beginPath(); g.moveTo(50, 62); g.lineTo(32, 48); g.stroke(); g.fillStyle = '#e0a020'; g.fillRect(20, 38, 16, 11); g.beginPath(); g.setLineDash([3, 3]); g.arc(50, 62, 24, 2.4, 3.9); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#6a7a80'; for (const [i, w] of [54, 46, 52, 38].entries()) g.fillRect(128, 32 + i * 10, w, 4); g.fillStyle = '#2c7a4c'; g.fillRect(136, 82, 46, 15); g.fillStyle = '#ffffff'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.fillText('Next', 159, 93);
+  });
   at(576, 800, 192, 112, () => { g.fillStyle = '#ece9dd'; g.fillRect(0, 0, 192, 112); g.strokeStyle = '#7d8a94'; g.lineWidth = 1; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo((i * 47) % 192, 0); g.lineTo((i * 83 + 30) % 192, 112); g.stroke(); } g.strokeStyle = '#4a6ea0'; g.beginPath(); g.arc(90, 58, 26, 0, 7); g.stroke(); });
   // Television: the weather, sunny as ever.
   at(768, 768, 256, 144, () => { const y = g.createLinearGradient(0, 0, 0, 144); y.addColorStop(0, '#2f7fc4'); y.addColorStop(1, '#a9d4ec'); g.fillStyle = y; g.fillRect(0, 0, 256, 144); hills(256, 118, 34, '#4f7a5a', 1.4); g.fillStyle = '#ffd54a'; g.beginPath(); g.arc(200, 42, 20, 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.fillText('72\u00b0', 18, 56); g.font = '17px sans-serif'; g.fillText('Clear over the Rims', 18, 82); g.fillStyle = '#16304a'; g.fillRect(0, 122, 256, 22); g.fillStyle = '#e8eef2'; g.font = '13px sans-serif'; g.fillText('Wind 270 at 9', 14, 137); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-/** Today's jobs in marker pen. */
-function whiteboard(jobs: Job[]) {
-  const w = 1024, h = Math.round(w * (BOARD.y1 - BOARD.y0) / (BOARD.x1 - BOARD.x0)), [c, g] = canvas(w, h), hand = '"Marker Felt", "Comic Neue", "Segoe Print", "Bradley Hand", cursive, sans-serif'; g.fillStyle = '#eef0ee'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(70,90,120,.05)'; for (let i = 0; i < 14; i++) g.fillRect((i * 211) % w, (i * 137) % h, 260, 22);
-  g.fillStyle = '#24508c'; g.font = `bold 76px ${hand}`; g.textBaseline = 'middle'; g.fillText("Today's planes", 48, 66); g.strokeStyle = '#24508c'; g.lineWidth = 6; g.beginPath(); g.moveTo(46, 114); g.quadraticCurveTo(320, 122, 590, 112); g.stroke(); const step = (h - 150) / Math.max(1, jobs.length);
-  jobs.forEach((j, i) => { const y = 146 + step * (i + 0.5); g.strokeStyle = '#20242a'; g.lineWidth = 5; g.strokeRect(56, y - 19, 38, 38); if (j.state === 'done') { g.strokeStyle = '#2b7a3d'; g.lineWidth = 9; g.beginPath(); g.moveTo(60, y - 2); g.lineTo(74, y + 14); g.lineTo(106, y - 28); g.stroke(); } g.fillStyle = j.state === 'done' ? '#8b9095' : j.state === 'next' ? '#b3302a' : '#20242a'; g.font = `${j.state === 'next' ? 'bold ' : ''}${Math.min(58, step * 0.8)}px ${hand}`; g.fillText(j.name, 128, y + 2, w - 330); if (j.state === 'next') { g.font = `bold 44px ${hand}`; g.fillText('next', w - 170, y + 2); } });
+/** Today's jobs, on a screen of the training computer. */
+function planner(jobs: Job[]) {
+  const w = 768, h = Math.round(w * BOARD.h / BOARD.w), [c, g] = canvas(w, h), step = (h - 84) / Math.max(1, jobs.length); g.fillStyle = '#eef3f4'; g.fillRect(0, 0, w, h); g.fillStyle = '#17392d'; g.fillRect(0, 0, w, 70); g.textBaseline = 'middle'; g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.fillText("Today's planes", 24, 37);
+  jobs.forEach((j, i) => { const y = 76 + step * (i + 0.5), size = Math.min(32, step * 0.8), next = j.state === 'next'; if (next) { g.fillStyle = '#ffb81c'; g.fillRect(12, y - step / 2, w - 24, step); } g.fillStyle = j.state === 'done' ? '#7e898c' : '#1b2420'; g.font = `${next ? 'bold ' : ''}${size}px sans-serif`; g.textAlign = 'left'; g.fillText(j.name, 28, y + 1, w - 220); g.textAlign = 'right'; g.fillText(j.state === 'done' ? 'Parked' : next ? 'Next' : 'To do', w - 28, y + 1); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
@@ -73,7 +77,30 @@ function whiteboard(jobs: Job[]) {
 const MOOD = { day: { lamp: 0.75, sky: [1.5, 1.62, 1.75] }, late: { lamp: 0.95, sky: [1.35, 1.12, 0.84] }, sunset: { lamp: 1.5, sky: [0.42, 0.22, 0.2] } } as const;
 const light = { lamp: { value: 1 }, sky: { value: new THREE.Color() }, fire: { value: 1 }, /** Lamps are far brighter than the picture can show; the floor sees more of that. */ boost: { value: 3.2 }, out: { value: new THREE.Color() } };
 const VERT = `attribute vec3 light; varying vec3 vL, vC, vN, vP; varying vec2 vU; void main(){ vL = light * light * 4.; vC = color; vN = normal; vU = uv; vec4 p = modelMatrix * vec4(position, 1.); vP = position; gl_Position = projectionMatrix * viewMatrix * p; }`;
+/**
+ * Black stone with a night sky in it: small white and golden flecks, each with its own tilt, so they flash one after another as you move. A fleck smaller
+ * than a pixel is drawn a pixel wide and fainter, and stops flashing, so nothing shimmers. The polish shows the ceiling lamps and the ramp windows, worked out from where they are.
+ */
+const f3 = (v: number) => v.toFixed(3), OVER = LAMPS.filter(l => l.kind === 0 && Math.abs(l.at[1] - LOW) < 0.5 && l.at[2] > S1 && l.at[0] > -17);
+const GRANITE = `
+vec4 rnd(vec2 p){ vec4 q = fract(vec4(p.xyxy) * vec4(.1031, .1030, .0973, .1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
+vec3 flecks(vec2 p, float cell, float some, vec3 v){
+  vec2 q = p / cell, i = floor(q), qx = dFdx(q), qy = dFdy(q); float w = max(length(qx), length(qy)); vec4 h = rnd(i + 400.); if (h.x > some) return vec3(0.);
+  // How many pixels the fleck is away, along its own direction, so that it stays round on a slanting edge too.
+  vec4 k = rnd(i.yx + 91.); vec2 D = q - i - .5 - (h.yz - .5) * .5; float r = mix(.07, .2, k.x * k.x), det = qx.x * qy.y - qx.y * qy.x, area = abs(det), d = length(D), s = length(vec2(D.x * qy.y - D.y * qy.x, D.y * qx.x - D.x * qx.y)) / max(area, 1e-9);
+  float cover = (1. - smoothstep(.55, 1., d / (r + .7 * d / max(s, 1e-4)))) * min(1., r * r * 5. / (r * r * 3.14 + area)) * (1. - smoothstep(.5, 1.6, w));
+  float flash = pow(.5 + .5 * sin(dot(v, k.yzw - .5) * 46. + h.w * 6.283), 9.); return mix(vec3(.86, .92, 1.), vec3(1., .70, .34), step(.62, h.w)) * cover * (.22 + 2.6 * flash * (1. - smoothstep(.12, .5, w)));
+}
+vec3 polish(vec3 p, vec3 e, vec3 sky, float lamp){
+  vec3 lo = vec3(${f3(E)}, .04, ${f3(S1)}), hi = vec3(${f3(W)}, ${f3(LOW)}, ${f3(N)}), far = (mix(lo, hi, step(0., e)) - p) / (e + vec3(equal(e, vec3(0.))) * 1e-5); float t = min(far.x, min(far.y, far.z)); vec3 h = p + e * t; vec3 c = vec3(.30, .23, .14) * lamp * .55;
+  if (t == far.y && e.y > 0.) { float s = max(length(fwidth(h.xz)), .02); c = vec3(.36, .29, .20) * lamp * .6; vec2 l[${OVER.length}] = vec2[${OVER.length}](${OVER.map(l => `vec2(${f3(l.at[0])}, ${f3(l.at[2])})`).join(',')}); for (int i = 0; i < ${OVER.length}; i++) { float d = distance(h.xz, l[i]); c += vec3(1., .80, .52) * lamp * (9. * (1. - smoothstep(.07, .10 + min(s, .3), d)) + .5 * exp(-d * d * 7.)); } }
+  if (t == far.z && e.z > 0.) { float s = clamp(length(fwidth(h.xy)), .01, .2), in0 = 0.; vec3 w[${RAMP_WINDOWS.length}] = vec3[${RAMP_WINDOWS.length}](${RAMP_WINDOWS.map(q => `vec3(${q.map(f3).join(', ')})`).join(',')}); for (int i = 0; i < ${RAMP_WINDOWS.length}; i++) { float m = (w[i].x + w[i].y) * .5; in0 += smoothstep(-s, s, h.x - w[i].x) * smoothstep(-s, s, w[i].y - h.x) * (w[i].z > 1.5 ? smoothstep(.02, .02 + s, abs(h.x - m)) : 1.); } in0 *= smoothstep(-s, s, h.y - .75) * smoothstep(-s, s, 2.75 - h.y); c = mix(c, sky * mix(.35, 1.15, smoothstep(1.35, 1.6, h.y)), clamp(in0, 0., 1.)); }
+  return c;
+}`;
 const FRAG = `uniform sampler2D map, shine; uniform mat4 mirror; uniform vec2 px; uniform float lamp, fire, scale, boost; uniform vec3 sky, out0, eye; varying vec3 vL, vC, vN, vP; varying vec2 vU;
+#ifdef GRANITE
+${GRANITE}
+#endif
 void main(){
   vec3 c = vC, l = vL, n = normalize(vN); float a = 1.; if (!gl_FrontFacing) n = -n;
   vec3 warm = mix(vec3(1.24, 1.32, 1.34), vec3(1.2, .86, .53), smoothstep(${LINE.x1.toFixed(2)}, ${(LINE.x1 + 0.22).toFixed(2)}, vP.x)); vec3 lit = (l.x + .055) * lamp * warm + l.y * sky + l.z * fire * vec3(1.5, .62, .2);
@@ -92,6 +119,10 @@ void main(){
     vec3 o = c * lit;
     #ifdef GLOSS
       o += lit * (.025 + .30 * f) * GLOSS;
+    #endif
+    #ifdef GRANITE
+      vec3 a0 = abs(n); vec2 g = a0.y > .5 ? vP.xz : a0.x > a0.z ? vP.zy : vP.xy; vec3 star = flecks(g, .021, .30, v) + flecks(g + 3.7, .0095, .34, v) * .8 + flecks(g.yx + 1.3, .0052, .30, v) * .5;
+      o += star * lit * (1. - f); o = mix(o, polish(vP, reflect(-v, n), sky * .7, lamp), .045 + .62 * f);
     #endif
     #ifdef MIRROR
       // The room again, upside down, softer with distance as real polish is.
@@ -112,12 +143,12 @@ export class LobbyMesh {
     const b = room(), l = unpack(LIGHT), count = [...b.parts.values()].reduce((s, p) => s + p.pos.length / 3, 0); if (count !== POINTS) console.warn('The lobby has changed since its light was baked: run tools/lobby/bake.ts'); let from = 0;
     for (const [m, p] of b.parts) {
       const g = new THREE.BufferGeometry(), n = p.pos.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(p.col, 3)); g.setAttribute('light', new THREE.BufferAttribute(l.slice(from * 3, (from + n) * 3), 3, true)); g.setIndex(p.idx); from += n;
-      const q = new THREE.Mesh(g, this.material(m, m === 'board' ? whiteboard(jobs) : m === 'art' ? art() : null)); q.name = m; q.renderOrder = 9; this.root.add(q); this.trash.push(g); if (m !== 'tile' && m !== 'carpet' && m !== 'runner' && m !== 'glass' && m !== 'lino') q.layers.enable(SHINE); if (m === 'tile') q.onBeforeRender = (r, s, c) => this.reflect(r, s, c as THREE.PerspectiveCamera, q);
+      const q = new THREE.Mesh(g, this.material(m, m === 'board' ? planner(jobs) : m === 'art' ? art() : null)); q.name = m; q.renderOrder = 9; this.root.add(q); this.trash.push(g); if (m !== 'tile' && m !== 'carpet' && m !== 'runner' && m !== 'glass' && m !== 'lino') q.layers.enable(SHINE); if (m === 'tile') q.onBeforeRender = (r, s, c) => this.reflect(r, s, c as THREE.PerspectiveCamera, q);
     }
     this.root.add(this.front()); this.flames = this.fire(); this.root.add(this.flames); const shelf = this.models(models); if (shelf) this.root.add(shelf);
   }
   private material(m: Mat, map: THREE.Texture | null) {
-    const d = DETAIL[m], t = map ?? (d ? detail(d[0], d[2]) : null), defines: Record<string, string | number> = {}; if (t) this.trash.push(t); if (d) defines.DETAIL = ''; if (map) { defines.ART = ''; defines.SIGN = m === 'art' ? '1.' : '0.'; } if (m === 'glow') defines.GLOW = ''; if (m === 'glass') defines.GLASS = ''; if (m === 'tile') defines.MIRROR = ''; const k = GLOSS[m]; if (k) defines.GLOSS = k.toFixed(2);
+    const d = DETAIL[m], t = map ?? (d ? detail(d[0], d[2]) : null), defines: Record<string, string | number> = {}; if (t) this.trash.push(t); if (d) defines.DETAIL = ''; if (map) { defines.ART = ''; defines.SIGN = m === 'art' ? '1.' : '0.'; } if (m === 'glow') defines.GLOW = ''; if (m === 'granite') defines.GRANITE = ''; if (m === 'glass') defines.GLASS = ''; if (m === 'tile') defines.MIRROR = ''; const k = GLOSS[m]; if (k) defines.GLOSS = k.toFixed(2);
     const q = new THREE.ShaderMaterial({ defines, vertexColors: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: { map: { value: t }, scale: { value: d?.[1] ?? 1 }, lamp: light.lamp, sky: light.sky, fire: light.fire, boost: light.boost, out0: light.out, eye: this.eye, shine: { value: this.target.texture }, mirror: this.mirrorAt, px: this.px }, transparent: m === 'glass', depthWrite: m !== 'glass', side: m === 'leaf' || m === 'glass' ? THREE.DoubleSide : THREE.FrontSide }); this.trash.push(q); return q;
   }
   /** Drawn after everything outside and before the room: from in here nothing outside is ever nearer than the walls, so the building's own outer walls can't show in a doorway. */

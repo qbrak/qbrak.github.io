@@ -1,3 +1,5 @@
+import type { Air } from '../render/air.ts';
+import { WeatherSound } from './weather-sound.ts';
 import { EngineVoice, type EngineSound } from './engine-sound.ts';
 
 /**
@@ -37,7 +39,11 @@ export class Sound {
     this.motor = new EngineVoice(c, this.out);
     const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const hiss = c.createBufferSource(); hiss.buffer = noise; hiss.loop = true; this.tyres = gain(0, this.out); this.brakes = gain(0, this.out); hiss.connect(filter('bandpass', 520, 0.6, this.tyres)); hiss.connect(filter('bandpass', 2600, 5, this.brakes)); hiss.start();
+    this.outside = new WeatherSound(c, this.out!);
   }
+  private outside: WeatherSound | null = null;
+  /** Rain, wind and what lives on the airfield. `under` is 1 beneath a hangar roof. */ weather(air: Air, under: number, run: boolean) { if (this.c?.state === 'running') this.outside?.update(air, under, run); }
+  thunder(metres: number, power: number) { if (this.c?.state === 'running') this.outside?.thunder(metres, power); }
   /** The running bed. `rpm` and `load` (0 to 1) drive the engine, and rpm 0 is a stalled one. `speed` is in m/s, `brake` 0 to 1; `run` is false while the game is paused. */
   /** For the walk, which plays its own sounds: the running context and where to connect. */ get bus() { return this.c && this.out ? { c: this.c, out: this.out } : null; }
   bed(engine: EngineSound, rpm: number, load: number, speed: number, brake: number, run: boolean) {

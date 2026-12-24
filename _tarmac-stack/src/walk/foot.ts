@@ -8,6 +8,7 @@ export class Foot {
   walk: Walk | null = null; private busy = false; private still = 0; private last = 0; private shown = false;
   constructor(private host: Host, private button: HTMLElement, private say: (t: string) => void) { button.onclick = () => { if (this.can) void this.start(); }; }
   get active() { return !!this.walk?.active; }
+  /** Back on the tug at once, after an error. */ end() { try { this.walk?.stop(); } catch (e) { console.warn(e); } }
   frame(dt: number, ms: number) { this.walk!.frame(dt, ms); }
   /** Nothing moves: not the tug, not an aircraft, and no pin is just going in. */
   private get can() { const h = this.host, w = h.world; return h.walkable && !w.hooked?.aligning && Math.abs(w.tug.forwardSpeed) < 0.04 && Math.abs(w.tug.throttle) < 0.02 && w.aircraft.every(a => a.speed < 0.04); }
