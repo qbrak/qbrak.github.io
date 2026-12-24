@@ -98,6 +98,7 @@ The Bonanza is the V-tail V35B. Its size, weights, track and tail span are publi
 The game stands at Billings Logan (KBIL), on the Edwards Jet Center ramps. x is west and z is north.
 
 - `render/billings.ts` draws the land, buildings, town, sky and lamps. `render/billings-data.ts` holds the baked data. `tools/billings` has the scripts that made it.
+- `render/sign.ts` draws the signs of Jacob's Jet Center, the game's own name for the place. Letters: Sorts Mill Goudy, SIL Open Font License.
 - `render/hangar.ts` draws the hangar round the physics walls and cuts away what blocks the camera.
 - `Level.site` picks the place: `ramp`, `east1` or `east2`. `Level.look` picks `day` or `sunset`, unless the player chooses in the menu. The wet ground at sunset is only a look: grip comes from Surface.
 - Real: ground heights, land colour, runways, taxiways, roads, building outlines and the tower's height.

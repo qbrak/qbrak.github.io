@@ -107,5 +107,7 @@ export const STACKS: Level[] = [
   stack('stack-q400', 'Under the Q400', 33.5, 37, 10, ['q400', 'pc12', 'c208', 'v35', 'ttx'], 'One big aircraft and a lot of space under its wings.'),
   stack('stack-packed', 'Full house', 37, 32, 8, ['c750', 'c560', 'p180', 'c208', 'g58', 'v35', 'ttx'], 'Seven aircraft, and hardly a metre to spare.'),
 ];
+/** Hangar jobs stand at the big east hangars, so that the main building on the ramp is always there. */
+for (const l of [...LEVELS, ...SHIFT]) if (l.obstacles?.some(o => /^hangar /.test(o.name))) l.site ??= 'east1';
 /** Jobs that run in the evening, so that the airport is seen in both lights. */
 for (const l of [...LEVELS, ...SHIFT, ...STACKS]) if (['triangle', 'jets', 'shift-c208', 'stack-charter', 'stack-packed'].includes(l.id)) l.look = 'sunset';

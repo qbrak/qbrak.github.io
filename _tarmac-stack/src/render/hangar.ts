@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Obstacle, Zone } from '../engine/index.ts';
 import { DUSK } from './billings.ts';
+import { drawEmblem } from './sign.ts';
 import { Soup, type Cell, type P3 } from './soup.ts';
 
 /**
@@ -12,7 +13,7 @@ import { Soup, type Cell, type P3 } from './soup.ts';
 export type HangarPart = 'roof' | 'back' | 'left' | 'right';
 const T = 0.6, SKIN = 0.4, S = 1024, CREAM = '#f1f2ef', TRIM = '#2f5c46', WALL = '#d3d7d6', STEEL = '#4d524f', FRAME = '#5a605c';
 const cell = (x: number, y: number, w: number, h: number): Cell => [(x + 1) / S, 1 - (y + h - 1) / S, (x + w - 1) / S, 1 - (y + 1) / S];
-const RIB = cell(0, 0, 256, 256), LINER = cell(256, 0, 256, 256), ROOF = cell(512, 0, 256, 256), DOOR = cell(768, 0, 256, 256), CHEST = cell(0, 256, 160, 128), LADDER = cell(160, 256, 80, 200), BAND = cell(256, 256, 224, 256), LAMP = cell(512, 256, 64, 64), PLAIN: Cell = [600 / S, 1 - 290 / S, 600 / S, 1 - 290 / S], SAFE = cell(640, 256, 128, 128), PANEL = cell(768, 256, 96, 128), EXIT = cell(864, 256, 128, 64), PERSON = cell(512, 384, 100, 200), BOARD = cell(640, 384, 256, 128), NAME = cell(0, 512, 1024, 128);
+const RIB = cell(0, 0, 256, 256), LINER = cell(256, 0, 256, 256), ROOF = cell(512, 0, 256, 256), DOOR = cell(768, 0, 256, 256), CHEST = cell(0, 256, 160, 128), LADDER = cell(160, 256, 80, 200), BAND = cell(256, 256, 224, 256), LAMP = cell(512, 256, 64, 64), PLAIN: Cell = [600 / S, 1 - 290 / S, 600 / S, 1 - 290 / S], SAFE = cell(640, 256, 128, 128), PANEL = cell(768, 256, 96, 128), EXIT = cell(864, 256, 128, 64), PERSON = cell(512, 384, 100, 200), BOARD = cell(640, 384, 256, 128), NAME = cell(0, 512, 1024, 128), EMBLEM = cell(0, 640, 256, 256);
 
 /** One picture for the whole building. */
 function atlas(name: string) {
@@ -33,6 +34,8 @@ function atlas(name: string) {
   box(512, 384, 100, 200, '#5c6a70'); box(518, 390, 88, 194, '#dfe3e3'); box(538, 408, 48, 62, '#8fa9b8'); box(590, 486, 8, 20, '#3a4044');
   box(640, 384, 256, 128, '#2f3a36'); box(646, 390, 244, 116, '#f7f7f2'); g.fillStyle = '#9b2626'; g.font = 'bold 21px sans-serif'; g.fillText('WING WALKERS REQUIRED', 768, 424, 232); g.fillStyle = '#26302c'; g.font = '19px sans-serif'; g.fillText('Check tail height before', 768, 456, 230); g.fillText('you push. Chock and ground.', 768, 482, 230);
   box(0, 512, 1024, 128, WALL); for (let x = 0; x < 1024; x += 16) box(x, 512, 2, 128, 'rgba(50,60,66,.16)'); g.fillStyle = TRIM; g.font = 'bold 84px "Arial Narrow", "Helvetica Neue", sans-serif'; g.fillText(name.toUpperCase(), 512, 606, 980);
+  // The emblem fills its cell turned by an eighth, because the diamond is one quad standing on a corner.
+  g.save(); g.translate(128, 768); g.rotate(Math.PI / 4); drawEmblem(g, 0, 0, 180); g.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 /** Sealed concrete: control joints, tyre marks, a trench drain at the door. */
@@ -84,7 +87,7 @@ export class Hangar {
     for (const x of [x0 + 1.6, x1 - 1.6]) { const y = Math.max(h + 0.15, under(x) - 0.8); roof.box(x - 0.06, y, z0 + 1.5, x + 0.06, y + 0.12, z1 - 2.5, '#4c5256'); roof.box(x - 0.3, y + 0.14, z0 + 1.4, x + 0.3, y + 0.17, z1 - 2.4, '#c9cdd0'); }
     // Front: header, gable with the name and a green diamond, and the door folded out like a canopy.
     for (const e of [0, 1]) for (const [a, b] of [[X0, cx], [cx, X1]]) { const z = e ? Z1 + 0.02 : Z1 - 0.3; if (e) { roof.quad([a, h, z], [b, h, z], [b, H, z], [a, H, z], WALL, RIB); roof.quad([a, H, z], [b, H, z], [b, top(b), z], [a, top(a), z], WALL); } else { roof.quad([b, h, z], [a, h, z], [a, top(a), z], [b, top(b), z], CREAM); } } roof.quad([X0, h, Z1 - 0.3], [X1, h, Z1 - 0.3], [X1, h, Z1 + 0.02], [X0, h, Z1 + 0.02], '#8c9396');
-    const nh = 0.95, nw = nh * 8, dz = Z1 + 0.05, dy = H + rise * 0.42, r = Math.min(0.75, rise * 0.55 + 0.25); roof.quad([cx + r * 1.5, h + 0.3, dz], [cx + r * 1.5 + nw, h + 0.3, dz], [cx + r * 1.5 + nw, h + 0.3 + nh, dz], [cx + r * 1.5, h + 0.3 + nh, dz], '#fff', NAME); roof.quad([cx, dy - r * 1.3, dz + 0.01], [cx + r, dy, dz + 0.01], [cx, dy + r * 1.3, dz + 0.01], [cx - r, dy, dz + 0.01], TRIM);
+    const nh = 0.95, nw = nh * 8, dz = Z1 + 0.05, dy = H + rise * 0.42, r = Math.min(0.75, rise * 0.55 + 0.25); roof.quad([cx + r * 1.5, h + 0.3, dz], [cx + r * 1.5 + nw, h + 0.3, dz], [cx + r * 1.5 + nw, h + 0.3 + nh, dz], [cx + r * 1.5, h + 0.3 + nh, dz], '#fff', NAME); roof.quad([cx, dy - r * 1.3, dz + 0.01], [cx + r, dy, dz + 0.01], [cx, dy + r * 1.3, dz + 0.01], [cx - r, dy, dz + 0.01], '#fff', EMBLEM);
     for (const [a, b] of [[X0 - 0.4, cx], [cx, X1 + 0.4]]) roof.quad([a, top(a) - 0.4, Z1 + 0.5], [b, top(b) - 0.4, Z1 + 0.5], [b, top(b) + 0.02, Z1 + 0.5], [a, top(a) + 0.02, Z1 + 0.5], TRIM); for (const [x, f] of [[X0 - 0.4, -1], [X1 + 0.4, 1]]) { const y = top(x), a: P3 = [x, y - 0.4, Z0 - 0.4], b: P3 = [x, y - 0.4, Z1 + 0.5], c: P3 = [x, y + 0.02, Z1 + 0.5], e: P3 = [x, y + 0.02, Z0 - 0.4]; f < 0 ? roof.quad(a, b, c, e, TRIM) : roof.quad(b, a, e, c, TRIM); }
     { const len = h * 0.92, a = h + 0.12, b = a + len * 0.16, z = Z1 + 0.1, n = cols; for (let i = 0; i < n; i++) { const u = x0 + w * i / n, v = x0 + w * (i + 1) / n; roof.quad([u, a, z], [v, a, z], [v, b, z + len], [u, b, z + len], '#d9dddc', DOOR); roof.quad([u, b + 0.18, z + len], [v, b + 0.18, z + len], [v, a + 0.18, z], [u, a + 0.18, z], WALL, DOOR); } roof.quad([x0, b, z + len], [x1, b, z + len], [x1, b + 0.18, z + len], [x0, b + 0.18, z + len], TRIM);
       for (const x of [x0 + 0.2, x1 - 0.2]) { const g = new THREE.CylinderGeometry(0.06, 0.06, len * 0.62, 6), m = new THREE.Matrix4().lookAt(new THREE.Vector3(0, h - 1.9, z), new THREE.Vector3(0, a + len * 0.075, z + len * 0.5), new THREE.Vector3(0, 1, 0)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)); m.setPosition(x, (h - 1.9 + a + len * 0.075) / 2, z + len * 0.25); roof.add(g, m, '#8f979b'); } }
