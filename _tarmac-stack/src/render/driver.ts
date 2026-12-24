@@ -51,13 +51,15 @@ export class DriverMesh {
     const a = (this.a = driverAsset()); this.cockpit = new Cockpit(); this.root.add(this.cockpit.root);
     a.rig.forEach((r, i) => { const b = new THREE.Bone(), h = V(...r.head); b.name = r.name; this.at.set(r.name, i); this.rest.push(h); this.wp.push(h.clone()); this.wq.push(Q()); this.bones.push(b); if (r.parent < 0) { b.position.copy(h); } else { b.position.copy(h).sub(this.rest[r.parent]); this.bones[r.parent].add(b); } });
     this.root.add(this.bones[0]); const inv = this.rest.map(h => new THREE.Matrix4().makeTranslation(-h.x, -h.y, -h.z)), sk = new THREE.Skeleton(this.bones, inv), I = new THREE.Matrix4();
-    const add = (geo: string, mat: string, shadow: boolean, head: boolean, order = 0) => { const m = new THREE.SkinnedMesh(a.geo[geo], a.mat[mat]); m.bind(sk, I); m.name = 'driver-' + geo; m.castShadow = shadow; m.receiveShadow = true; m.renderOrder = order; m.frustumCulled = false; this.root.add(m); if (a.geo[geo].morphAttributes.position) this.faces.push(m); if (head) this.headParts.push(m); return m; };
+    const add = (geo: string, mat: string, shadow: boolean, head: boolean, order = 0) => { const m = new THREE.SkinnedMesh(a.geo[geo], a.mat[mat]); m.bind(sk, I); m.name = 'driver-' + geo; m.castShadow = shadow; m.receiveShadow = true; m.renderOrder = order; m.frustumCulled = false; this.root.add(m); if (a.geo[geo].morphAttributes.position) this.faces.push(m); if (head) this.headParts.push(m);
+      // His shadow needs few triangles, except on the cards, where he fills the screen.
+      if (shadow && a.geo[geo].userData.ranges) { m.onBeforeShadow = () => this.detail(a.geo[geo], !this.distant && !this.inside); m.onAfterShadow = () => this.detail(a.geo[geo], !this.distant); } return m; };
     add('face', 'skin', true, true); add('hands', 'skin', true, false); add('eyes', 'eyes', false, true); add('teeth', 'teeth', false, true); add('tongue', 'tongue', false, true); add('hair', 'hair', true, true); add('hair', 'wisps', false, true, 1); add('brows', 'brows', false, true, 1); add('lashes', 'lashes', false, true, 2);
     add('clothes', 'clothes', true, false); add('shoes', 'shoes', true, false); add('vest', 'vest', true, false);
     const set = defenders(a), hb = this.bones[this.i('head')]; set.position.copy(this.rest[this.i('head')]).negate(); hb.add(set); this.headParts.push(set);
     const h = (n: string) => this.rest[this.i(n)].clone();
     this.hands = { L: new Hand('L', Math.PI - 0.22, h), R: new Hand('R', 0.22, h) }; for (const k of a.morphs) this.face[k] = 0;
-    for (let i = 0; i < 40; i++) this.update(0.05);
+    this.trim(); for (let i = 0; i < 40; i++) this.update(0.05);
   }
   private i(n: string) { const i = this.at.get(n); if (i === undefined) throw new Error('No bone ' + n); return i; }
   /** Hide the head while the camera sits in it. */
@@ -65,7 +67,10 @@ export class DriverMesh {
   /** Seen from far enough off that teeth, lashes, loose hairs and the shadows of small parts cannot be made out: they are left undrawn. */
   set far(on: boolean) { if (on === this.distant) return; this.distant = on; this.trim(); }
   private inside = false; private distant = false;
+  /** Draw a piece with all its triangles or with the light list. */
+  private detail(g: THREE.BufferGeometry, full: boolean) { const r = g.userData.ranges as Record<'full' | 'light', [number, number]> | undefined; if (r) g.setDrawRange(...(full ? r.full : r.light)); }
   private trim() {
+    for (const g of Object.values(this.a.geo)) this.detail(g, !this.distant);
     const fine = /teeth|tongue|brows|lashes/; for (const p of this.headParts) p.visible = !this.inside && !(this.distant && (fine.test(p.name) || p.renderOrder === 1));
     for (const p of this.root.children) if (/driver-(face|hands|hair|shoes|vest)/.test(p.name) && p.renderOrder === 0) p.castShadow = !this.distant || /hair/.test(p.name);
   }

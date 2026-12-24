@@ -11,7 +11,7 @@ toc: false
 
 Tarmac Stack is a small 3D game about moving aircraft on the ground. You drive the tug, line up the towbar, drop the pin, and pull or push the plane to its spot without breaking the pin or turning the nose gear past its limit.
 
-You work the ramp for Jacob's Jet Center, an invented company at the real Billings Logan airport in Montana, in the morning or at sunset. There are three tugs to pick from: a smooth burgundy one with a moody engine, a strong green one that jerks a little, and a white one that is smooth and always runs.
+You work the ramp for Jacob's Jet Center, an invented company at the real Billings Logan airport in Montana, in the morning or at sunset. There are three tugs to pick from: a smooth burgundy one with a moody engine, a strong green one that jerks a little, and a white one that is smooth and always runs. When everything is parked, you can get up from the tug, walk around the ramp and go into the main building.
 
 [![The burgundy tug lining up with a Beechcraft Bonanza on the ramp at Billings](/assets/img/2026-12-24-tarmac-stack/game.jpg)](/tarmac-stack/)
 

@@ -6,7 +6,7 @@ import { EngineVoice, type EngineSound } from './engine-sound.ts';
  * The engine is in engine-sound.ts. The rest of the bed is noise: tyres that grow with speed, and brakes.
  */
 export class Sound {
-  private c: AudioContext | null = null; private out: GainNode | null = null; private motor: EngineVoice | null = null; private lastBeep = 0; private level = 1;
+  private c: AudioContext | null = null; private out: GainNode | null = null; private motor: EngineVoice | null = null; private lastBeep = 0; private level = 0.5;
   private tyres!: GainNode; private brakes!: GainNode;
   /** Browsers before Safari 16.4 need a playing media element to get past the silent switch. */ private keeper: HTMLAudioElement | null = null;
   /** Loudness from the menu, 0 to 1. */
@@ -39,6 +39,7 @@ export class Sound {
     const hiss = c.createBufferSource(); hiss.buffer = noise; hiss.loop = true; this.tyres = gain(0, this.out); this.brakes = gain(0, this.out); hiss.connect(filter('bandpass', 520, 0.6, this.tyres)); hiss.connect(filter('bandpass', 2600, 5, this.brakes)); hiss.start();
   }
   /** The running bed. `rpm` and `load` (0 to 1) drive the engine, and rpm 0 is a stalled one. `speed` is in m/s, `brake` 0 to 1; `run` is false while the game is paused. */
+  /** For the walk, which plays its own sounds: the running context and where to connect. */ get bus() { return this.c && this.out ? { c: this.c, out: this.out } : null; }
   bed(engine: EngineSound, rpm: number, load: number, speed: number, brake: number, run: boolean) {
     if (!this.c) return; const t = this.c.currentTime, v = Math.abs(speed), set = (g: AudioParam, x: number, k = 0.12) => g.setTargetAtTime(x, t, k);
     this.motor!.set(engine, rpm, load, run);
@@ -46,6 +47,17 @@ export class Sound {
   }
   private hit(freq: number, len: number, vol: number, type: OscillatorType = 'triangle') { if (!this.c) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len); o.connect(g).connect(this.out!); o.start(t); o.stop(t + len); }
   clunk(v: number) { const k = Math.min(1, v * 2.5); this.hit(190, 0.12, 0.08 + 0.3 * k, 'square'); this.hit(1250, 0.2, 0.05 + 0.1 * k); }
+  private rang = { t: -9, v: 0 }; private grit: AudioBuffer | null = null;
+  /** The slack ran out and steel met steel. `v` is the speed at which the rings met, in m/s, and `long` the length of the bar: a longer bar rings lower. A soft take-up is a tick, a hard one a clang. */
+  clang(v: number, long: number) {
+    if (!this.c) return; const c = this.c, t = c.currentTime, k = Math.min(1, Math.max(0, v - 0.03) / 0.22), r = this.rang; if (k <= 0 || t - r.t < 0.3 && v < r.v * 1.3) return; this.rang = { t, v };
+    const loud = 0.7 * k ** 1.5, f = 560 / Math.sqrt(Math.max(1, long / 2)) * (0.94 + 0.12 * k), ring = (hz: number, vol: number, len: number) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = hz; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.0003, t + len); o.connect(g).connect(this.out!); o.start(t); o.stop(t + len); };
+    // The ways a free steel bar rings, and the shorter, higher ring of the hook. The harder the hit, the more of the high ones.
+    [1, 2.76, 5.4, 8.93].forEach((m, i) => ring(f * m, loud * [0.5, 0.55, 0.42 * k, 0.26 * k * k][i], (0.95 - i * 0.17) * (0.35 + 0.65 * k))); ring(1870, loud * 0.35, 0.16 + 0.3 * k); ring(1893, loud * 0.3, 0.16 + 0.26 * k);
+    // The blow itself: a crack of noise and a thump through the frame.
+    if (!this.grit) { this.grit = c.createBuffer(1, Math.round(c.sampleRate * 0.06), c.sampleRate); const d = this.grit.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3; }
+    const n = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); n.buffer = this.grit; b.type = 'lowpass'; b.frequency.value = 900 + 6500 * k; g.gain.value = 0.05 + 0.85 * loud; n.connect(b).connect(g).connect(this.out!); n.start(t); this.hit(120, 0.2, 0.04 + 0.6 * loud);
+  }
   shout() { this.hit(980, 0.16, 0.16, 'square'); this.hit(740, 0.3, 0.1, 'square'); }
   /** One cough of a tired engine. */ cough() { this.hit(95 + Math.random() * 40, 0.16, 0.3, 'square'); this.hit(430 + Math.random() * 160, 0.1, 0.16, 'sawtooth'); }
   /** It gives up: three sinking thumps and a sigh. */ dies() { [0, 170, 380].forEach((t, i) => setTimeout(() => this.hit(300 - i * 70, 0.2, 0.26 - i * 0.05, 'sawtooth'), t)); setTimeout(() => this.hit(620, 0.7, 0.09), 620); }

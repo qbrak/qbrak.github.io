@@ -5,11 +5,11 @@ type V3 = readonly [number, number, number];
 /** One flat picture of a room: straight at a side of its box, everything between `near` and `far` along the way it looks. `rate` is pixels per metre. */
 export interface Slice { room: 0 | 1; look: V3; up: V3; near: number; far: number; rate: number; /** What stands nearest the windows, cut out, on its own plane at this z. */ front?: number }
 /** The insides behind the ramp windows as plain boxes, in the airport's frame (x west, z north): the lobby, and the room of the line crew. */
-export const ROOMS: readonly { lo: V3; hi: V3 }[] = [{ lo: [-17.6, 0.04, -25.6], hi: [7.45, 3.05, -14.95] }, { lo: [-28.65, 0.04, -21.6], hi: [-24.32, 2.75, -14.95] }];
+export const ROOMS: readonly { lo: V3; hi: V3 }[] = [{ lo: [-24.1, 0.04, -25.6], hi: [7.45, 3.05, -14.95] }, { lo: [-28.65, 0.04, -21.6], hi: [-24.32, 2.75, -14.95] }];
 const S: V3 = [0, 0, -1], W: V3 = [1, 0, 0], E: V3 = [-1, 0, 0], UP: V3 = [0, 1, 0], DOWN: V3 = [0, -1, 0], N: V3 = [0, 0, 1];
 /** In the order the shader counts them: back, front, floor, ceiling, west and east side of each room. */
 export const SLICES: readonly Slice[] = [
-  { room: 0, look: S, up: UP, near: -19.3, far: -26.2, rate: 56 }, { room: 0, look: S, up: UP, near: -15.1, far: -19.3, rate: 56, front: -17.2 }, { room: 0, look: DOWN, up: S, near: 0.12, far: -0.1, rate: 24 }, { room: 0, look: UP, up: N, near: 2.7, far: 3.4, rate: 14 }, { room: 0, look: W, up: UP, near: 4.4, far: 7.8, rate: 44 }, { room: 0, look: E, up: UP, near: -14.2, far: -30, rate: 44 },
+  { room: 0, look: S, up: UP, near: -19.3, far: -27, rate: 44 }, { room: 0, look: S, up: UP, near: -15.1, far: -19.3, rate: 44, front: -17.2 }, { room: 0, look: DOWN, up: S, near: 0.12, far: -0.1, rate: 24 }, { room: 0, look: UP, up: N, near: 2.7, far: 3.4, rate: 14 }, { room: 0, look: W, up: UP, near: 4.4, far: 7.8, rate: 44 }, { room: 0, look: E, up: UP, near: -17.7, far: -30, rate: 44 },
   { room: 1, look: S, up: UP, near: -19.4, far: -22, rate: 56 }, { room: 1, look: S, up: UP, near: -15.6, far: -19.4, rate: 56, front: -17.6 }, { room: 1, look: DOWN, up: S, near: 0.12, far: -0.1, rate: 24 }, { room: 1, look: UP, up: N, near: 2.55, far: 3.1, rate: 14 }, { room: 1, look: W, up: UP, near: -25.4, far: -24, rate: 44 }, { room: 1, look: E, up: UP, near: -27.6, far: -29, rate: 44 },
 ];
 
@@ -46,7 +46,7 @@ export class LitRooms {
   }
   /** Day and sunset have a sheet each, read the first time it is wanted. */
   look(sunset: boolean) {
-    const url = sunset ? SUNSET : DAY, u = this.mesh.material.uniforms, show = (t: THREE.Texture) => { u.map.value = t; u.dusk.value = sunset ? 1 : 0; this.mesh.visible = true; }; this.want = url; const old = this.sheets.get(url); if (old) { show(old); return; }
+    const url = sunset ? SUNSET : DAY, u = this.mesh.material.uniforms, show = (t: THREE.Texture) => { u.map.value = t; u.dusk.value = sunset ? 1 : 0; this.mesh.visible = true; }; if (this.want === url) return; this.want = url; const old = this.sheets.get(url); if (old) { show(old); return; }
     const i = new Image(); i.onload = () => { const t = new THREE.Texture(i); t.premultiplyAlpha = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; this.sheets.set(url, t); if (this.want === url) show(t); }; i.src = url;
   }
 }
