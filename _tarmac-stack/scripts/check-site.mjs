@@ -1,0 +1,87 @@
+// Open the built website in Chrome and check that the game and its post render.
+// Usage: node scripts/check-site.mjs siteDir shotsDir   (CHROME sets the browser)
+import { chromium } from 'playwright-core';
+import { createServer } from 'node:http';
+import { mkdirSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+
+const [site, shots] = process.argv.slice(2);
+if (!site || !shots) throw new Error('Usage: node scripts/check-site.mjs siteDir shotsDir');
+mkdirSync(shots, { recursive: true });
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.ico': 'image/x-icon' };
+const server = createServer((req, res) => {
+  try {
+    let file = join(site, normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+    if (statSync(file).isDirectory()) file = join(file, 'index.html');
+    const body = readFileSync(file);
+    res.setHeader('content-type', types[extname(file)] ?? 'application/octet-stream');
+    res.end(body);
+  } catch { res.statusCode = 404; res.end('Not found'); }
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME ?? '/usr/bin/google-chrome',
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
+});
+const failures = [];
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
+
+async function open(path, size, wait) {
+  const context = await browser.newContext(size);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('response', r => { if (r.url().startsWith(base) && r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+  await page.goto(base + path, { waitUntil: 'load' });
+  if (wait) await page.waitForFunction(wait, null, { timeout: 120000 });
+  return { page, context, errors };
+}
+
+// How many different colours the 3D view shows. A blank or failed view has one or two.
+const colours = page => page.evaluate(() => new Promise(done => {
+  const { scene } = window.tow.game, view = document.getElementById('view');
+  requestAnimationFrame(() => {
+    scene.render();
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); g.drawImage(view, 0, 0, 64, 64);
+    const d = g.getImageData(0, 0, 64, 64).data, seen = new Set();
+    for (let i = 0; i < d.length; i += 4) seen.add((d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | d[i + 2] >> 3);
+    done(seen.size);
+  });
+}));
+
+try {
+  const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+  const desktop = { viewport: { width: 1280, height: 800 } };
+  for (const [name, size] of Object.entries({ phone, desktop })) {
+    const { page, context, errors } = await open('/tarmac-stack/', size, () => window.tow && !document.getElementById('load'));
+    const n = await colours(page);
+    check(n > 40, `game draws the ramp on ${name} (${n} colours)`);
+    await page.locator('#begin').click();
+    check(await page.locator('#job').isHidden(), `Start opens the job on ${name}`);
+    check(await page.locator('#panel').isVisible(), `controls show on ${name}`);
+    check(await page.locator('#fault').isHidden(), `no error card on ${name}`);
+    await page.screenshot({ path: join(shots, `game-${name}.png`), timeout: 120000 });
+    check(errors.length === 0, `no page errors on ${name} ${errors.join('; ')}`);
+    await context.close();
+  }
+
+  const { page, context, errors } = await open('/posts/tarmac-stack/', phone);
+  check(await page.locator('h1', { hasText: 'Tarmac Stack' }).count() > 0, 'post has its title');
+  check(await page.locator('article a[href="/tarmac-stack/"], .content a[href="/tarmac-stack/"]').count() > 0, 'post links to the game');
+  const image = page.locator('.content img').first();
+  await image.scrollIntoViewIfNeeded();
+  check(await image.evaluate(async i => { i.loading = 'eager'; if (i.dataset.src) i.src = i.dataset.src; await i.decode(); return i.naturalWidth > 0; }), 'post picture loads');
+  await page.screenshot({ path: join(shots, 'post-phone.png') });
+  check(errors.length === 0, `no page errors on the post ${errors.join('; ')}`);
+  await page.goto(`${base}/`);
+  check(await page.locator('a[href="/posts/tarmac-stack/"]').count() > 0, 'home page lists the post');
+  await context.close();
+} finally {
+  await browser.close();
+  server.close();
+}
+if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }

@@ -1,0 +1,131 @@
+# Tarmac Stack
+
+A physics engine for towing real aircraft with a tug and towbar, and a small game built on it.
+
+    npm install
+    npm run dev        # http://localhost:5173
+    npm test           # physics, data and level checks
+    npm run typecheck
+    npm run build      # static site in dist/
+
+## Layout
+
+- `src/engine` is the simulation. It has no graphics or browser code, so it also runs in Node. It uses Rapier for rigid bodies and collisions.
+  - `specs.ts`: aircraft, towbars, tugs and surfaces. Add an aircraft by adding an entry here.
+  - `airframe.ts`: turns a spec into a 3D shape, used for both collisions and drawing.
+  - `body.ts`: tyres. `towbar.ts`: bar, ring joint, pins and limits. `world.ts`: the fixed 240 Hz step, hooking, contacts, clearances, save and restore.
+- `src/render` draws a world with Three.js.
+- `src/game` holds the jobs, controls and instruments. `scripts/solve.ts` finds a parking plan for each job: `scripts/run-ts.sh scripts/solve.ts src/game/plans.json`.
+
+## Minimal use
+
+```ts
+const world = await TowWorld.create();
+const spec = AIRCRAFT.g58, tug = tugFor(spec), pose = { x: 0, z: 0, yaw: 0 };
+world.setTug(tug, tugPoseFor(spec, tug, pose));
+const baron = world.addAircraft('baron', 'g58', pose);
+world.step(); world.hook(); baron.parkingBrake = false;
+world.tug.throttle = -0.2;            // back the tug away: this pulls
+world.advance(1 / 60);                // call once per frame
+for (const e of world.drainEvents()) console.log(e);
+```
+
+## How the tow joint works
+
+- Plane end: two pins either side of the nose gear. The bar hinges up and down. Swinging it sideways turns the nose wheel, so bar angle counts against the tow limit.
+- Tug end: ring on ring. No force passes until the clearance is used up, then the rings bear on each other to pull or push. `world.extraPlay` adds slack.
+- Gears: `world.tug.gear` is 1, 2 or 3, the same in forward and reverse. First pulls hardest and is slowest; third is the opposite. `GEARS` in `vehicles.ts` sets the ratios (estimates).
+- Taildragger: the bar is a triangle fixed to both main legs, so the ring is the only pivot and the tailwheel casters.
+- Pins shear at `pinAxial` and `pinTurn`; the event's `cause` says why. Passing `maxTowAngle` raises an `oversteer` event.
+
+## What is measured and what is estimated
+
+Tow loads follow 14 CFR 25.509. The 84 kN pin is a published figure for a 737/A320 bar; bars for larger aircraft use the same share of the 25.509 load. Light-aircraft bars break at the full 25.509 load, an estimate, since no published rating was found. Tow limits have a `limitSource` when one was found, and the rest are estimates. Lengths, spans and weights mostly follow published figures. Gear positions, body profiles, tug sizes, tyre stiffness, friction and nose weight share are partly or wholly estimates.
+
+Not modelled: the bar colliding with other objects, ramp slope, wind, fuel slosh, or the bar's up-and-down motion as a force (it is drawn, not simulated).
+
+This is a game. Use the aircraft's own placard and manual for real towing.
+
+## Errors
+`game/trouble.ts` catches errors in the loop, the buttons and loading, and a lost WebGL context, and shows them with a copy button. It also writes each step and, every few seconds, the current place to localStorage. A page that dies cannot report itself, so the next visit tells the player what it was doing and goes back there.
+
+## Driving feel and guides
+- `Tug.pace` scales gear speeds and `Tug.pickUp` caps how fast the pedal builds speed (m/s²). The game sets both from Throttle strength in the menu.
+- `predictPath` rolls the hooked rig forward on geometry. The game draws wingtip and tail tracks from it, red where they would hit something. It never affects the physics.
+- `game/crew.ts` is the optional ground crew that calls stop before the nose gear limit or a folded tug (76 degrees, shown on the dial as Fold). When it holds the tug it picks one way out, direction and wheel, and never stops the tug on that way.
+- Jobs can have `parked` aircraft, which stay on stand and must not be touched.
+- Hookup: `Towbar.ring()` says where the tug's ring sits relative to the bar's two rings, and `opening` is the largest pin that would pass the three holes. All rings have 64 mm holes and the pin is 50 mm, so it fits within 14 mm of centre, which is also the joint's free play. Drawn sizes come from the same numbers. `TowWorld.seated` is set once the pin would drop through. Driving past centre raises `bar-bump`.
+- `render/driver.ts` is the driver, an invented person built from code. Views: driver (drag or tap Left, Behind, Right to look around), chase, top and rings. The player's pick is kept between jobs. The face shows only on the start and result cards.
+
+## Shift and exhausts
+
+`SHIFT` in `src/game/levels.ts` is the main progression. Each entry sets `hookup`, so the level opens as a hookup round and, once the pin is in, carries straight on as a move of the same aircraft. Results are kept in the browser, and the game opens at the first aircraft not yet parked. `HOOKUPS` (practice) and `LEVELS` (stacking) are in the menu.
+
+`src/render/exhausts.ts` holds the exhausts and intakes per type, each with a note on its source or that it is an estimate.
+
+## Stack the hangar
+
+Five hangars, 3 to 7 aircraft (`STACKS` in `src/game/levels.ts`). `src/game/stacks.json` holds one proven arrangement and
+order for each, found by `scripts/stack.ts`; the tests check that every aircraft goes straight in, in that order, and that
+its tug gets out. The player is free to do it another way.
+
+- `src/engine/stack.ts` cuts each aircraft into pieces with a height range, so a low wing may stand under a high one.
+- `src/game/board.ts` is the plan board. Its plan is drawn on the hangar floor.
+- The repair bill is a game rule, not real prices: see `repair` in `src/game/main.ts`.
+
+## King Airs
+
+The King Air C90GTi is plane 2 of the shift and the King Air 350 is plane 7. Length, span, height, track, tail span, propeller and
+weights are published figures (sources in `src/engine/specs.ts`). The 350's wheelbase, the nacelle shapes and
+the exhaust positions are estimates: the real tow limit is on the placard on the nose gear.
+
+Tow limits for the Bonanza (10), Baron (15), King Airs (30), Avanti (60), PC-12 (70), Citations (90) and the Falcon 900 (90) come from a lineman's list at
+brycedbell.wordpress.com, which names no sources of its own. The TTx, Caravan, Air Tractor, ATR, 737 and 777 limits are still estimates.
+
+Falcon 900: tyres and weights are from the EASA type certificate data sheet and published figures. The shape, wheelbase and engine and tail
+positions are measured off a dimensioned four-view drawing of the 900DX (getoutlines.com). The kink in the wing's leading edge is left out.
+
+The readout panel folds to two lines with a tap anywhere on it, or the I key. The choice is kept between visits (`tarmac-panel2`); on a short screen it starts folded. On touch screens `Game.clear()` measures the area no control covers and `TowScene.free` centres every shot in it.
+
+Dropping the bar while the aircraft can still roll takes a one-second hold. Parked more than 10 degrees off the line of the space is not a clean tow.
+
+Sound asks for the `playback` audio session so an iPhone's silent switch does not mute it, and starts on touch release. Not tried on a real iPhone. The Falcon 900 bar length (4.4 m) is an estimate.
+
+The Bonanza is the V-tail V35B. Its size, weights, track and tail span are published figures; the wheelbase, V angle and side profile are estimates. Its job is still stored as `shift-g36`, so finished jobs stay ticked.
+
+## The airport
+
+The game stands at Billings Logan (KBIL), on the Edwards Jet Center ramps. x is west and z is north.
+
+- `render/billings.ts` draws the land, buildings, town, sky and lamps. `render/billings-data.ts` holds the baked data. `tools/billings` has the scripts that made it.
+- `render/sign.ts` draws the signs of Jacob's Jet Center, the game's own name for the place. Letters: Sorts Mill Goudy, SIL Open Font License.
+- `render/hangar.ts` draws the hangar round the physics walls and cuts away what blocks the camera.
+- `Level.site` picks the place: `ramp`, `east1` or `east2`. `Level.look` picks `day` or `sunset`, unless the player chooses in the menu. The wet ground at sunset is only a look: grip comes from Surface.
+- Real: ground heights, land colour, runways, taxiways, roads, building outlines and the tower's height.
+- Estimated: other building heights, doors, wall colours, lamps, the fuel farm, and everything parked. Work areas are drawn level. The grass edge above the town is up to 7 m lower than life (`BRINK`) so that the town shows, and mountains past 60 km are drawn 1.6 times as tall (`LIFT`).
+- Scenery is not in the physics: aircraft can pass through it.
+
+## Tug
+
+`render/tug-mesh.ts` draws every tug from its `TugSpec`: an open, slab-sided tractor in a matte sprayed liner, whose grain is painted in code.
+
+There are two tugs of the same shape, `TugSpec.style`: burgundy, and a dark green one that `styledTug` makes from the same spec with the factors in `GREEN` (more power, and pull that comes on faster, so it jerks a little). They apply to every size. The player picks on the start card or in the menu, and the choice is kept (`tarmac-tug`).
+
+ `tugLayout` places the seat, wheel arches and the leaning-out view, so the driver fits and the front tyres clear at full lock at any size. The collision box is unchanged. Wheelbases are longer than before, with more steering lock, so the turning circle is the same.
+
+The hitch ring is where `Tug.hitch` says. The spring-loaded pin waits behind the ring and is hidden while the bar shows the same pin dropping in. The close cameras look down steeply enough to see the holes over the nose.
+
+## On the website
+
+This folder is the source. Jekyll skips folders that start with an underscore, so nothing here is published. The game people play is in
+`../tarmac-stack/`, served at `/tarmac-stack/`. `npm run site` builds it from this source. Do not edit it by hand.
+
+The "Tarmac Stack" job in GitHub Actions runs on every pushed branch. It tests the game, builds the website with the game from that branch,
+opens both in Chrome and keeps screenshots of what it saw. It never deploys.
+
+Try an idea on its own branch, cut from `main`:
+
+- Change only `_tarmac-stack/`. The job builds the game itself, so leave `../tarmac-stack/` out: two branches that both rebuild it would always conflict.
+- When an idea is chosen for the live game, run `npm run site` and commit `../tarmac-stack/` as the last step before merging.
+  The job warns while the committed game differs from the source.
+- Patches made against the original source zip apply here with `git apply --directory=_tarmac-stack <patch>` (add `-p2` if their paths start with `a/tarmac/`).

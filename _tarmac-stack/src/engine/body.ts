@@ -1,0 +1,86 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
+import { add, clamp, cross, dot, heading, rotate, scale, sub, unrotate, v3, yawOf, type Quat, type V3 } from './math.ts';
+
+/**
+ * Local mirror of a Rapier body. Tyres and the tow hook are solved here, in sequence, at full precision;
+ * Rapier then adds gravity and collisions and integrates.
+ */
+export class BodyState {
+  pos = v3(); rot: Quat = { x: 0, y: 0, z: 0, w: 1 }; vel = v3(); ang = v3(); com = v3(); yaw = 0;
+  private localCom: V3; private invI: V3; readonly invM: number;
+  constructor(readonly rb: RAPIER.RigidBody, readonly mass: number, com: V3, readonly inertia: V3) {
+    this.localCom = com; this.invM = 1 / mass; this.invI = v3(1 / inertia.x, 1 / inertia.y, 1 / inertia.z);
+    this.load();
+  }
+  load() {
+    this.pos = this.rb.translation(); this.rot = this.rb.rotation(); this.vel = this.rb.linvel(); this.ang = this.rb.angvel();
+    this.com = add(this.pos, rotate(this.rot, this.localCom)); this.yaw = yawOf(rotate(this.rot, v3(1, 0, 0)));
+  }
+  flush(wake: boolean) { this.rb.setLinvel(this.vel, wake); this.rb.setAngvel(this.ang, wake); }
+  world(p: V3) { return add(this.pos, rotate(this.rot, p)); }
+  velAt(p: V3) { return add(this.vel, cross(this.ang, sub(p, this.com))); }
+  private invITimes(t: V3) {
+    const l = unrotate(this.rot, t);
+    return rotate(this.rot, v3(l.x * this.invI.x, l.y * this.invI.y, l.z * this.invI.z));
+  }
+  impulse(j: V3, p: V3) {
+    this.vel = add(this.vel, scale(j, this.invM));
+    this.ang = add(this.ang, this.invITimes(cross(sub(p, this.com), j)));
+  }
+  yawImpulse(l: number) { this.ang = add(this.ang, this.invITimes(v3(0, l, 0))); }
+  /** Inverse effective mass at point p along unit n. */
+  invMassAt(p: V3, n: V3) { const c = cross(sub(p, this.com), n); return this.invM + dot(c, this.invITimes(c)); }
+}
+
+export interface Tyre {
+  /** Local contact position with the suspension at rest (y = 0). */ at: V3;
+  stiffness: number; damping: number; rest: number;
+  /** Radius that turns pivoting on the spot into scrub friction. */ scrub: number;
+  steer: number; drive: number; brake: number;
+  /** Fore and aft give in the standing tyre, in metres. It holds a parked vehicle exactly where it stopped. */ stick: number;
+  /** Outputs, for gauges and effects. */ load: number; slip: number; lateral: number;
+}
+export function makeTyre(at: V3, staticLoad: number, sag: number, scrub: number): Tyre {
+  const k = staticLoad / sag;
+  return { at, stiffness: k, damping: 2 * 0.6 * Math.sqrt(k * staticLoad / 9.81), rest: sag, scrub, steer: 0, drive: 0, brake: 0, stick: 0, load: 0, slip: 0, lateral: 0 };
+}
+
+/** Cornering stiffness per radian, as a multiple of tyre load (estimate). */
+const CORNERING = 9;
+const V_LOW = 0.25;
+/** How briskly the standing tyre springs back, 1/s. */
+const HOLD = 15;
+
+/**
+ * Suspension only. Call it for every tyre of a vehicle before any solveTyre: lifting one corner at a time gives the body a
+ * passing tilt, and friction that reacts to that tilt makes a parked vehicle creep.
+ */
+export function supportTyre(b: BodyState, t: Tyre, dt: number) {
+  const hub = b.world(t.at); t.load = Math.max(0, t.stiffness * (t.rest - hub.y) - t.damping * b.velAt(hub).y);
+  if (t.load > 0) b.impulse(v3(0, t.load * dt, 0), hub);
+}
+/**
+ * One tyre on flat ground: slip-angle side force, rolling drag with extra
+ * breakaway drag at rest, brakes and drive, all limited by a friction circle.
+ */
+export function solveTyre(b: BodyState, t: Tyre, mu: number, rolling: number, dt: number, offset?: V3) {
+  const hub = b.world(t.at), p = v3(hub.x + (offset?.x ?? 0), 0, hub.z + (offset?.z ?? 0));
+  const N = t.load;
+  t.slip = 0; t.lateral = 0;
+  if (N <= 0) { t.stick = 0; return; }
+  const f = heading(b.yaw + t.steer), s = v3(-f.z, 0, f.x), v = b.velAt(p), vf = dot(v, f), vs = dot(v, s);
+  const mf = 0.4 / b.invMassAt(p, f), ms = 0.4 / b.invMassAt(p, s);
+  const side = -vs * Math.min((CORNERING * N * dt) / Math.max(Math.abs(vf), V_LOW), ms);
+  const drag = rolling * N * (1 + 1.2 * Math.exp(-Math.abs(vf) / 0.04)) + t.brake;
+  const give = drag * dt / (mf * HOLD); t.stick = clamp(t.stick + vf * dt, -give, give);
+  let fore = t.drive * dt + clamp(-(vf + t.stick * HOLD) * mf, -drag * dt, drag * dt);
+  let lat = side;
+  const cap = mu * N * dt, mag = Math.hypot(fore, lat);
+  if (mag > cap) { fore *= cap / mag; lat *= cap / mag; }
+  t.slip = mag / cap; t.lateral = lat / dt;
+  b.impulse(add(scale(f, fore), scale(s, lat)), p);
+  if (t.scrub > 0) {
+    const w = b.ang.y, limit = mu * N * t.scrub * Math.min(1, (Math.abs(w) * t.scrub * CORNERING) / Math.max(Math.abs(vf), 0.02));
+    b.yawImpulse(clamp(-w * b.inertia.y * 0.2, -limit * dt, limit * dt));
+  }
+}

@@ -1,0 +1,60 @@
+import { clearanceParts, noseX, type Footprint } from './airframe.ts';
+import { quatFromYaw } from './math.ts';
+import type { AircraftSpec } from './specs.ts';
+import type { Aircraft, Pose } from './vehicles.ts';
+import { TowWorld, type Clearance, type Obstacle } from './world.ts';
+import { convexHull, overhang, overlaps, toWorld, type Zone } from './zone.ts';
+
+/** Outline of one piece of an aircraft on the ground, with the heights it spans. */
+export interface Patch { name: string; pts: { x: number; z: number }[]; lo: number; hi: number }
+const cache = new Map<string, Patch[]>();
+/** An aircraft seen from above, piece by piece, so that a low wing can be told apart from a high one. */
+export function patches(s: AircraftSpec): Patch[] {
+  let p = cache.get(s.id);
+  if (!p) cache.set(s.id, p = clearanceParts(s).map((q: Footprint) => ({ name: q.name, pts: convexHull(q.points), lo: Math.min(...q.points.map(v => v.y)), hi: Math.max(...q.points.map(v => v.y)) })));
+  return p;
+}
+export const patchesAt = (s: AircraftSpec, pose: Pose): Patch[] => patches(s).map(p => ({ ...p, pts: p.pts.map(q => toWorld(q, pose)) }));
+/** True when any two pieces share both ground and height, with `air` metres to spare in height. */
+export function patchesHit(a: Patch[], b: Patch[], air = 0.08) { return a.some(p => b.some(q => p.lo < q.hi + air && q.lo < p.hi + air && overlaps(p.pts, q.pts))); }
+
+const TUG = { length: 7.5, half: 1, height: 1.5 };
+/**
+ * Tries out arrangements on the real collision shapes, without moving anything in the game. The plan board, the level
+ * solver and the tests all use this one, so they agree on what fits.
+ */
+export class Stacker {
+  static async create(planes: { id: string; type: string }[], zone: Zone, obstacles: Obstacle[] = []) {
+    const w = await TowWorld.create(); obstacles.forEach(o => w.addObstacle(o)); return new Stacker(w, planes.map((p, i) => w.addAircraft(p.id, p.type, away(i))), zone);
+  }
+  readonly poses: (Pose | null)[];
+  private constructor(private world: TowWorld, readonly planes: Aircraft[], readonly zone: Zone) { this.poses = planes.map(() => null); }
+  place(i: number, pose: Pose | null) { this.poses[i] = pose; this.put(i, pose ?? away(i)); }
+  private put(i: number, p: Pose) { const b = this.planes[i].body; b.rb.setTranslation({ x: p.x, y: b.rb.translation().y, z: p.z }, true); b.rb.setRotation(quatFromYaw(p.yaw), true); b.load(); this.world.physics.propagateModifiedBodyPositionsToColliders(); }
+  /** Closest thing to aircraft `i`, up to `range` metres: another aircraft or a wall. Zero or less means touching. */
+  gap(i: number, range = 3, others = this.planes.filter((_, j) => j !== i && this.poses[j])): Clearance | null { return this.world.clearance(this.planes[i], range, others); }
+  /** Metres that aircraft `i` sticks out of the floor lines. */
+  out(i: number) { const p = this.poses[i]; return p ? overhang(this.planes[i].spec, p, this.zone) : Infinity; }
+  fits(i: number, room = 0.02) { return this.out(i) <= 0 && !((this.gap(i, room)?.distance ?? 9) < room); }
+  /** Whether aircraft `i` can no longer be pushed straight back into its place once `j` is parked, or its tug could not leave. */
+  blocks(i: number, j: number, room = 0.3) {
+    const p = this.poses[i]!, a = this.planes[i], b = this.planes[j], f = { x: Math.cos(p.yaw), z: -Math.sin(p.yaw) }, far = this.runOut(i); let hit = false;
+    for (let s = 0.3; s < far && !hit; s += 0.3) { this.put(i, { x: p.x + f.x * s, z: p.z + f.z * s, yaw: p.yaw }); hit = (this.world.clearance(a, room, [b])?.distance ?? 9) < room; } this.put(i, p); if (hit) return true;
+    const n = noseX(a.spec), lane: Patch = { name: 'tug', lo: 0, hi: TUG.height, pts: [[n, -TUG.half], [n + TUG.length + far, -TUG.half], [n + TUG.length + far, TUG.half], [n, TUG.half]].map(([x, z]) => toWorld({ x, z }, p)) };
+    return patchesHit([lane], patchesAt(b.spec, this.poses[j]!));
+  }
+  /** Room to the walls all the way in. */
+  wallsClear(i: number, room = 0.3) { const p = this.poses[i]!, f = { x: Math.cos(p.yaw), z: -Math.sin(p.yaw) }, far = this.runOut(i); let ok = true; for (let s = 0; s < far && ok; s += 0.4) { this.put(i, { x: p.x + f.x * s, z: p.z + f.z * s, yaw: p.yaw }); ok = !((this.world.clearance(this.planes[i], room, [])?.distance ?? 9) < room); } this.put(i, p); return ok; }
+  /** Distance to push aircraft `i` out through the door, tail and all. */
+  private runOut(i: number) { const p = this.poses[i]!, a = this.planes[i].spec, z = this.zone; return Math.max(0, z.z + z.d / 2 - p.z) + a.length + 1; }
+  /** An order in which every placed aircraft can go straight in, tail first, or null when there is none. */
+  order(): number[] | null {
+    const ids = this.planes.map((_, i) => i).filter(i => this.poses[i]); if (ids.some(i => !this.wallsClear(i))) return null;
+    // j has to wait for i when j, once parked, is in the way of i.
+    const wait = new Map(ids.map(j => [j, new Set(ids.filter(i => i !== j && this.blocks(i, j)))])), out: number[] = [];
+    while (out.length < ids.length) { const n = ids.find(j => !out.includes(j) && [...wait.get(j)!].every(i => out.includes(i))); if (n === undefined) return null; out.push(n); }
+    return out;
+  }
+  dispose() { this.world.dispose(); }
+}
+const away = (i: number): Pose => ({ x: 600 + i * 90, z: 600, yaw: 0 });
