@@ -20,7 +20,7 @@ import type { Aircraft, Tug } from './vehicles.ts';
  */
 /** Why a pin broke: aircraft brakes on, slack taken up too fast, tug braked with the aircraft still rolling, tug swung round at speed, forced past an angle limit, or plain overload. */
 export type PinCause = 'aircraft-brakes' | 'snatch' | 'tug-braked' | 'swing' | 'angle' | 'overload';
-export type HitchEvent = { type: 'pin-axial' | 'pin-turn'; value: number; cause: PinCause; /** Closing speed of the last clunk, m/s. */ closing: number } | { type: 'oversteer' | 'jackknife' | 'clunk' | 'bar-bump'; value: number };
+export type HitchEvent = { type: 'pin-axial' | 'pin-turn'; value: number; cause: PinCause; /** Closing speed of the last clunk, m/s. */ closing: number } | { type: 'oversteer' | 'jackknife' | 'bar-bump'; value: number } | { type: 'clunk'; /** Speed at which the rings met, m/s. */ value: number; /** The bar was pulled, not pushed. */ pull: boolean };
 const TRAIL = 0.07, NOSE_SCRUB = 0.14;
 /** The tug's front ring slides between the two rings on the bar. This far past centre it runs into the bar itself. */
 const THROAT = 0.05;
@@ -159,7 +159,7 @@ export class Towbar {
     let j = Math.max(0, (vn + bias) / (w + soft));
     if (this.aligning) j = Math.min(j, this.spec.pinAxial * 0.08 * dt);
     if (!this.taut && !this.aligning) { this.sinceClunk = 0; this.closing = Math.abs(vn); }
-    if (!this.taut && !this.aligning && Math.abs(vn) > 0.03) this.events.push({ type: 'clunk', value: Math.abs(vn) });
+    if (!this.taut && !this.aligning && Math.abs(vn) > 0.03) this.events.push({ type: 'clunk', value: Math.abs(vn), pull: dot(n, u) > 0 });
     this.taut = true;
     T.impulse(scale(n, -j), Q); A.impulse(scale(n, j), hold); if (!tri) this.rate += (b * L * j) / I;
     this.force = j / dt; this.axial = dot(n, u) * this.force;

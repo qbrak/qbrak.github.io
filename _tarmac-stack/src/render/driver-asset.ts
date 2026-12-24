@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BLOB, HEADER } from './driver-data.ts';
+import { LIGHT, LIGHT_AT } from './driver-light.ts';
 
 /** One bone of the driver's rig. Bones have no rest rotation, so a bone's rotation is how far it has turned from rest. */
 export interface RigBone { name: string; parent: number; head: [number, number, number]; tail: [number, number, number] }
@@ -38,12 +39,14 @@ async function unpack(): Promise<DriverAsset> {
     const url = URL.createObjectURL(new Blob([new Uint8Array(b, at, n)], { type: 'image/webp' })), im = new Image(); im.src = url; await im.decode(); URL.revokeObjectURL(url);
     const t = (tex[k] = new THREE.Texture(im)); t.colorSpace = /[NR]$/.test(k) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true;
   }));
-  const geo: Record<string, THREE.BufferGeometry> = {};
+  const geo: Record<string, THREE.BufferGeometry> = {}, light = new Uint16Array(Uint8Array.from(atob(LIGHT), c => c.charCodeAt(0)).buffer);
   for (const [name, m] of Object.entries(h.meshes)) {
     const g = (geo[name] = new THREE.BufferGeometry()), n = m.P[1] / 3, pos = new Float32Array(n * 3), q = new Int16Array(b, m.P[0], n * 3); for (let i = 0; i < pos.length; i++) pos[i] = q[i] * 1.2 / 32767;
     const nor = new Float32Array(n * 3), qn = new Int8Array(b, m.N[0], n * 3); for (let i = 0; i < nor.length; i++) nor[i] = qn[i] / 127;
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)).setAttribute('normal', new THREE.BufferAttribute(nor, 3)).setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, m.U[0], n * 2), 2, true));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(b, m.J[0], n * 4), 4)).setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(b, m.W[0], n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, m.I[0], m.I[1]), 1));
+    // The light triangle list goes behind the full one in the same index, so changing over only moves the range that is drawn.
+    if (LIGHT_AT[name]) { const [from, count] = LIGHT_AT[name], full = m.I[1], both = new Uint16Array(full + count); both.set(new Uint16Array(b, m.I[0], full)); both.set(light.subarray(from, from + count), full); g.setIndex(new THREE.BufferAttribute(both, 1)); g.setDrawRange(0, full); g.userData.ranges = { full: [0, full], light: [full, count] }; }
     if (Object.keys(m.M).length) {
       const mp: THREE.BufferAttribute[] = [], mn: THREE.BufferAttribute[] = [];
       for (const k of h.morphs) { const p = new Float32Array(n * 3), o = new Float32Array(n * 3), d = m.M[k]; if (d) { const i = new Uint16Array(b, d.i[0], d.i[1]), dp = new Int16Array(b, d.p[0], d.p[1]), dn = new Int8Array(b, d.n[0], d.n[1]); for (let j = 0; j < i.length; j++) for (let c = 0; c < 3; c++) { p[i[j] * 3 + c] = dp[j * 3 + c] * 0.1 / 32767; o[i[j] * 3 + c] = dn[j * 3 + c] / 63; } } mp.push(new THREE.BufferAttribute(p, 3)); mn.push(new THREE.BufferAttribute(o, 3)); }

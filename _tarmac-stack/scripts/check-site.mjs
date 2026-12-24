@@ -2,7 +2,7 @@
 // Usage: node scripts/check-site.mjs siteDir shotsDir   (CHROME sets the browser)
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
-import { mkdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 
 const [site, shots] = process.argv.slice(2);
@@ -22,13 +22,20 @@ const server = createServer((req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
 
+const failures = [];
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
+
+// The game loads some parts only when they are needed, so a missing one would not show at the start.
+const folder = join(site, 'tarmac-stack'), files = readdirSync(folder).filter(f => f.endsWith('.js')), named = new Set();
+for (const f of files) for (const [part] of readFileSync(join(folder, f), 'utf8').matchAll(/part-[\w-]+\.js/g)) named.add(part);
+const parts = files.filter(f => f.startsWith('part-'));
+check([...named].every(f => files.includes(f)), `every part of the game is there (${named.size})`);
+check(parts.every(f => named.has(f)), 'no parts are left over from an older game');
+
 const browser = await chromium.launch({
   executablePath: process.env.CHROME ?? '/usr/bin/google-chrome',
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
 });
-const failures = [];
-const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failures.push(what); };
-
 async function open(path, size, wait) {
   const context = await browser.newContext(size);
   const page = await context.newPage();
@@ -65,6 +72,9 @@ try {
     check(await page.locator('#panel').isVisible(), `controls show on ${name}`);
     check(await page.locator('#fault').isHidden(), `no error card on ${name}`);
     await page.screenshot({ path: join(shots, `game-${name}.png`), timeout: 120000 });
+    await page.locator('#getup').click({ timeout: 60000 });
+    await page.waitForFunction(() => window.tow.game.foot.active, null, { timeout: 60000 });
+    check(await page.locator('#walk').isVisible(), `Get up loads the walk on ${name}`);
     check(errors.length === 0, `no page errors on ${name} ${errors.join('; ')}`);
     await context.close();
   }

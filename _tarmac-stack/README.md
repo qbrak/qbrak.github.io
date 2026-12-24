@@ -164,10 +164,24 @@ The hitch ring is where `Tug.hitch` says. The spring-loaded pin waits behind the
 
 `rooms-picture.ts` is taken from the walk-in lobby by `tools/lobby/rooms.mjs` in the lobby prototype, not drawn by hand. The windows repeat the measurements in `Buildings.office`: change both together.
 
+## Driver view and the slack in the hitch
+
+`scene.ts` draws the tow limit a second time for the driver (`lanes` past the tug on both sides, `ahead` under the aircraft), only in the driver view and only while hooked. White is where the bar points now, and red is the limit. The lines beside the tug are moved out by half its width.
+
+When the slack runs out, the engine reports a `clunk` with the speed at which the rings met. `slam` in `main.ts` turns that into the clang (`sound.ts`), the dip of the nose and the shudder of the driver's head (`jolt` in `scene.ts`). The load on the pin comes from the engine and is not touched. The dip is drawn larger than the engine's own, which is about half a degree at most.
+
+## On foot
+
+`Get up` shows when the tug and every aircraft stand still (`src/walk/foot.ts`). It loads `src/walk/together.ts`, freezes the world as it is, and hands the frames to `Walk` until the walker sits down again, by the button at the tug, a tap on it, or `Back to tug`. Nothing in the job changes meanwhile, not even the clock.
+
+- `place.ts` knows what is solid, from the same aircraft patches, parked planes, buildings and hangar walls the game draws. No drawing in it.
+- `src/lobby` holds the rooms of the main building, loaded at the first door. `light.ts` is baked for one exact version of `room.ts`: after a change there, run `scripts/run-ts.sh tools/lobby/bake.ts`.
+- The build now splits: `dist/` has `game.js` and several `part-*.js` with a hash in the name. All of them have to be published together.
+
 ## On the website
 
 This folder is the source. Jekyll skips folders that start with an underscore, so nothing here is published. The game people play is in
-`../tarmac-stack/`, served at `/tarmac-stack/`. `npm run site` builds it from this source. Do not edit it by hand.
+`../tarmac-stack/`, served at `/tarmac-stack/`. `npm run site` builds it from this source. Do not edit it by hand. It copies every file of the build and removes the `part-*.js` files of the last one, so commit the whole folder.
 
 The "Tarmac Stack" job in GitHub Actions runs on every pushed branch. It tests the game, builds the website with the game from that branch,
 opens both in Chrome and keeps screenshots of what it saw. It never deploys.

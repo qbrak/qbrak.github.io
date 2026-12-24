@@ -48,9 +48,14 @@ jobs:
       - name: Build the game
         run: |
           npm run site
-          unstamped() { sed -E 's/version 20[0-9-]+ [0-9:]+/version/'; } # the build writes its own time into game.js
-          if ! cmp -s <(git show HEAD:tarmac-stack/game.js | unstamped) <(unstamped < ../tarmac-stack/game.js) \
-            || ! git diff --quiet -- ../tarmac-stack/index.html ../tarmac-stack/sw.js; then
+          # Compare with the committed game. The build writes its own time into game.js, so that is left out.
+          mkdir -p ../committed && git -C .. archive HEAD tarmac-stack | tar x -C ../committed
+          for f in ../committed/tarmac-stack/game.js ../tarmac-stack/game.js; do
+            sed -E 's/version 20[0-9-]+ [0-9:]+/version/' "$f" > "$f.plain"
+          done
+          diff -rq -x game.js ../committed/tarmac-stack ../tarmac-stack && same=yes || same=no
+          rm -r ../committed ../tarmac-stack/game.js.plain
+          if [ "$same" = no ]; then
             echo "::warning::tarmac-stack/ differs from its source. Run 'npm run site' in _tarmac-stack and commit the result before merging to main."
           fi
 

@@ -26,11 +26,12 @@ export const LIFT = 1.6;
 export const SITES = { ramp: { x: 0, z: -10, take: 1709 }, east1: { x: -272.6, z: -126, take: 2032 }, east2: { x: -332.2, z: -135.4, take: 2102 } };
 export type Site = keyof typeof SITES;
 /** The airport fence around the line crew's building, as straight runs: the grass strip on its west side, then from the gate east and down to the barriers along the road. */
-const FENCE: [number, number][][] = [[[12.2, -107], [6.6, -107]], [[6.6, -107], [6.6, -134]], [[6.6, -134], [-2.8, -134]], [[-19.95, -134], [-51.5, -134]], [[-51.5, -134], [-51.5, -148]]];
+export const FENCE: [number, number][][] = [[[12.2, -107], [6.6, -107]], [[6.6, -107], [6.6, -134]], [[6.6, -134], [-2.8, -134]], [[-19.95, -134], [-51.5, -134]], [[-51.5, -134], [-51.5, -148]]];
 /** Eaves of the line crew's building. */ const CREW_TOP = () => ground(-10.6, -121.8) + 4.6;
 /** Level pads the aircraft are towed on. Between and around them the ground takes its real shape. */
 const PADS = [{ x0: -125, x1: 150, z0: -125, z1: 215, x: 0, z: 0 }, { x0: -400, x1: -200, z0: -200, z1: 45, x: -300, z: -80 }];
 /** The small gate for people in the airport fence, at the southeast corner of the line crew's metal building: middle of the door, which is 1.05 m wide and lies along x. */ export const GATE = { x: -19.2, z: -134 };
+/** The line crew's pickups outside it, nose to the building: x and paint. */ export const CREW = [[-6.2, '#e9eae8'], [-10.6, '#8d2a2a'], [-15.2, '#aeb4b8'], [-27.6, '#2b3f5c'], [-31.2, '#f0f0ed']] as const, CREW_Z = -138.2;
 /** Metres taken off the grass edge above the town. 0 is the surveyed ground. */ export const BRINK = 7;
 /** Area of the painted ground picture. */ const PIC = { x: -500, z: -500, size: 1120, px: 2048 };
 
@@ -101,7 +102,7 @@ function signs() {
 }
 
 export class Airfield {
-  readonly root = new THREE.Group(); private dome: THREE.Mesh; private far = new THREE.Group(); private owned = new Map<number, THREE.Mesh>(); private parked = new ParkedPlanes(ground); private rooms = new LitRooms(); private paper = document.createElement('canvas'); private pic = new THREE.CanvasTexture(this.paper); private drawn = -1; readonly detail = detailTexture(); private time = { value: 0 };
+  readonly root = new THREE.Group(); private dome: THREE.Mesh; private far = new THREE.Group(); private owned = new Map<number, THREE.Mesh>(); readonly parked = new ParkedPlanes(ground); private rooms = new LitRooms(); private paper = document.createElement('canvas'); private pic = new THREE.CanvasTexture(this.paper); private drawn = -1; readonly detail = detailTexture(); private time = { value: 0 };
   /** What only shows at sunset: lamps, lit doors. */ private night = new THREE.Group(); /** The wet-ground code is compiled in only when it is wet. */ private ground!: THREE.MeshStandardMaterial; private wall!: THREE.MeshStandardMaterial; private lampAt = { value: Array.from({ length: STREAKS }, () => new THREE.Vector4()) }; /** Mirrored lamps as the camera sees them: direction, and how narrow the streak is. The same for every pixel, so worked out here once a frame. */ private lampDir = { value: Array.from({ length: STREAKS }, () => new THREE.Vector4()) }; /** Footprints of the buildings in the mirror, and their height with 1 for an open lit door. */ private wallAt = { value: Array.from({ length: WALLS }, () => new THREE.Vector4()) }; private wallTop = { value: Array.from({ length: WALLS }, () => new THREE.Vector2()) }; private near: (Mirrored & { take: number })[] = []; private lampCol = { value: Array.from({ length: STREAKS }, () => new THREE.Color(0)) }; private streaks: { x: number; y: number; z: number; c: string; w: number }[] = [];
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene) {
     const sun = { value: SUN }, tex = new THREE.Texture(), img = new Image(); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.flipY = false; tex.anisotropy = 4; img.onload = () => { tex.image = img; tex.needsUpdate = true; }; img.src = `data:image/webp;base64,${COLOUR.webp}`;
@@ -125,10 +126,13 @@ export class Airfield {
     { const o = this.root.position, away = (b: Mirrored) => Math.hypot(Math.max(b.x0, -b.x1, 0), Math.max(b.z0, -b.z1, 0)), all: Mirrored[] = this.near.filter(b => !hangar || b.take !== q.take).map(b => ({ ...b, x0: b.x0 + o.x, x1: b.x1 + o.x, z0: b.z0 + o.z, z1: b.z1 + o.z, h: b.h + o.y })).sort((a, b) => away(a) - away(b)); if (hall) all.unshift(hall); this.wallAt.value.forEach((v, i) => { const b = all[i]; if (b) v.set(b.x0, b.z0, b.x1, b.z1); this.wallTop.value[i].set(b?.h ?? 0, b?.open ? 1 : 0); }); }
     // The nearest lamps leave a streak on the wet ground. The first is the floodlight over the work.
     const o = this.root.position, all = this.streaks.map(l => ({ ...l, x: l.x + o.x, y: l.y + o.y, z: l.z + o.z })).sort((a, b) => Math.hypot(a.x, a.z) / a.w - Math.hypot(b.x, b.z) / b.w); all.unshift({ x: flood.x, y: flood.y, z: flood.z, c: '#eaf4ff', w: 1.6 }); for (let i = 0; i < STREAKS; i++) { const l = all[i]; this.lampAt.value[i].set(l.x, l.y, l.z, l.w); this.lampCol.value[i].set(l.c).multiplyScalar(Math.min(1, l.w)); } }
+  /** Parts that this job cannot show: lamps by day, and the real building that the game's own hangar stands in for. */
+  get idle(): THREE.Object3D[] { return [...(this.night.visible ? [] : [this.night]), ...[...this.owned.values()].filter(m => !m.visible)]; }
   update(camera: THREE.Camera, time: number) { const p = camera.position; this.dome.position.copy(p); this.time.value = time; if (DUSK.value) this.lampAt.value.forEach((l, i) => { const x = l.x - p.x, y = -l.y - p.y, z = l.z - p.z, far = Math.hypot(x, y, z); this.lampDir.value[i].set(x / far, y / far, z / far, 1 / (0.0035 + 0.9 * l.w / far)); }); }
 
   private land(tex: THREE.Texture, sun: { value: THREE.Vector3 }) {
-    this.pic.colorSpace = THREE.SRGBColorSpace; this.pic.flipY = false; this.pic.anisotropy = 4; this.picture();
+    // Once the picture is on the graphics chip, the canvas gives back its 16 MB. Painting sets its size again.
+    this.pic.onUpdate = () => { this.paper.width = this.paper.height = 1; }; this.pic.colorSpace = THREE.SRGBColorSpace; this.pic.flipY = false; this.pic.anisotropy = 4; this.picture();
     const uvAt = (a: number, r: number) => [a, Math.log(r / COLOUR.r0) / Math.log(COLOUR.r1 / COLOUR.r0)];
     const mesh = (g: typeof NEAR, h: Int16Array, y: (v: number, x: number, z: number, r: number) => number, fill: boolean) => {
       const pos: number[] = [], uv: number[] = [], idx: number[] = [], w = g.az + 1;
@@ -164,7 +168,8 @@ export class Airfield {
         vec2 q = (gP.xz - ${O}) / ${PIC.size.toFixed(1)}; vec2 e = min(q, 1. - q); float inside = smoothstep(0., .04, min(e.x, e.y)); vec4 pic = texture2D(tPic, q); float pave = pic.a * inside; float r = length(gP.xz);
         vec4 a = texture2D(tDet, gP.xz / 36.6), b = texture2D(tDet, gP.zx / 151. + .37); vec4 f = texture2D(tDet, gP.xz / 7.3);
         vec2 dx = dFdx(gUv), dy = dFdy(gUv); vec3 land = vec3(.17,.13,.09); if (r >= 60. && pave < .996) land = textureGrad(tSat, gUv, dx, dy).rgb; /* Most of the ramp is paved and needs no look at the satellite picture. */ land *= .72 + .34 * f.r + .30 * b.b * a.b * 2.; vec3 c = pic.a > .004 ? pic.rgb : vec3(.3);
-        float old = smoothstep(.19, .28, c.g); c *= .80 + .16 * a.r + .17 * f.r; c *= .78 + .44 * mix(a.b, b.b, .6); c *= 1. - a.g * mix(.10, .26, old); c *= 1. - a.a * mix(.12, .36, old);
+        float old = smoothstep(.19, .28, c.g); c *= .80 + .16 * a.r + .17 * f.r; c *= .78 + .44 * mix(a.b, b.b, .6); float close = smoothstep(9., 1.5, length(gW - cameraPosition)); if (close > 0.) { vec4 n = texture2D(tDet, gP.xz / 1.9); c *= mix(1., .74 + .40 * n.r + .16 * n.b, close); }
+        c *= 1. - a.g * mix(.10, .26, old); c *= 1. - a.a * mix(.12, .36, old);
         diffuseColor.rgb = mix(land, c, pave); gWet = vec4(pave * (.55 + .45 * smoothstep(.40, .60, a.b * .5 + b.b * .5)), f.b, a.b, 0.); }`);
     };
     this.ground = mat; const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; m.renderOrder = 1; m.name = 'ground'; this.root.add(m);
@@ -186,15 +191,14 @@ export class Airfield {
     this.drawn = without;
   }
 
-  /** Yellow taxi lines near the ramp, as real strips so they stay sharp up close. */
+  /** Yellow lines of the mapped taxiways, as real strips so they stay sharp up close, and the tie-down spots. The ramp itself has no painted lines. */
   private lines() {
     const s = new Soup(), strip = (a: [number, number][], w: number, col: string) => { for (let i = 1; i < a.length; i++) { const [p, q] = [a[i - 1], a[i]], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 12)); for (let k = 0; k < n; k++) { const at = (t: number) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], [x0, z0] = at(k / n), [x1, z1] = at((k + 1) / n), l = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / l * w / 2, nz = (x1 - x0) / l * w / 2, y0 = ground(x0, z0) + 0.012, y1 = ground(x1, z1) + 0.012; s.quad([x0 + nx, y0, z0 + nz], [x1 + nx, y1, z1 + nz], [x1 - nx, y1, z1 - nz], [x0 - nx, y0, z0 - nz], col); } } };
     for (const a of MAP.taxi) { const p = pairs(a).filter(([x, z]) => Math.hypot(x, z) < 520); if (p.length > 1) strip(p, 0.35, '#d9a51c'); }
-    strip([[0, -9.2], [0, 116], [6, 128], [20, 140]], 0.2, '#e0ab1f'); strip([[-128, 101], [-45, 103], [92, 131]], 0.2, '#e0ab1f'); strip([[-128, 102], [-45, 104], [92, 132]], 0.2, '#e0ab1f');
     // The wide tie-down line on the main ramp, for King Air sized aircraft standing wing to wing with their noses west: two wing points
     // and a tail point each, painted as yellow spots with a hole. The spots and the direction are known; places and spacing are estimates.
-    // The second line, further west, and the back lane have the same spots closer together, for small aircraft.
-    for (const [x, z0, step, wing, tail] of [[-30, 11, 19.5, 3.7, 5.8], [4, 37.4, 12.6, 2.74, 4.3], [-98, -100.2, 12.6, 2.74, 4.3]]) for (let i = 0; i < 5; i++) for (const [dx, dz] of [[0.3, -wing], [0.3, wing], [-tail, 0]])
+    // The second line, further west, and the back lane have the same spots closer together, for small aircraft. The second line starts right by the building.
+    for (const [x, z0, step, wing, tail, n] of [[-30, 11, 19.5, 3.7, 7.2, 5], [4, -0.4, 12.6, 2.74, 4.7, 8], [-98, -100.2, 12.6, 2.74, 4.7, 5]]) for (let i = 0; i < n; i++) for (const [dx, dz] of [[0.3, -wing], [0.3, wing], [-tail, 0]])
       for (const [q, c, h] of [[0.42, '#d08f3c', 0.014], [0.15, '#1b1b1b', 0.02]] as const) s.add(new THREE.CircleGeometry(q, 16), new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(x + dx, h, z0 + i * step + dz), c);
     const m = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide })); m.receiveShadow = true; m.name = 'line'; this.root.add(m);
   }
@@ -309,8 +313,10 @@ export class Airfield {
     const mesh = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); mesh.castShadow = mesh.receiveShadow = true; this.root.add(mesh);
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!; g.strokeStyle = 'rgba(190,196,200,.9)'; g.lineWidth = 3; for (let i = -64; i < 128; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(1, 6);
     const mesh2 = (len: number, at: (d: number) => [number, number]) => { const net = new THREE.PlaneGeometry(len, 2.1, 40, 1), p = net.attributes.position, uv = net.attributes.uv; for (let i = 0; i < p.count; i++) { const d = p.getX(i) + len / 2, [x, z] = at(d); p.setXYZ(i, x, ground(x, z) + 1.05 + p.getY(i), z); uv.setX(i, d / 0.35); } net.computeVertexNormals(); this.root.add(new THREE.Mesh(net, wire)); }, wire = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
-    mesh2(len, d => [a[0] + dx * d, a[1] + dz * d]); for (const [p, q] of FENCE) mesh2(Math.hypot(q[0] - p[0], q[1] - p[1]), d => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) * d / l, p[1] + (q[1] - p[1]) * d / l]; }); mesh2(0.95, d => [GATE.x - 0.475 + d, GATE.z]); mesh2(36, d => [21 + d, -24]);
+    mesh2(len, d => [a[0] + dx * d, a[1] + dz * d]); for (const [p, q] of FENCE) mesh2(Math.hypot(q[0] - p[0], q[1] - p[1]), d => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) * d / l, p[1] + (q[1] - p[1]) * d / l]; }); { const net = new THREE.PlaneGeometry(0.95, 2.1), uv = net.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 2.7); const m = new THREE.Mesh(net, wire); m.position.set(0.475, 1.05, 0); this.leaf.add(m); } mesh2(36, d => [21 + d, -24]);
   }
+  /** The door of the small gate, hung on its hinge: turn it about y to open it. */ readonly leaf = new THREE.Group(); /** The line crew's pickups, drawn simply. Someone on foot sees better ones. */ cars!: THREE.Mesh;
+  private solid(s: Soup) { const m = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); m.castShadow = m.receiveShadow = true; return m; }
 
   /** The line crew's metal building by the road: windows, vents, an annex with its door open, the crew's pickups outside, and the small gate in the fence. Outline and fence are mapped or read off a satellite picture, heights estimated from street photos. */
   private crew(s: Soup, M: (x: number, y: number, z: number, ry?: number) => THREE.Matrix4) {
@@ -323,10 +329,12 @@ export class Airfield {
     const ay = ground(-21, -122); box(-19.5, ay + 1.75, -122.45, 2.2, 3.5, 12.5, '#efefea'); box(-20.6, ay + 1.4, -125, 0.06, 2.8, 3.4, '#1d2023'); box(-20.6, ay + 1.2, -119.5, 0.06, 2.1, 1, '#5b4a3f'); for (const x of [-19.1, -20]) box(x, ay + 1.7, -128.72, 0.4, 1.5, 0.06, '#4a4038');
     // The fence with its barbed wire, then the gate: a rusty steel frame, a grey wire door and a keypad box, with no number on it.
     for (const [p, q] of FENCE) { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(l / 3)), ry = Math.atan2(p[1] - q[1], q[0] - p[0]); for (let i = 0; i <= n; i++) post(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n, 2.6); for (let i = 0; i < n; i++) { const x = p[0] + (q[0] - p[0]) * (i + 0.5) / n, z = p[1] + (q[1] - p[1]) * (i + 0.5) / n; for (const h of [2.1, 2.3, 2.5]) s.add(new THREE.BoxGeometry(l / n, h < 2.2 ? 0.05 : 0.015, 0.02), M(x, ground(x, z) + h, z, ry), '#9ba1a5'); } }
-    const { x, z } = GATE, y = ground(x, z), rust = '#6e4a35', bar = '#a9adad'; for (const e of [-0.58, 0.58]) box(x + e, y + 1.2, z, 0.1, 2.4, 0.1, rust); box(x, y + 2.36, z, 1.26, 0.09, 0.1, rust); for (const e of [-0.49, 0.49]) box(x + e, y + 1.17, z, 0.05, 2.2, 0.05, bar); for (const h of [0.1, 1.05, 2.25]) box(x, y + h, z, 1, 0.05, 0.05, bar); box(x - 0.36, y + 1.1, z - 0.06, 0.16, 0.32, 0.1, '#8d9294'); post(x - 0.72, z, 2.9, '#a9adad', 0.05);
+    const { x, z } = GATE, y = ground(x, z), rust = '#6e4a35', bar = '#a9adad'; for (const e of [-0.58, 0.58]) box(x + e, y + 1.2, z, 0.1, 2.4, 0.1, rust); box(x, y + 2.36, z, 1.26, 0.09, 0.1, rust); const door = new Soup(), part = (a: number, b: number, c: number, w: number, h: number, d: number, col: string) => door.add(new THREE.BoxGeometry(w, h, d), M(a, b, c), col); for (const e of [-0.49, 0.49]) part(0.475 + e, 1.17, 0, 0.05, 2.2, 0.05, bar); for (const h of [0.1, 1.05, 2.25]) part(0.475, h, 0, 1, 0.05, 0.05, bar); part(0.83, 1.1, -0.06, 0.16, 0.32, 0.1, '#8d9294'); this.leaf.position.set(x - 0.475, y, z); this.leaf.add(this.solid(door)); this.root.add(this.leaf); post(x - 0.72, z, 2.9, '#a9adad', 0.05);
     // The line crew's pickups, noses to the building, with the way to the gate left clear.
-    for (const [px, c] of [[-6.2, '#e9eae8'], [-10.6, '#8d2a2a'], [-15.2, '#aeb4b8'], [-27.6, '#2b3f5c'], [-31.2, '#f0f0ed']] as const) { const pz = z0 - 4.1, m = M(px, ground(px, pz), pz, (px * 7 % 1) * 0.05), at = (o: THREE.BufferGeometry, ax: number, ay2: number, az: number, col: string, rz = 0) => s.add(o, new THREE.Matrix4().makeRotationZ(rz).setPosition(ax, ay2, az).premultiply(m), col);
+    const cars = new Soup();
+    for (const [px, c] of CREW) { const pz = CREW_Z, m = M(px, ground(px, pz), pz, (px * 7 % 1) * 0.05), at = (o: THREE.BufferGeometry, ax: number, ay2: number, az: number, col: string, rz = 0) => cars.add(o, new THREE.Matrix4().makeRotationZ(rz).setPosition(ax, ay2, az).premultiply(m), col);
       at(new THREE.BoxGeometry(1.95, 0.5, 5.7), 0, 0.72, 0, c); at(new THREE.BoxGeometry(1.9, 0.3, 1.5), 0, 1.1, 2, c); at(new THREE.BoxGeometry(1.7, 0.62, 1.9), 0, 1.45, 0.35, '#20282e'); at(new THREE.BoxGeometry(1.62, 0.07, 1.75), 0, 1.79, 0.3, c); for (const e of [-0.9, 0.9]) { at(new THREE.BoxGeometry(0.12, 0.42, 2), e, 1.16, -1.75, c); at(new THREE.BoxGeometry(0.2, 0.3, 0.06), e * 0.95, 0.95, -2.86, '#a3221c'); for (const w of [-1.75, 1.85]) at(new THREE.CylinderGeometry(0.4, 0.4, 0.28, 14), e, 0.4, w, '#17181a', Math.PI / 2); } at(new THREE.BoxGeometry(1.8, 0.42, 0.1), 0, 1.16, -2.78, c); at(new THREE.BoxGeometry(1.9, 0.16, 0.14), 0, 0.55, -2.92, '#b9bcbd'); at(new THREE.BoxGeometry(1.66, 0.03, 1.95), 0, 0.985, -1.75, '#33373a'); }
+    this.cars = this.solid(cars); this.root.add(this.cars);
     // A pole sign near the gate, seen from both ways along the road and lit at sunset.
     const [sx, sz] = [-24.4, -134.8], sy = ground(sx, sz), c = document.createElement('canvas'); c.width = 512; c.height = 640; drawDessna(c.getContext('2d')!); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; post(sx, sz, 4.6, '#8f979b', 0.11); s.add(new THREE.BoxGeometry(2.08, 2.58, 0.26), M(sx, sy + 5.8, sz, 2.2), '#c3c8ca');
     const face = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7, emissive: '#fff', emissiveMap: t, emissiveIntensity: 0 }); face.onBeforeRender = () => { face.emissiveIntensity = DUSK.value * 0.7; }; for (const e of [0, Math.PI]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2.5), face); q.rotation.y = 2.2 + e; q.position.set(sx + Math.sin(2.2 + e) * 0.14, sy + 5.8, sz + Math.cos(2.2 + e) * 0.14); q.name = 'dessna'; this.root.add(q); }

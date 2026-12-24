@@ -1,0 +1,103 @@
+import { patchesAt, type Aircraft, type Obstacle, type Pose } from '../engine/index.ts';
+import { CREW, CREW_Z, FENCE, GATE, ground } from '../render/billings.ts';
+import { MAP } from '../render/billings-data.ts';
+import { PARKED, specOf, type Parked } from '../render/parked-planes.ts';
+
+/**
+ * Where a person on foot can go around the workshop ramp, and where weeds grow and parts lie. No drawing here.
+ * Everything is in the airport's own frame: x is west, z is north, metres from the workshop.
+ */
+export interface P { x: number; z: number }
+/** Something solid: a convex outline, with a circle round it for a quick look. */
+export interface Block { pts: P[]; x: number; z: number; r: number }
+/** Radius of a person, m, and the height below which a wing cannot be walked under. */
+export const GIRTH = 0.32, HEAD = 1.72;
+/** The rock to sit on, in the grass across Aviation Place. */
+export const SEAT = { x: -34, z: -160.6 };
+/** Where the line crew parks, nose to the fence outside the small gate: the first is the walker's own pickup. */
+export const LOT = [{ x: -35.4, z: CREW_Z + 0.2, paint: '#efece2', low: '#31506e' }, ...CREW.map(([x, paint]) => ({ x, z: CREW_Z, paint, low: undefined }))].map(c => ({ ...c, yaw: -Math.PI / 2 + (c.x * 7 % 1) * 0.05 }));
+/** Spacing of the joints between the concrete slabs, as drawn. */
+const SLAB = 6.1;
+
+const block = (pts: P[]): Block => { const x = pts.reduce((s, p) => s + p.x, 0) / pts.length, z = pts.reduce((s, p) => s + p.z, 0) / pts.length; return { pts, x, z, r: Math.max(...pts.map(p => Math.hypot(p.x - x, p.z - z))) }; };
+export const box = (x: number, z: number, l: number, w: number, yaw = 0): Block => { const c = Math.cos(yaw), s = Math.sin(yaw); return block([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: x + i * l / 2 * c + j * w / 2 * s, z: z - i * l / 2 * s + j * w / 2 * c }))); };
+/** The barriers along the road, east of the fence's last corner. */ const ROAD = { a: { x: -51.5, z: -148 }, b: { x: -215, z: -178 } };
+/** How far south the airport goes at `x`: the grass strip, the fence by the line crew's building, then the barriers. */
+const edge = (x: number) => x > 6.6 ? -106.5 : x > -51.5 ? GATE.z : ROAD.a.z + (ROAD.a.x - x) * (ROAD.b.z - ROAD.a.z) / (ROAD.a.x - ROAD.b.x);
+/** On the airport's side of the fence. */ const inside = (p: P) => p.z >= edge(p.x);
+
+/** Everything that stands in the way of someone on foot. `at` is where the towing frame starts in the airport's frame, `walls` stand in that frame, and `without` is the footprint of a building that the game has replaced by an open hangar. */
+export function survey(planes: readonly Aircraft[], tug: { pose: Pose; length: number; width: number } | null, at: P, standing: readonly Parked[] = PARKED.filter(p => p.line !== 'east' && p.line !== 'gates'), walls: readonly Obstacle[] = [], without = 0): Block[] {
+  const out: Block[] = [], plane = (t: string, pose: Pose) => { for (const p of patchesAt(specOf(t), pose)) if (p.lo < HEAD) out.push(block(p.pts)); };
+  for (const b of MAP.near) { if (b[0] === without) continue; const xs = b.filter((_, i) => i % 2), zs = b.filter((_, i) => i && !(i % 2)), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); if (x1 > -420 && x0 < 260 && z1 > -230 && z0 < 200) out.push(box((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0)); }
+  for (const p of standing) if (p.x > -420 && p.x < 260) plane(p.type, p);
+  for (const o of walls) out.push(box(o.x - at.x, o.z - at.z, o.w, o.d, o.yaw ?? 0));
+  for (const a of planes) plane(a.spec.id, { x: a.pose.x - at.x, z: a.pose.z - at.z, yaw: a.pose.yaw });
+  if (tug) out.push(box(tug.pose.x - at.x, tug.pose.z - at.z, tug.length, tug.width, tug.pose.yaw));
+  // Fuel trucks, light poles and fences, as `ramp()` in billings.ts puts them up.
+  for (const [x, z, yaw] of [[30, -17, 1.54], [36.5, -17, 1.57], [43, -17, 1.6], [-66, -138, 0.2], [-79, -139, 1.7], [-91, -143, 0.2]]) out.push(box(x, z, 7.6, 2.2, yaw));
+  for (const [x, z] of [[-62, -20], [92, 6], [-120, -122], [26, -112], [-84, -145.5]]) out.push(box(x, z, 0.8, 0.8));
+  // The fence, the gate's posts, the annex and sign of the line crew's building, and the barriers by the road.
+  const wall = (a: P, b: P, w: number) => { const l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(l / 30); for (let i = 0; i < n; i++) out.push(box(a.x + (b.x - a.x) * (i + 0.5) / n, a.z + (b.z - a.z) * (i + 0.5) / n, l / n + 0.1, w, Math.atan2(a.z - b.z, b.x - a.x))); };
+  for (const [a, b] of FENCE) wall({ x: a[0], z: a[1] }, { x: b[0], z: b[1] }, 0.12); wall(ROAD.a, ROAD.b, 1.6); for (const e of [-0.65, 0.65]) out.push(box(GATE.x + e, GATE.z, 0.14, 0.14)); out.push(box(-19.5, -122.45, 2.2, 12.5), box(-24.4, -134.8, 0.4, 0.4));
+  for (const c of LOT) out.push(box(c.x, c.z, 5.7, 2, c.yaw)); out.push(box(SEAT.x, SEAT.z - 0.35, 2.3, 0.9, 0.12));
+  /* The porch of the main building. */ out.push(box(-9.3, -13.8, 3.6, 1.8)); out.push(box(43.5, -24, 45, 0.3)); return out;
+}
+/** Nearest way out of a block for a circle of radius `r`, or null when they do not touch. */
+function push(b: Block, p: P, r: number): P | null {
+  if (Math.hypot(p.x - b.x, p.z - b.z) > b.r + r) return null; const n = b.pts.length; let area = 0; for (let i = 0; i < n; i++) { const a = b.pts[i], c = b.pts[(i + 1) % n]; area += a.x * c.z - c.x * a.z; } const w = Math.sign(area);
+  let best = Infinity, at = p, within = true, nx = 0, nz = 0;
+  for (let i = 0; i < n; i++) { const a = b.pts[i], c = b.pts[(i + 1) % n], dx = c.x - a.x, dz = c.z - a.z, l2 = dx * dx + dz * dz; if (l2 < 1e-8) continue; const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)), q = { x: a.x + dx * t, z: a.z + dz * t }, d = Math.hypot(p.x - q.x, p.z - q.z), l = Math.sqrt(l2); if (((p.x - a.x) * dz - (p.z - a.z) * dx) * w > 0) within = false; if (d < best) { best = d; at = q; nx = dz / l * w; nz = -dx / l * w; } }
+  if (within) return { x: at.x + nx * r, z: at.z + nz * r }; if (best >= r) return null; const k = best < 1e-6 ? 0 : r / best; return k ? { x: at.x + (p.x - at.x) * k, z: at.z + (p.z - at.z) * k } : { x: at.x + nx * r, z: at.z + nz * r };
+}
+/** Slide a person out of everything solid and back inside the airport. */
+export function settle(p: P, blocks: Block[], r = GIRTH): P {
+  let q = { ...p }; for (let k = 0; k < 4; k++) { let moved = false; for (const b of blocks) { const o = push(b, q, r); if (o) { q = o; moved = true; } } if (!moved) break; }
+  if (!inside(q)) { if (q.x > 5.5 || q.x < -51.5) { if (p.z > -112 && q.x > 5.5) q.z = edge(q.x); else q.x = Math.max(-51, Math.min(5.5, q.x)); } q.z = Math.max(-162.5, q.z); } else { q.x = Math.max(-385, Math.min(140, q.x)); q.z = Math.min(112, q.z); } return q;
+}
+export const free = (p: P, blocks: Block[], r = GIRTH) => { const q = settle(p, blocks, r); return Math.hypot(q.x - p.x, q.z - p.z) < 1e-6; };
+/** True when nothing as tall as a building or an aircraft stands between two points. */
+export function sees(a: P, b: P, blocks: Block[]) { const l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(l / 0.5); for (let i = 1; i < n - 1; i++) { const p = { x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n }; for (const k of blocks) if (k.r > 6 && push(k, p, 0.01)) return false; } return true; }
+
+/** The same numbers every time for the same seed. */
+export const dice = (seed: number) => { let s = (seed * 48271 + 11) % 2147483647 || 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+export type Kind = 'grass' | 'dandelion' | 'kochia' | 'goathead';
+export interface Weed extends P { y: number; kind: Kind; size: number; yaw: number; /** Seconds of spray it takes. */ need: number; got: number; /** 0 fresh, 1 dead and brown. */ wilt: number; done: boolean; run: number }
+/** Stretches where weeds come up: slab joints on the open ramp, then the foot of the workshop wall and of the fence, leading to the gate. */
+export const RUNS: { a: P; b: P; n: number; kinds: Kind[]; big: number }[] = [
+  { a: { x: 4, z: 2 * SLAB }, b: { x: 14.5, z: 2 * SLAB }, n: 11, kinds: ['grass', 'dandelion', 'goathead'], big: 0.8 },
+  { a: { x: -3 * SLAB, z: 3 }, b: { x: -3 * SLAB, z: -7 }, n: 10, kinds: ['dandelion', 'grass', 'grass'], big: 0.9 },
+  { a: { x: 27, z: -21.2 }, b: { x: 46, z: -21.2 }, n: 9, kinds: ['kochia', 'grass'], big: 0.9 },
+  { a: { x: -29.35, z: -18 }, b: { x: -29.35, z: -42 }, n: 17, kinds: ['kochia', 'grass', 'dandelion', 'kochia'], big: 1.25 },
+  { a: { x: -7 * SLAB, z: -58 }, b: { x: -7 * SLAB, z: -70 }, n: 12, kinds: ['goathead', 'grass', 'goathead'], big: 1 },
+  { a: { x: -23, z: -133.5 }, b: { x: -39, z: -133.5 }, n: 13, kinds: ['kochia', 'grass', 'kochia', 'dandelion'], big: 1.35 },
+];
+export function growWeeds(seed: number, at: P[] = []): Weed[] {
+  const r = dice(seed), out: Weed[] = []; RUNS.forEach((q, run) => { for (let i = 0; i < q.n; i++) {
+    // Bunched, not evenly spaced, and a little off the line, as roots find their own way.
+    const t = Math.max(0, Math.min(1, (i + 0.5 + (r() - 0.5) * 1.3) / q.n)), x = q.a.x + (q.b.x - q.a.x) * t + (r() - 0.5) * 0.09, z = q.a.z + (q.b.z - q.a.z) * t + (r() - 0.5) * 0.09, size = (0.85 + r() * 0.85) * q.big, kind = q.kinds[Math.floor(r() * q.kinds.length)];
+    if (at.some(p => Math.hypot(p.x - x, p.z - z) < 0.8)) continue; out.push({ x, z, y: ground(x, z), kind, size, yaw: r() * 7, need: 0.22 + size * 0.3, got: 0, wilt: 0, done: false, run });
+  } }); return out;
+}
+/** Places where parts end up: under noses and tails, by the trucks, along walls and fences. */
+const SPOTS: P[] = [[9, 30], [-14, 26], [22, 14], [-24, 10], [18, -2], [33, -12.6], [39.8, -13], [52, -19], [-10, -13.6], [-31, -13], [-61, -18.6], [-52, -30], [-31.5, -50], [-36, -66], [-55, -52], [-70, -64], [-92, -47], [-96, -84], [-50, -88], [-38, -100], [-24, -112], [-58, -108], [-46, -124], [-30, -131.5], [-49.5, -131], [-60, -146], [-23, -145.5], [-21.8, -118], [66, 12], [88, 28]].map(([x, z]) => ({ x, z }));
+/** `n` places from near the tug to the gate, with `near` (under the parked aircraft) mixed in. */
+export function scatter(n: number, seed: number, blocks: Block[], near: P[]): P[] {
+  const r = dice(seed + 5), pick = (a: P[], k: number) => { const o: P[] = [], b = a.filter(p => free(p, blocks, 0.12)); while (o.length < k && b.length) o.push(b.splice(Math.floor(r() * b.length), 1)[0]); return o.map(p => ({ x: p.x + (r() - 0.5) * 1.2, z: p.z + (r() - 0.5) * 1.2 })).map(p => settle(p, blocks, 0.12)); };
+  const a = Math.min(3, near.length), first = pick(near, a), ramp = pick(SPOTS.filter(p => p.z > -30), Math.ceil((n - a) * 0.5)), rest = pick(SPOTS.filter(p => p.z <= -30), n - first.length - ramp.length); return [...first, ...ramp, ...rest].slice(0, n);
+}
+/** A way on foot between two places as a list of corners, or null. A* on a half-metre grid. */
+export function path(from: P, to: P, reach: number, blocks: Block[]): P[] | null {
+  const S = 0.5, W = 4096, key = (i: number, j: number) => (i + 2048) * W + j + 2048, i0 = Math.round(from.x / S), j0 = Math.round(from.z / S), open: [number, number, number][] = [], g = new Map<number, number>(), back = new Map<number, number>(), h = (i: number, j: number) => Math.hypot(i * S - to.x, j * S - to.z);
+  const put = (q: [number, number, number]) => { let a = open.push(q) - 1; while (a) { const b = (a - 1) >> 1; if (open[b][0] <= q[0]) break; open[a] = open[b]; a = b; } open[a] = q; }, pop = () => { const top = open[0], q = open.pop()!; if (open.length) { let a = 0; for (;;) { let b = 2 * a + 1; if (b >= open.length) break; if (b + 1 < open.length && open[b + 1][0] < open[b][0]) b++; if (open[b][0] >= q[0]) break; open[a] = open[b]; a = b; } open[a] = q; } return top; };
+  g.set(key(i0, j0), 0); put([h(i0, j0), i0, j0]); const shut = new Set<number>(), ok = new Map<number, boolean>(), can = (i: number, j: number) => { const k = key(i, j); let v = ok.get(k); if (v === undefined) ok.set(k, v = free({ x: i * S, z: j * S }, blocks)); return v; };
+  for (let n = 0; open.length && n < 150000; n++) { const [, i, j] = pop(), k = key(i, j); if (shut.has(k)) continue; shut.add(k);
+    if (h(i, j) <= Math.max(reach, 0.45)) { const all: P[] = []; for (let q: number | undefined = k; q !== undefined; q = back.get(q)) all.push({ x: (Math.floor(q / W) - 2048) * S, z: (q % W - 2048) * S }); all.reverse(); all[0] = { ...from };
+      // Cut the corners wherever a straight line is clear.
+      const out: P[] = []; for (let a = 0; a < all.length - 1;) { let b = all.length - 1; while (b > a + 1 && !clear(all[a], all[b], blocks)) b--; out.push(all[b]); a = b; } return out; }
+    for (const [a, b, c] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.42], [1, -1, 1.42], [-1, 1, 1.42], [-1, -1, 1.42]]) { const e = i + a, f = j + b, q = key(e, f); if (shut.has(q) || !can(e, f)) continue; const d = g.get(k)! + c * S; if (d < (g.get(q) ?? Infinity)) { g.set(q, d); back.set(q, k); put([d + h(e, f) * 1.25, e, f]); } } }
+  return null;
+}
+/** True when a person can walk straight from one point to the other. */
+export function clear(a: P, b: P, blocks: Block[]) { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25); for (let i = 1; i <= n; i++) if (!free({ x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n }, blocks)) return false; return true; }
+export { GATE, ground };

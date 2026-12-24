@@ -157,8 +157,9 @@ export class AircraftMesh {
     for (let i = 0; i <= n; i++) { const t = i / n, p = a.clone().lerp(end, t); p.y -= Math.sin(t * Math.PI) * R * 0.22; const z = R * (0.34 - 0.14 * t), h = R * (0.16 - 0.06 * t); rings.push([V(p.x, p.y + h, z), V(p.x, p.y - h, z), V(p.x, p.y - h, -z), V(p.x, p.y + h, -z)]); }
     this.root.add(mesh(loft(rings, 'both'), metal));
   }
+  /** Extra pitch on the nose strut after a jolt through the bar, radians, nose up. */ nod = 0;
   update(caster: number) {
-    const b = this.a.body; this.root.position.set(b.pos.x, b.pos.y, b.pos.z); this.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w);
+    const b = this.a.body; this.root.position.set(b.pos.x, b.pos.y, b.pos.z); this.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); if (this.nod) this.root.rotateZ(this.nod);
     const f = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) }, d = (b.pos.x - this.last.x) * f.x + (b.pos.z - this.last.z) * f.z; this.last = { x: b.pos.x, z: b.pos.z };
     if (Math.abs(d) < 2) this.roll -= d; for (const w of this.wheels) w.m.rotation.z = this.roll / w.r;
     this.noseGear.rotation.y = this.a.triangle ? caster + Math.PI : this.a.steer; this.chocks.visible = this.a.parkingBrake;

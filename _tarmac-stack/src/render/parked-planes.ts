@@ -17,7 +17,7 @@ interface Dress {
 }
 export interface Parked extends Dress { type: string; paint: keyof typeof PAINTS; line: Line; /** Airport coordinates: x west, z north, under the main wheels. */ x: number; z: number; /** 0 points west. */ yaw: number; /** Here on some jobs only. */ sometimes?: boolean }
 
-/** Holes of the two sizes of tie-down spot. */ const WIDE: P2 = [3.7, 5.8], NARROW: P2 = [2.74, 4.3];
+/** Holes of the two sizes of tie-down spot. */ const WIDE: P2 = [3.7, 7.2], NARROW: P2 = [2.74, 4.7];
 /** Everything parked. Move, add or take away planes here. */
 export const PARKED: Parked[] = [
   { type: 'b350', paint: 'ink', line: 'king', x: -30, z: 30.5, yaw: 0.02, covers: true },
@@ -275,7 +275,7 @@ export class ParkedPlanes {
       const s = specOf(p.type), scheme: Scheme = PAINTS[p.paint], key = `${p.type} ${p.paint} ${!!p.shades}`; let row = rows.get(key); if (row === undefined) { row = rows.size + 1; if ((row + 1) * ROW > H) throw new Error('No room for another paint scheme: share one, or make the picture taller.'); rows.set(key, row); paintRow(g, row, s, scheme, new Hull(s), p); }
       const k = kits.get(p.line) ?? new Kit(), o = ones.get(p.line) ?? []; kits.set(p.line, k); ones.set(p.line, o); const from = k.idx.length; k.at.makeRotationY(p.yaw).setPosition(p.x, ground(p.x, p.z), p.z); build(k, s, scheme, row, p); o.push({ p, from, count: k.idx.length - from, quad: i * 6, reach: Math.max(s.span, s.length) / 2 }); this.sizes.push(Math.max(s.span, s.length) + 2 * s.height + 4);
     });
-    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.36, metalness: 0.04 }); mat.userData.finish = 'paint';
+    const map = new THREE.CanvasTexture(c); map.onUpdate = () => { c.width = c.height = 1; }; /* On the graphics chip now, so the canvas gives its memory back. */ map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.36, metalness: 0.04 }); mat.userData.finish = 'paint';
     for (const [line, k] of kits) { const q = new THREE.BufferGeometry(), index = new Uint32Array(k.idx); for (const [n, a, m] of [['position', k.pos, 3], ['normal', k.nor, 3], ['uv', k.uv, 2], ['color', k.col, 3]] as const) q.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); q.setIndex(new THREE.BufferAttribute(index.slice(), 1)); q.computeBoundingSphere(); const mesh = new THREE.Mesh(q, mat); mesh.name = `parked ${line}`; this.lines.set(line, { mesh, index, planes: ones.get(line)! }); this.root.add(mesh); }
     // Shadows are a picture on the ground: the sun does not move during a job, and these planes don't either.
     this.paper.width = this.paper.height = SHADE * GRID; this.tex = new THREE.CanvasTexture(this.paper); this.tex.flipY = false; const pos: number[] = [], uv: number[] = [], idx: number[] = [];
@@ -294,11 +294,12 @@ export class ParkedPlanes {
     }); this.tex.needsUpdate = true;
   }
   /** Leave out planes that would stand in a job's way. `seed` decides who is visiting. */
+  /** Those that are there now. */ standing: Parked[] = [];
   clear(busy: Area[], hidden: Line[] = [], seed = 0) {
-    const shade: number[] = [];
+    const shade: number[] = []; this.standing = [];
     for (const [line, { mesh, index, planes }] of this.lines) {
       const at = mesh.geometry.index!, out = at.array as Uint32Array; let n = 0;
-      for (const o of planes) { const { x, z } = o.p; if (hidden.includes(line) || o.p.sometimes && seed % 2 || busy.some(a => Math.hypot(Math.max(0, a.x0 - x, x - a.x1), Math.max(0, a.z0 - z, z - a.z1)) < o.reach + 3)) continue; out.set(index.subarray(o.from, o.from + o.count), n); n += o.count; shade.push(...this.shadeAt.subarray(o.quad, o.quad + 6)); }
+      for (const o of planes) { const { x, z } = o.p; if (hidden.includes(line) || o.p.sometimes && seed % 2 || busy.some(a => Math.hypot(Math.max(0, a.x0 - x, x - a.x1), Math.max(0, a.z0 - z, z - a.z1)) < o.reach + 3)) continue; this.standing.push(o.p); out.set(index.subarray(o.from, o.from + o.count), n); n += o.count; shade.push(...this.shadeAt.subarray(o.quad, o.quad + 6)); }
       at.needsUpdate = true; mesh.geometry.setDrawRange(0, n); mesh.visible = n > 0;
     }
     const q = this.shade.geometry.index!; (q.array as Uint16Array).set(shade); q.needsUpdate = true; this.shade.geometry.setDrawRange(0, shade.length); this.shade.visible = shade.length > 0;
