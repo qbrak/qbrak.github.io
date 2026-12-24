@@ -10,6 +10,7 @@ import { EngineLife, LAST_WORDS } from './engine-life.ts';
 import { Trouble } from './trouble.ts';
 import { Sound } from './sound.ts';
 import { Revs, engineOf } from './engine-sound.ts';
+import { Readout } from './readout.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 interface Stats { touches: number; pins: number; limits: number; tips: number; time: number; minGap: number; bumps: number; rams: number; misses: number; bill: number; hooks: number; offs: number[]; /** Times the engine died. */ stalls?: number }
@@ -32,11 +33,13 @@ const RAM = 0.12, BACK_OFF = 1.2;
 const GLANCES = [['gl', 0.9], ['gb', 2.95], ['gr', -0.9]] as const;
 
 class Game {
+  /** Sunset is much more to draw, so on a phone or tablet it is only used when the player picks it. */
+  private lookFor(l: Level) { return this.light || (matchMedia('(pointer: coarse)').matches ? 'day' : l.look); }
   /** Time of day the player picked, or empty to let the job decide. */ private light: Look | '' = '';
   readonly board = new Board(); /** The player's own plan for a hangar, by aircraft. */ private planned: (Pose | null)[] = [];
   /** An error is on screen: nothing moves. */ frozen = false; /** A job is being set up, so the world and the level do not match yet. */ private loading = false;
   /** In a hookup round: the hookup game itself, or the first half of a shift job. */ private pinning = false; /** How the hookup half of this shift job went. */ private pinned = '';
-  world!: TowWorld; level!: Level; stats = fresh(); done = false; paused = true; readonly scene: TowScene; readonly sound = new Sound(); private revs = new Revs(); readonly crew = new Crew(); /** Throttle strength from the menu. */ strength = 1;
+  world!: TowWorld; level!: Level; stats = fresh(); done = false; paused = true; readonly scene: TowScene; readonly sound = new Sound(); private revs = new Revs(); private readout = new Readout(document.querySelector<HTMLElement>('#sheet h1')!); readonly crew = new Crew(); /** Throttle strength from the menu. */ strength = 1;
   private keys = new Set<string>(); private pad = { steer: 0, drive: 0, brake: false }; private last = 0; private hud = 0; private slow = 0; private near: Towbar | null = null; private toastAt = 0; /** Said once about the aircraft brakes since the lever was last let go. */ private told = false; private call: CrewCall | null = null; private hushed = new Map<string, number>(); private keepUntil = 0; private free = 'c208'; private get movers() { return this.world.aircraft.filter(a => this.level.aircraft.some(q => q.id === a.id)); } private round = 0; private precise = true; private bumped = false; private ready = false; private knocked = false; private pathAt = 0; private heading: 1 | -1 = -1; private guide = true; private inside = new Set<string>(); private touched = new Map<string, number>(); private slack = 0; private ballast: number | null = null; private surface = 'dry';
   constructor() {
     try { const l = localStorage.getItem('tarmac-light'); if (l === 'day' || l === 'sunset') this.light = l; } catch { /* private mode */ }
@@ -66,7 +69,7 @@ class Game {
     this.planned = snap?.planned ?? L.aircraft.map(() => null); this.board.close(); $('planit').hidden = $('jobplan').hidden = !L.stack;
     this.pinning = snap ? !!snap.pinning && !this.world.hooked : !!L.hookup; this.pinned = '';
     for (const q of L.parked ?? []) this.world.bars.get(q.id)!.stowed = true;
-    this.world.drainEvents(); this.done = false; this.keepUntil = 0; this.crew.reset(); this.call = null; this.hushed.clear(); this.inside.clear(); this.touched.clear(); this.scene.spot = L.parked || L.stack ? L.zone : null; old?.dispose(); this.ready = this.knocked = this.bumped = false; this.face(false); this.scene.load(this.world, id === 'hookup' ? null : L.zone, this.ghosts(), L.stack ? L.name : 'Workshop', L.site, this.light || L.look); this.away = false; this.scene.view = this.pick ?? (L.parked && !this.pinning ? 'top' : 'chase'); this.lookTo(0); this.showView(); this.scene.showPlan = !!L.parked || !!L.stack; $('title').textContent = L.name; $('result').hidden = $('back').hidden = true; $('sheet').hidden = true; this.paused = false; this.last = 0; this.syncSettings(); this.life.reset(this.style === 'burgundy'); this.showGear(); this.slowTick(); if (snap || keep) this.toast(L.brief, 6); else this.startCard();
+    this.world.drainEvents(); this.done = false; this.keepUntil = 0; this.crew.reset(); this.call = null; this.hushed.clear(); this.inside.clear(); this.touched.clear(); this.scene.spot = L.parked || L.stack ? L.zone : null; old?.dispose(); this.ready = this.knocked = this.bumped = false; this.face(false); this.scene.load(this.world, id === 'hookup' ? null : L.zone, this.ghosts(), L.stack ? L.name : 'Workshop', L.site, this.lookFor(L)); this.away = false; this.scene.view = this.pick ?? (L.parked && !this.pinning ? 'top' : 'chase'); this.lookTo(0); this.showView(); this.scene.showPlan = !!L.parked || !!L.stack; $('title').textContent = L.name; $('result').hidden = $('back').hidden = true; $('sheet').hidden = true; this.paused = false; this.last = 0; this.syncSettings(); this.life.reset(this.style === 'burgundy'); this.showGear(); this.slowTick(); if (snap || keep) this.toast(L.brief, 6); else this.startCard();
   }
   /** In the middle of a job, not on a card. */
   get playing() { return !!this.world && !this.loading && !this.paused && !this.done; }
@@ -81,12 +84,14 @@ class Game {
   toast(t: string, s = 3, bad = false, keep = false) { if (performance.now() < this.keepUntil && !keep) return; if (keep) this.keepUntil = performance.now() + s * 1000; const e = $('toast'); e.textContent = t; e.className = bad ? 'bad on' : 'on'; this.toastAt = performance.now() + s * 1000; }
 
   frame(ms: number) {
+    const began = performance.now();
     const dt = this.last ? Math.min(0.1, (ms - this.last) / 1000) : 0; this.last = ms; if (!this.world || this.loading || this.frozen) return;
     if (!this.paused) { this.input(dt); this.world.advance(dt); if (!this.done) this.stats.time += dt; for (const e of this.world.drainEvents()) this.event(e); }
     this.near = this.world.hooked ?? this.closest(); this.scene.update(dt, ms / 1000, this.near); this.scene.render();
     if (ms - this.hud > 45) { const gap = Math.min(0.2, (ms - this.hud) / 1000); this.hud = ms; this.gauges(); { const t = this.world.tug, e = engineOf(t.spec), v = Math.abs(t.forwardSpeed), run = !this.paused; this.revs.step(e, gap, this.life.state, run ? t.revShare : 0, run ? t.load : 0); this.sound.bed(e, this.revs.rpm, this.revs.load, v, t.brake, run); } if (ms > this.toastAt) $('toast').classList.remove('on'); }
     this.showEngine(dt, ms / 1000); this.pointer(); if (ms - this.pathAt > 60) { this.pathAt = ms; this.path(); }
     if (ms - this.slow > 160) { this.slow = ms; this.slowTick(); }
+    this.readout.frame(ms, performance.now() - began, this.scene, `${this.level.id} ${this.style}`);
   }
   /** Where the wings and tail will go if the wheel stays as it is. A guide only: it never touches the physics. */
   private path() {
@@ -306,7 +311,7 @@ class Game {
     let small = innerWidth < innerHeight ? innerHeight < 760 : innerHeight < 430; /* Little room, as in Safari on a phone: start with it folded. */ try { const v = localStorage.getItem('tarmac-panel2'); if (v) small = v === 'small'; } catch { /* private mode */ } this.fold(small, false);
     $('panel').onclick = e => { this.fold(!this.folded); if (e.detail) $('fold').blur(); };
     new ResizeObserver(() => document.documentElement.style.setProperty('--panel', `${$('panel').offsetHeight}px`)).observe($('panel'));
-    const light = $<HTMLSelectElement>('light'); light.value = this.light; light.onchange = () => { this.light = light.value as Look | ''; this.scene.setLook(this.light || this.level.look || 'day'); try { localStorage.setItem('tarmac-light', this.light); } catch { /* private mode */ } };
+    const light = $<HTMLSelectElement>('light'); if (matchMedia('(pointer: coarse)').matches) { light.options[0].textContent = 'Automatic (morning)'; light.options[2].textContent = 'Sunset (heavier)'; } light.value = this.light; light.onchange = () => { this.light = light.value as Look | ''; this.scene.setLook(this.lookFor(this.level) ?? 'day'); try { localStorage.setItem('tarmac-light', this.light); } catch { /* private mode */ } };
     try { const v = Number(localStorage.getItem('tarmac-power')); if (v >= 40 && v <= 200) setPower(v); } catch { /* private mode */ }
     power.oninput = () => { setPower(+power.value); try { localStorage.setItem('tarmac-power', power.value); } catch { /* private mode */ } };
     $('precise').onchange = () => { this.precise = $<HTMLInputElement>('precise').checked; this.slowTick(); }; $('hookgame').onclick = () => void this.start('hookup');
@@ -319,7 +324,7 @@ class Game {
       for (const [card, id] of [['result', 'next'], ['job', 'begin']]) if (!$(card).hidden) { if ($(card).contains(e.target as Node) || $(id).hidden) return false; $(id).click(); return true; }
       if (this.ready) { this.nextRound(); return true; } return false;
     };
-    addEventListener('keydown', e => { if ((e.target as HTMLElement).matches?.('select,input')) return; if (/Arrow|Space/.test(e.code)) e.preventDefault(); if (e.repeat) { if (/Enter$/.test(e.code)) e.preventDefault(); return; } if (/Enter$/.test(e.code) && go(e)) { e.preventDefault(); return; } this.keys.add(e.code); this.sound.wake(); if (/^(Digit|Numpad)[123]$/.test(e.code)) this.setGear(+e.code.slice(-1) as Gear); if (e.code === 'KeyE') this.ignite(); if (e.code === 'KeyH') down(); if (e.code === 'KeyB') brakes(); if (e.code === 'KeyV') view(); if (e.code === 'KeyI') this.fold(!this.folded); if (e.code === 'KeyP') plan(); if (e.code === 'Escape') sheet($('sheet').hidden); }); addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'KeyH') up(); }); addEventListener('blur', () => { this.keys.clear(); up(); });
+    addEventListener('keydown', e => { if ((e.target as HTMLElement).matches?.('select,input')) return; if (/Arrow|Space/.test(e.code)) e.preventDefault(); if (e.repeat) { if (/Enter$/.test(e.code)) e.preventDefault(); return; } if (/Enter$/.test(e.code) && go(e)) { e.preventDefault(); return; } this.keys.add(e.code); this.sound.wake(); if (/^(Digit|Numpad)[123]$/.test(e.code)) this.setGear(+e.code.slice(-1) as Gear); if (e.code === 'KeyE') this.ignite(); if (e.code === 'KeyF') this.readout.toggle(); if (e.code === 'KeyH') down(); if (e.code === 'KeyB') brakes(); if (e.code === 'KeyV') view(); if (e.code === 'KeyI') this.fold(!this.folded); if (e.code === 'KeyP') plan(); if (e.code === 'Escape') sheet($('sheet').hidden); }); addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'KeyH') up(); }); addEventListener('blur', () => { this.keys.clear(); up(); });
     // Touch steering strip and drive lever. Both spring back to centre.
     const pad = (id: string, axis: 'x' | 'y', set: (v: number) => void) => { const el = $(id), knob = el.querySelector<HTMLElement>('i')!; const move = (e: PointerEvent) => { const r = el.getBoundingClientRect(), span = (axis === 'x' ? r.width : r.height) / 2 - 30, v = clamp((axis === 'x' ? e.clientX - r.left - r.width / 2 : e.clientY - r.top - r.height / 2) / span, -1, 1); knob.style.transform = axis === 'x' ? `translateX(${v * span}px)` : `translateY(${v * span}px)`; const d = Math.abs(v) < 0.06 ? 0 : (Math.abs(v) - 0.06) / 0.94; set(-Math.sign(v) * d ** 1.9); }; el.onpointerdown = e => { el.setPointerCapture(e.pointerId); el.classList.add('held'); this.sound.wake(); move(e); }; el.onpointermove = e => { if (el.hasPointerCapture(e.pointerId)) move(e); }; el.onpointerup = el.onpointercancel = () => { knob.style.transform = ''; el.classList.remove('held'); set(0); }; };
     pad('steer', 'x', v => { this.pad.steer = v; }); pad('drive', 'y', v => { this.pad.drive = v; }); const bk = $('brake'); bk.onpointerdown = e => { bk.setPointerCapture(e.pointerId); this.pad.brake = true; }; bk.onpointerup = bk.onpointercancel = () => { this.pad.brake = false; };

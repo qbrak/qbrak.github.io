@@ -1,3 +1,4 @@
+import type { Details } from './details.ts';
 import type { Fan, NacelleStation, Prop } from './engines.ts';
 import type { MainLeg, NoseLeg } from './gear.ts';
 import type { Door, Pane, Row } from './skin.ts';
@@ -17,10 +18,12 @@ export interface Look {
   stripes?: Stripe[]; /** Matt panel ahead of the windshield: from, to, width. */ glare?: { from: number; to: number; w: number; color?: string };
   /** Nose cone in another colour, up to this distance. */ radome?: { to: number; color: string };
   /** Windshield and side windows, front to back. */ panes: Pane[]; rim?: string; cabin?: Row[]; frame?: string; doors?: Door[];
-  nose?: NoseLeg; main?: MainLeg; prop?: Prop; nacelle?: NacelleStation[]; nacelleColor?: string; fan?: Fan;
-  /** Leading edges: rubber boots or bare metal. */ edges?: { wing?: 'boot' | 'metal'; tail?: 'boot' | 'metal'; from?: number; depth?: number }; wingColor?: string; stabColor?: string;
+  nose?: NoseLeg; main?: MainLeg; prop?: Prop; nacelle?: NacelleStation[]; nacelleColor?: string; /** Second colour on top of the nacelle, down to this height at the front and back, about the engine's centre, with a line below it. */ nacelleTop?: { color: string; y: [number, number]; line?: string }; fan?: Fan;
+  /** Leading edges: rubber boots or bare metal. */ edges?: { wing?: 'boot' | 'metal'; tail?: 'boot' | 'metal'; from?: number; depth?: number }; wingColor?: string; /** Winglets. */ tipColor?: string; stabColor?: string;
   /** Fillet ahead of the fin: where it starts on the roof, and how far up the fin it ends (0 to 1). */ dorsal?: { from: number; up: number; /** 1 rises straight, more stays low and lifts late (default 1.8). */ ease?: number; color?: string; /** Its top edge as [distance aft of the nose, height] points, front to back, for a long low strake. Replaces the plain curve and blends into the sides of the fin. */ line?: [d: number, y: number][] };
 
   /** Cuts between flaps and ailerons, as shares of the half span. */ flaps?: { u?: number; from?: number; cuts: number[] };
   fairings?: Fairing[];
+  /** Aerials, lights, probes and other small things. */ details?: Details;
+  /** Seams painted round the body, as distances aft of the nose. Left out, they are spread evenly. */ seams?: number[];
 }

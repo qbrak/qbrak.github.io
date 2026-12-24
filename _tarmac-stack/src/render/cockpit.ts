@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fuse } from './lean.ts';
 /** Steering wheel sizes in metres. `ratio` is wheel turn per road wheel turn. */
 export const WHEEL = { radius: 0.185, rim: 0.0135, ratio: 4.4 };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -28,6 +29,7 @@ export class Cockpit {
     // Hand brake beside the seat: a bar with a knurled grip.
     { const a = V(0.12, -0.2, 0.27), b = V(0.27, 0.0, 0.27); rod(a, b, 0.009, steel); rod(b.clone().lerp(a, 0.32), b, 0.0145, rubber); add(new THREE.BoxGeometry(0.14, 0.07, 0.03), dark).position.set(0.12, -0.2, 0.27); }
     add(new THREE.BoxGeometry(0.12, 0.22, 0.08), dark).position.set(0.48, -0.19, 0.32); this.root.add(this.lever);
+    for (const g of [this.root, this.wheel, this.go, this.stop, this.lever]) fuse(g);
   }
   update(turn: number, s: { drive: number; brake: number }) { this.wheel.rotation.y = turn; this.go.rotation.z = -0.62 + 0.3 * Math.abs(s.drive) + 0.32; this.stop.rotation.z = -0.35 - s.brake * 0.2; }
 }

@@ -89,6 +89,8 @@ The readout panel folds to two lines with a tap anywhere on it, or the I key. Th
 
 Dropping the bar while the aircraft can still roll takes a one-second hold. Parked more than 10 degrees off the line of the space is not a clean tow.
 
+Drawing speed: `src/render/lean.ts` joins small parts and shares corners after a job is loaded, the shadow picture is taken on every other frame and only when something moved, and `keepUp` lowers the resolution when frames run slow. Three quick taps on the game's name in the menu, or F, show the numbers (`src/game/readout.ts`).
+
 Sound asks for the `playback` audio session so an iPhone's silent switch does not mute it, and starts on touch release. The engine (`src/game/engine-sound.ts`) plays one pulse per power stroke, so its note is the firing rate: a 2.5 litre four in all three tugs, even in the white one, a little rough in the burgundy one and lumpy in the green one, with settings for each in `ENGINES`. The engine speeds are estimates. Real tugs have no reversing beeper, so there is none, and the clearance pips stay quiet in reverse. Not tried on a real iPhone. The Falcon 900 bar length (4.4 m) is an estimate.
 
 The Bonanza is the V-tail V35B. Its size, weights, track and tail span are published figures; the wheelbase, V angle and side profile are estimates. Its job is still stored as `shift-g36`, so finished jobs stay ticked.
@@ -155,6 +157,12 @@ The hitch ring is where `Tug.hitch` says. The spring-loaded pin waits behind the
 - `node scripts/planes.mjs out.jpg q400,b350 nose,gear,quarter` draws a contact sheet. Views: pov, nose, gear, quarter, tail, side, front, top.
 - Every material needs `userData.finish`, and anything that turns or hides needs `userData.moves = true`. The rest is joined by material to save draw calls.
 - After changing a body or wing, run the tests. If a hangar fails, solve it again: `scripts/run-ts.sh scripts/stack.ts src/game/stacks.json <id>`.
+
+## Looking into the main building
+
+`render/rooms.ts` shows the lobby and the line crew's room behind the ramp windows, by day and at sunset. The rooms are not built: each pane follows the line of sight to the sides of a box and reads a small sheet of flat pictures, with the desk and chairs on a plane of their own in front. It costs one draw call and about 8 MB of picture memory. Without WebP the old glass stays.
+
+`rooms-picture.ts` is taken from the walk-in lobby by `tools/lobby/rooms.mjs` in the lobby prototype, not drawn by hand. The windows repeat the measurements in `Buildings.office`: change both together.
 
 ## On the website
 

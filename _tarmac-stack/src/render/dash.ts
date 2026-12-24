@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fuse } from './lean.ts';
 
 /** What the instruments show. */
 export interface DashReading { /** Engine speed, rpm; 0 when it is off. */ rpm: number; /** 0 is cold, 1 is too hot. */ heat: number; /** The amber engine light. */ warn: boolean }
@@ -34,6 +35,7 @@ export class Dash {
     add(new THREE.CylinderGeometry(0.0095, 0.0095, 0.007, 24), this.lamp, 0, -0.074, 0.004); add(new THREE.TorusGeometry(0.0105, 0.002, 8, 28).rotateX(Math.PI / 2), steel, 0, -0.074, 0.002);
     // Rocker for the headlights, horn button, and the key in its plate.
     add(new THREE.BoxGeometry(0.034, 0.012, 0.02).rotateZ(0.16), black, -0.2, -0.02, 0.006); add(new THREE.CylinderGeometry(0.014, 0.016, 0.01, 24), black, -0.2, 0.045, 0.005); add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.006, 24), steel, 0.2, -0.01, 0.003); add(new THREE.BoxGeometry(0.022, 0.024, 0.003), steel, 0.2, -0.01, 0.017); add(new THREE.CylinderGeometry(0.009, 0.009, 0.02, 16), black, 0.2, 0.05, 0.01);
+    fuse(this.root, this.needles);
   }
   update(dt: number, r: DashReading) {
     const on = r.rpm > 0, want = [on ? 0.42 + r.rpm / 9000 : 0, 0.7, on ? 0.64 : 0.34, 0.45 + 0.5 * r.heat], k = 1 - Math.exp(-dt * 4); this.needles.forEach((n, i) => { this.at[i] += (want[i] - this.at[i]) * k; n.rotation.y = -(this.at[i] - 0.5) * SWEEP; });

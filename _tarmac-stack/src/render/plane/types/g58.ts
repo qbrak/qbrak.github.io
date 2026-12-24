@@ -22,4 +22,5 @@ export const g58: Look = {
   edges: { wing: 'boot', tail: 'boot', from: 0.12, depth: 0.05 }, dorsal: { from: 4.95, up: 0.44, line: [[4.95, 1.88], [5.6, 1.84], [6.4, 1.805], [6.9, 1.79], [7.05, 1.805], [7.2, 1.86], [7.32, 1.94], [7.44, 2.05], [7.72, 2.06]] },
   flaps: { u: 0.76, from: 0.1, cuts: [0.33, 0.78] },
   fairings: [{ at: [3.65, 2.08, 0], size: [0.3, 0.09, 0.12], color: '#c33a2e' }],
+  details: { beacon: { belly: 3.4 } },
 };

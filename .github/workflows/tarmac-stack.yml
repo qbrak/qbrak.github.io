@@ -48,7 +48,9 @@ jobs:
       - name: Build the game
         run: |
           npm run site
-          if [ -n "$(git status --porcelain ../tarmac-stack)" ]; then
+          unstamped() { sed -E 's/version 20[0-9-]+ [0-9:]+/version/'; } # the build writes its own time into game.js
+          if ! cmp -s <(git show HEAD:tarmac-stack/game.js | unstamped) <(unstamped < ../tarmac-stack/game.js) \
+            || ! git diff --quiet -- ../tarmac-stack/index.html ../tarmac-stack/sw.js; then
             echo "::warning::tarmac-stack/ differs from its source. Run 'npm run site' in _tarmac-stack and commit the result before merging to main."
           fi
 

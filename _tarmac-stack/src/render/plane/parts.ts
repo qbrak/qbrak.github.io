@@ -18,6 +18,9 @@ export const chrome = finish(std('#e8ecef', 0.12, 1), 'metal'), lip = finish(std
 /** Windows: dark, smooth and reflecting the sky. */
 export const glass = finish(std('#0e1a24', 0.06, 0.35, { envMapIntensity: 2.2 }), 'glass');
 
+/** A lamp that shows by day without lighting anything. */
+export const glow = (color: string, light: string, k: number) => finish(std(color, 0.25, 0, { emissive: new THREE.Color(light), emissiveIntensity: k }), 'plain');
+
 export type Curve = [x: number, r: number][];
 /** Points run front to back along the outside, then forward again along any inside face, or the surface comes out inside out. */
 export function lathe(points: Curve, seg = 28) {

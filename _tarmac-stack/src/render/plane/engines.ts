@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { ringPoint, stationRings, type AircraftSpec, type Station } from '../../engine/index.ts';
-import { V, finish, chrome, dark, lathe, lip, loft, mesh, metal, paint, type Curve } from './parts.ts';
+import { ringAngle, ringPoint, stationRings, type AircraftSpec, type Station } from '../../engine/index.ts';
+import { V, finish, chrome, dark, lathe, lip, loft, mesh, metal, paint, surface, type Curve } from './parts.ts';
 
 export interface Prop {
   /** Widest part of a blade, as a share of the propeller's diameter. */ chord?: number;
@@ -37,6 +37,20 @@ export function propeller(s: AircraftSpec, p: Prop) {
 }
 /** Nacelle skinned from stations. Everything is relative to the engine's centre. */
 export const nacelle = (st: NacelleStation[], mat: THREE.Material) => mesh(loft(stationRings(st, 5).map(r => Array.from({ length: 28 }, (_, i) => { const p = ringPoint(r, (i / 28) * Math.PI * 2); return V(r.x, p.y, p.z); })), 'both'), mat);
+
+/** Paint over the top of a nacelle, from the height `y` [front, back] on one side to the other. With `h` it is a line that high along each side instead. */
+export function nacelleBand(st: NacelleStation[], y: [number, number], mat: THREE.Material, h?: number) {
+  const rings = stationRings(st, 6), pos: number[] = [], idx: number[] = [], x0 = rings[0].x, x1 = rings.at(-1)!.x;
+  for (const k of h ? [0, 1] : [0]) {
+    const n = h ? 1 : 20, i0 = pos.length / 3;
+    rings.forEach((r, j) => {
+      const e = y[0] + (y[1] - y[0]) * ((r.x - x0) / (x1 - x0)) ** 1.6, a = ringAngle(r, e), b = h ? ringAngle(r, e + h) : Math.PI - a;
+      for (let i = 0; i <= n; i++) { let t = a + (b - a) * i / n; if (k) t = Math.PI - t; const p = ringPoint(r, t), c = r.y + (r.bulge ?? 0) * r.ry, l = Math.hypot(p.y - c, p.z) || 1, o = h ? 0.006 : 0.004; pos.push(r.x, p.y + (p.y - c) / l * o, p.z + p.z / l * o); }
+      if (j) for (let i = 0; i < n; i++) { const q = i0 + (j - 1) * (n + 1) + i, w = q + n + 1; (x0 > x1) !== !!k ? idx.push(q, q + 1, w, q + 1, w + 1, w) : idx.push(q, w, q + 1, q + 1, w, w + 1); }
+    });
+  }
+  const m = mesh(surface(pos, idx), mat); m.castShadow = false; return m;
+}
 
 export function turbofan(s: AircraftSpec, f: Fan, side: number, white: THREE.Material, cowlPaint: THREE.Material) {
   const e = s.engines, g = new THREE.Group(), L = e.length / 2, r = e.r, sc = (c: Curve): Curve => c.map(([x, q]) => [x * L, q * r]), add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const q = mesh(geo, m); g.add(q); return q; };

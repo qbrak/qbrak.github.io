@@ -47,11 +47,11 @@ export class Stacker {
   wallsClear(i: number, room = 0.3) { const p = this.poses[i]!, f = { x: Math.cos(p.yaw), z: -Math.sin(p.yaw) }, far = this.runOut(i); let ok = true; for (let s = 0; s < far && ok; s += 0.4) { this.put(i, { x: p.x + f.x * s, z: p.z + f.z * s, yaw: p.yaw }); ok = !((this.world.clearance(this.planes[i], room, [])?.distance ?? 9) < room); } this.put(i, p); return ok; }
   /** Distance to push aircraft `i` out through the door, tail and all. */
   private runOut(i: number) { const p = this.poses[i]!, a = this.planes[i].spec, z = this.zone; return Math.max(0, z.z + z.d / 2 - p.z) + a.length + 1; }
-  /** An order in which every placed aircraft can go straight in, tail first, or null when there is none. */
-  order(): number[] | null {
-    const ids = this.planes.map((_, i) => i).filter(i => this.poses[i]); if (ids.some(i => !this.wallsClear(i))) return null;
+  /** An order in which every placed aircraft can go straight in, tail first, with `room` metres to spare all the way, or null when there is none. */
+  order(room = 0.3): number[] | null {
+    const ids = this.planes.map((_, i) => i).filter(i => this.poses[i]); if (ids.some(i => !this.wallsClear(i, room))) return null;
     // j has to wait for i when j, once parked, is in the way of i.
-    const wait = new Map(ids.map(j => [j, new Set(ids.filter(i => i !== j && this.blocks(i, j)))])), out: number[] = [];
+    const wait = new Map(ids.map(j => [j, new Set(ids.filter(i => i !== j && this.blocks(i, j, room)))])), out: number[] = [];
     while (out.length < ids.length) { const n = ids.find(j => !out.includes(j) && [...wait.get(j)!].every(i => out.includes(i))); if (n === undefined) return null; out.push(n); }
     return out;
   }
