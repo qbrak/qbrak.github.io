@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { finish } from './plane/parts.ts';
 import { noseX, type AircraftSpec } from '../engine/index.ts';
 
 /**
@@ -8,35 +9,35 @@ import { noseX, type AircraftSpec } from '../engine/index.ts';
  */
 type P = [number, number, number];
 interface Pipe { path: P[]; r: number; /** Width over height of the outlet. */ oval?: number; both?: boolean }
-interface Scoop { at: P; w: number; h: number; len: number; both?: boolean }
+interface Scoop { at: P; w: number; h: number; len: number; both?: boolean; /** 2 is an oval mouth, 4 a rounded rectangle. */ square?: number }
 interface Fit { pipes: Pipe[]; scoops?: Scoop[]; source: string }
 const FITS: Record<string, Fit> = {
   at8t: { source: 'Large stack each side; 8 inch bore from the exhaust cover maker (skytractor.com). Path estimated.',
-    pipes: [{ path: [[-0.95, 1.98, 0.38], [-1.12, 1.96, 0.62], [-1.45, 1.9, 0.74], [-2.35, 1.72, 0.76]], r: 0.102, both: true }], scoops: [{ at: [-0.36, 1.58, 0], w: 0.5, h: 0.2, len: 1.1 }] },
+    pipes: [{ path: [[-0.98, 2.08, 0.3], [-1.08, 2.08, 0.5], [-1.3, 2.05, 0.62], [-1.75, 1.96, 0.65]], r: 0.115, oval: 0.85, both: true }], scoops: [{ at: [-0.66, 1.77, 0], w: 0.5, h: 0.22, len: 0.7 }] },
   pc12: { source: 'One stack each side of the forward cowling, smile-shaped intake under the spinner (xperioraviation.com, aircraftrecognitionguide.com). Size estimated.',
-    pipes: [{ path: [[-0.85, 1.56, 0.3], [-1, 1.55, 0.56], [-1.25, 1.52, 0.7], [-1.72, 1.46, 0.76]], r: 0.125, oval: 0.75, both: true }], scoops: [{ at: [-0.34, 1.33, 0], w: 0.62, h: 0.17, len: 1 }] },
+    pipes: [{ path: [[-1.02, 1.6, 0.3], [-1.14, 1.59, 0.55], [-1.36, 1.55, 0.69], [-1.82, 1.47, 0.75]], r: 0.13, oval: 0.75, both: true }], scoops: [{ at: [-0.63, 1.31, 0], w: 0.56, h: 0.2, len: 0.8 }] },
   c208: { source: 'Single large pipe on the right, leaving beside the nose leg and running aft and down (photo, generalaviationnews.com). Left intake larger than the right (aircraftrecognitionguide.com).',
-    pipes: [{ path: [[-1.05, 1.3, 0.3], [-1.35, 1.12, 0.46], [-1.8, 0.93, 0.5], [-2.35, 0.84, 0.5], [-2.7, 0.76, 0.5]], r: 0.125 }], scoops: [{ at: [-0.29, 1.66, -0.32], w: 0.24, h: 0.32, len: 0.6 }, { at: [-0.31, 1.66, 0.3], w: 0.18, h: 0.24, len: 0.6 }] },
+    pipes: [{ path: [[-1.2, 1.2, 0.35], [-1.4, 1.02, 0.5], [-1.65, 0.86, 0.56], [-2, 0.74, 0.55], [-2.3, 0.65, 0.53]], r: 0.14 }], scoops: [{ at: [-0.56, 1.55, -0.345], w: 0.18, h: 0.38, len: 0.5 }, { at: [-0.59, 1.43, 0.33], w: 0.2, h: 0.2, len: 0.5 }] },
   p180: { source: 'Twin opposed stubs on each nacelle, just ahead of the pusher propeller (P.180 engine manual, smartcockpit.com). Size estimated.',
     pipes: [{ path: [[-0.72, 0.06, 0.2], [-0.86, 0.06, 0.4], [-1.05, 0.05, 0.5], [-1.32, 0.04, 0.53]], r: 0.095, oval: 0.75, both: true }] },
   c90: { source: 'Two PT6 stacks on each nacelle, one either side just behind the propeller, curving aft. Intake under the spinner. Position and size estimated.',
-    pipes: [{ path: [[1.22, 0, 0.22], [1.1, 0, 0.42], [0.92, -0.02, 0.52], [0.55, -0.05, 0.55]], r: 0.1, oval: 0.8, both: true }], scoops: [{ at: [1.72, -0.33, 0], w: 0.46, h: 0.17, len: 1.3 }] },
+    pipes: [{ path: [[1.34, 0.04, 0.2], [1.24, 0.04, 0.38], [1.06, 0.03, 0.47], [0.72, 0.01, 0.5]], r: 0.1, oval: 0.8, both: true }], scoops: [{ at: [1.68, -0.3, 0], w: 0.44, h: 0.17, len: 0.8 }] },
   b350: { source: 'Two PT6 stacks on each nacelle, one either side just behind the propeller, curving aft. Intake under the spinner. Position and size estimated.',
-    pipes: [{ path: [[1.5, 0, 0.24], [1.36, 0, 0.46], [1.15, -0.02, 0.57], [0.72, -0.05, 0.6]], r: 0.115, oval: 0.8, both: true }], scoops: [{ at: [2.02, -0.37, 0], w: 0.52, h: 0.19, len: 1.5 }] },
-  q400: { source: 'Jet pipe at the upper rear of the nacelle, behind the wing (estimate).',
-    pipes: [{ path: [[-1.3, 0.2, 0], [-2.2, 0.27, 0], [-2.95, 0.3, 0]], r: 0.24, oval: 1.25 }], scoops: [{ at: [3.02, -0.46, 0], w: 0.62, h: 0.24, len: 1.4 }] },
+    pipes: [{ path: [[1.52, 0.04, 0.22], [1.4, 0.04, 0.42], [1.2, 0.03, 0.52], [0.8, 0.01, 0.55]], r: 0.115, oval: 0.8, both: true }], scoops: [{ at: [1.88, -0.33, 0], w: 0.5, h: 0.19, len: 0.9 }] },
+  q400: { source: 'Large jet pipe opening at the top rear of the nacelle, above a sloping cut-away; oval intake under the spinner (photos). Sizes read off a front photo, pipe length estimated.',
+    pipes: [{ path: [[-1.9, 0.3, 0], [-2.5, 0.34, 0], [-3.02, 0.36, 0]], r: 0.27, oval: 1.1 }], scoops: [{ at: [3.14, -0.72, 0], w: 0.82, h: 0.46, len: 1.2 }] },
   atr72: { source: 'Single intake under the spinner (aircraftrecognitionguide.com). Jet pipe on the outboard side at the rear (estimate).',
-    pipes: [{ path: [[-0.7, 0.02, 0.25], [-1.1, 0.02, 0.48], [-1.5, 0, 0.6], [-2.05, -0.02, 0.64]], r: 0.19 }], scoops: [{ at: [2.24, -0.42, 0], w: 0.54, h: 0.23, len: 1.2 }] },
-  ttx: { source: 'Twin turbo: a tailpipe each side under the cowling (estimate).',
-    pipes: [{ path: [[-1.2, 0.86, 0.22], [-1.36, 0.72, 0.23], [-1.6, 0.65, 0.23]], r: 0.035, both: true }], scoops: [{ at: [-0.24, 1.22, 0.31], w: 0.2, h: 0.13, len: 0.5, both: true }] },
-  v35: { source: 'A pipe each side under the cowling (estimate).',
-    pipes: [{ path: [[-1.05, 0.86, 0.3], [-1.18, 0.72, 0.31], [-1.38, 0.64, 0.31]], r: 0.032, both: true }], scoops: [{ at: [-0.24, 1.2, 0.31], w: 0.2, h: 0.15, len: 0.5, both: true }] },
-  g58: { source: 'Small intake on top of the nacelle (aircraftrecognitionguide.com). A pipe each side underneath (estimate).',
-    pipes: [{ path: [[0.1, -0.3, 0.18], [-0.05, -0.45, 0.19], [-0.27, -0.5, 0.19]], r: 0.03, both: true }], scoops: [{ at: [1.17, 0.02, 0.24], w: 0.16, h: 0.17, len: 0.4, both: true }, { at: [0.35, 0.41, 0], w: 0.16, h: 0.07, len: 0.5 }] },
+    pipes: [{ path: [[-1.1, 0.05, 0.2], [-1.6, 0.05, 0.38], [-2.05, 0.05, 0.5], [-2.55, 0.04, 0.54]], r: 0.2 }], scoops: [{ at: [2.38, -0.56, 0], w: 0.56, h: 0.26, len: 1.1 }] },
+  ttx: { source: 'Round intake each side of the spinner and tailpipes behind the cowling: photo of a Columbia 400, the same airframe. Sizes estimated.',
+    pipes: [{ path: [[-1.45, 0.84, 0.24], [-1.58, 0.69, 0.25], [-1.78, 0.62, 0.25]], r: 0.036, both: true }], scoops: [{ at: [-0.44, 1.235, 0.32], w: 0.2, h: 0.215, len: 0.35, both: true, square: 2.3 }] },
+  v35: { source: 'Twin intakes beside the spinner and a pipe each side under the cowling: general knowledge of the type, sizes estimated.',
+    pipes: [{ path: [[-1.3, 0.72, 0.29], [-1.43, 0.6, 0.3], [-1.66, 0.53, 0.3]], r: 0.032, both: true }], scoops: [{ at: [-0.375, 1.225, 0.29], w: 0.25, h: 0.24, len: 0.4, both: true, square: 3 }] },
+  g58: { source: 'Twin intakes beside the spinner, the scoops on top of the nacelle and the lower edge of the cowling: Baron D55 three-view. A pipe each side underneath: position from the cowl edge, size estimated.',
+    pipes: [{ path: [[0.45, -0.22, 0.24], [0.28, -0.33, 0.25], [0.05, -0.42, 0.25]], r: 0.034, both: true }], scoops: [{ at: [1.245, 0.03, 0.255], w: 0.24, h: 0.2, len: 0.3, both: true, square: 3.5 }, { at: [0.36, 0.215, 0], w: 0.24, h: 0.12, len: 0.4, square: 3 }] },
 };
 
 const std = (color: string, roughness: number, metalness: number, side: THREE.Side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side });
-const steel = std('#b3aba0', 0.32, 0.85, THREE.DoubleSide), burnt = std('#6d5a4b', 0.5, 0.7, THREE.DoubleSide), soot = std('#0b0a09', 0.95, 0), rim = std('#d7dadd', 0.25, 0.85);
+const steel = finish(std('#b3aba0', 0.32, 0.85, THREE.DoubleSide), 'metal'), burnt = finish(std('#6d5a4b', 0.5, 0.7, THREE.DoubleSide), 'metal'), soot = finish(std('#0b0a09', 0.95, 0), 'plain'), rim = finish(std('#d7dadd', 0.25, 0.85), 'metal');
 
 function pipe(p: Pipe, flip: number, off: THREE.Vector3) {
   const g = new THREE.Group(), curve = new THREE.CatmullRomCurve3(p.path.map(([x, y, z]) => new THREE.Vector3(x, y, z * flip).add(off))), n = 40, m = 24;
@@ -55,6 +56,7 @@ function scoop(s: Scoop, flip: number, off: THREE.Vector3, paint: THREE.Material
   const g = new THREE.Group(); g.position.set(s.at[0], s.at[1], s.at[2] * flip).add(off); g.scale.set(1, s.h / 2, s.w / 2);
   const body = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.82, s.len, 32, 1, true), paint); body.rotation.z = -Math.PI / 2; body.position.x = -s.len / 2; body.castShadow = true;
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 10, 36), rim); ring.scale.z = 0.12; ring.rotation.y = Math.PI / 2; const hole = new THREE.Mesh(new THREE.CircleGeometry(0.97, 32), soot); hole.rotation.y = Math.PI / 2; hole.position.x = -0.004;
+  const n = s.square ?? 2; if (n !== 2) for (const [q, a, b] of [[body.geometry, 0, 2], [ring.geometry, 0, 1], [hole.geometry, 0, 1]] as const) { const p = q.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getComponent(i, a), v = p.getComponent(i, b), l = Math.hypot(u, v); if (l < 1e-6) continue; const k = (Math.abs(u / l) ** n + Math.abs(v / l) ** n) ** (-1 / n); p.setComponent(i, a, u * k); p.setComponent(i, b, v * k); } q.computeVertexNormals(); }
   g.add(body, ring, hole); return g;
 }
 export function addExhausts(frame: THREE.Group, s: AircraftSpec, paint: THREE.Material) {

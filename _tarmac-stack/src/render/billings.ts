@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
-import { AIRCRAFT, collisionParts } from '../engine/index.ts';
 import { COLOUR, DOTS, FAR, MAP, NEAR } from './billings-data.ts';
+import { ParkedPlanes, type Area } from './parked-planes.ts';
 import { drawDessna, drawEmblem, drawName } from './sign.ts';
 import { Soup, type Cell, type P3 } from './soup.ts';
 
@@ -99,7 +98,7 @@ function signs() {
 }
 
 export class Airfield {
-  readonly root = new THREE.Group(); private dome: THREE.Mesh; private far = new THREE.Group(); private owned = new Map<number, THREE.Mesh>(); private guests!: THREE.Mesh; private paper = document.createElement('canvas'); private pic = new THREE.CanvasTexture(this.paper); private drawn = -1; readonly detail = detailTexture(); private time = { value: 0 };
+  readonly root = new THREE.Group(); private dome: THREE.Mesh; private far = new THREE.Group(); private owned = new Map<number, THREE.Mesh>(); private parked = new ParkedPlanes(ground); private paper = document.createElement('canvas'); private pic = new THREE.CanvasTexture(this.paper); private drawn = -1; readonly detail = detailTexture(); private time = { value: 0 };
   /** What only shows at sunset: lamps, lit doors. */ private night = new THREE.Group(); /** The wet-ground code is compiled in only when it is wet. */ private ground!: THREE.MeshStandardMaterial; private wall!: THREE.MeshStandardMaterial; private lampAt = { value: Array.from({ length: STREAKS }, () => new THREE.Vector4()) }; /** Mirrored lamps as the camera sees them: direction, and how narrow the streak is. The same for every pixel, so worked out here once a frame. */ private lampDir = { value: Array.from({ length: STREAKS }, () => new THREE.Vector4()) }; private lampCol = { value: Array.from({ length: STREAKS }, () => new THREE.Color(0)) }; private streaks: { x: number; y: number; z: number; c: string; w: number }[] = [];
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene) {
     const sun = { value: SUN }, tex = new THREE.Texture(), img = new Image(); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.flipY = false; tex.anisotropy = 4; img.onload = () => { tex.image = img; tex.needsUpdate = true; }; img.src = `data:image/webp;base64,${COLOUR.webp}`;
@@ -115,11 +114,11 @@ export class Airfield {
   private skies = new Map<Look, THREE.Texture>(); private now: Look | null = null;
   /** Change the time of day. Reflections and fill light are taken from the new sky the first time it is used. */
   look(l: Look) {
-    if (l === this.now) return; this.now = l; SUN.copy(LIGHT[l]); DUSK.value = l === 'sunset' ? 1 : 0; this.night.visible = l === 'sunset'; this.wall.emissiveIntensity = DUSK.value; this.ground.defines = l === 'sunset' ? { ...this.ground.defines, WET: '' } : { STANDARD: '' }; this.ground.needsUpdate = true; this.drawn = -1;
+    if (l === this.now) return; this.now = l; SUN.copy(LIGHT[l]); DUSK.value = l === 'sunset' ? 1 : 0; this.night.visible = l === 'sunset'; this.wall.emissiveIntensity = DUSK.value; this.ground.defines = l === 'sunset' ? { ...this.ground.defines, WET: '' } : { STANDARD: '' }; this.ground.needsUpdate = true; this.drawn = -1; this.parked.look(SUN, l === 'sunset');
     let t = this.skies.get(l); if (!t) { const pm = new THREE.PMREMGenerator(this.renderer), box = new THREE.Scene(); this.dome.position.set(0, 0, 0); box.add(this.dome); t = pm.fromScene(box, 0.02, 0.1, 100).texture; pm.dispose(); this.scene.add(this.dome); this.skies.set(l, t); } this.scene.environment = t;
   }
-  /** Put the job at a site: `z` slides it further back, and `hangar` means the game draws its own building there. */
-  place(site: Site, z: number, hangar: boolean, flood: THREE.Vector3) { const q = SITES[site]; this.root.position.set(-q.x, -ground(q.x, q.z + 60), z - 10 - q.z); for (const [k, m] of this.owned) m.visible = !hangar || q.take !== k; const gone = hangar ? q.take : 0; if (gone !== this.drawn) { this.picture(gone); this.pic.needsUpdate = true; } this.guests.visible = site === 'ramp';
+  /** Put the job at a site: `z` slides it further back, and `hangar` means the game draws its own building there. Parked planes keep out of the `busy` ground, given in the job's coordinates. */
+  place(site: Site, z: number, hangar: boolean, flood: THREE.Vector3, busy: Area[] = []) { const q = SITES[site]; this.root.position.set(-q.x, -ground(q.x, q.z + 60), z - 10 - q.z); for (const [k, m] of this.owned) m.visible = !hangar || q.take !== k; const gone = hangar ? q.take : 0; if (gone !== this.drawn) { this.picture(gone); this.pic.needsUpdate = true; } { const { x, z: d } = this.root.position; this.parked.clear(busy.map(a => ({ x0: a.x0 - x, x1: a.x1 - x, z0: a.z0 - d, z1: a.z1 - d })), site === 'ramp' ? [] : ['east'], Math.round(busy.reduce((v, a) => v + a.x1 - a.z0, 0))); }
     // The nearest lamps leave a streak on the wet ground. The first is the floodlight over the work.
     const o = this.root.position, all = this.streaks.map(l => ({ ...l, x: l.x + o.x, y: l.y + o.y, z: l.z + o.z })).sort((a, b) => Math.hypot(a.x, a.z) / a.w - Math.hypot(b.x, b.z) / b.w); all.unshift({ x: flood.x, y: flood.y, z: flood.z, c: '#eaf4ff', w: 1.6 }); for (let i = 0; i < STREAKS; i++) { const l = all[i]; this.lampAt.value[i].set(l.x, l.y, l.z, l.w); this.lampCol.value[i].set(l.c).multiplyScalar(Math.min(1, l.w)); } }
   update(camera: THREE.Camera, time: number) { const p = camera.position; this.dome.position.copy(p); this.time.value = time; if (DUSK.value) this.lampAt.value.forEach((l, i) => { const x = l.x - p.x, y = -l.y - p.y, z = l.z - p.z, far = Math.hypot(x, y, z); this.lampDir.value[i].set(x / far, y / far, z / far, 1 / (0.0035 + 0.9 * l.w / far)); }); }
@@ -186,8 +185,8 @@ export class Airfield {
     strip([[0, -9.2], [0, 116], [6, 128], [20, 140]], 0.2, '#e0ab1f'); strip([[-128, 101], [-45, 103], [92, 131]], 0.2, '#e0ab1f'); strip([[-128, 102], [-45, 104], [92, 132]], 0.2, '#e0ab1f');
     // The wide tie-down line on the main ramp, for King Air sized aircraft standing wing to wing with their noses west: two wing points
     // and a tail point each, painted as yellow spots with a hole. The spots and the direction are known; places and spacing are estimates.
-    // The back lane has the same spots closer together, for small aircraft.
-    for (const [x, z0, step, wing, tail] of [[-30, 11, 19.5, 3.7, 5.8], [-98, -100.2, 12.6, 2.74, 4.3]]) for (let i = 0; i < 5; i++) for (const [dx, dz] of [[0.3, -wing], [0.3, wing], [-tail, 0]])
+    // The second line, further west, and the back lane have the same spots closer together, for small aircraft.
+    for (const [x, z0, step, wing, tail] of [[-30, 11, 19.5, 3.7, 5.8], [4, 37.4, 12.6, 2.74, 4.3], [-98, -100.2, 12.6, 2.74, 4.3]]) for (let i = 0; i < 5; i++) for (const [dx, dz] of [[0.3, -wing], [0.3, wing], [-tail, 0]])
       for (const [q, c, h] of [[0.42, '#d08f3c', 0.014], [0.15, '#1b1b1b', 0.02]] as const) s.add(new THREE.CircleGeometry(q, 16), new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(x + dx, h, z0 + i * step + dz), c);
     const m = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide })); m.receiveShadow = true; m.name = 'line'; this.root.add(m);
   }
@@ -201,7 +200,7 @@ export class Airfield {
     // Office glass: the sky in the top, the bright ramp along the bottom.
     { const y = g.createLinearGradient(0, 0, 0, 256); y.addColorStop(0, '#5b7c9f'); y.addColorStop(0.62, '#8fa9bd'); y.addColorStop(0.72, '#33414c'); y.addColorStop(0.86, '#4a565e'); y.addColorStop(1, '#a9adac'); g.fillStyle = y; g.fillRect(1010, 0, 14, 256); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const u = (x0: number, x1: number): [number, number, number, number] => [x0 / 1024, 0.01, x1 / 1024, 0.99], RIB = u(66, 318), DOOR = u(336, 636), GLASS = u(658, 1006), PANE = u(1012, 1014), DIM = u(1019, 1021), plain: [number, number, number, number] = [0.02, 0.5, 0.02, 0.5];
-    const all = new Soup(plain), guests = new Soup(plain), own = new Map(Object.values(SITES).map(q => [q.take, new Soup(plain)])), mat = this.wall = new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.88, metalness: 0.05, emissive: '#fff', emissiveMap: litWindows(), emissiveIntensity: 0 });
+    const all = new Soup(plain), own = new Map(Object.values(SITES).map(q => [q.take, new Soup(plain)])), mat = this.wall = new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.88, metalness: 0.05, emissive: '#fff', emissiveMap: litWindows(), emissiveIntensity: 0 });
     for (const b of MAP.near) {
       if (b[0] === SITES.ramp.take) { this.office(own.get(b[0])!, RIB, PANE, DIM); continue; }
       let o = outline(b); const q = bounds(o), mine = own.has(b[0]), s = own.get(b[0]) ?? all, area = b[0], h = heightOf(area, q), cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, y0 = Math.min(ground(cx, cz), ...o.map(p => ground(p.x, p.z))) - 0.3, top = area === 380 ? CREW_TOP() : Math.max(0, ground(cx, cz)) + h, terminal = area > 10000, shedLike = area > 600 && area !== 1157 && !terminal && o.length < 9; if (shedLike) o = [{ x: q.x0, z: q.z0 }, { x: q.x1, z: q.z0 }, { x: q.x1, z: q.z1 }, { x: q.x0, z: q.z1 }];
@@ -223,12 +222,9 @@ export class Airfield {
     }
     // Control tower: a plain concrete shaft with a glass cab, 37 m.
     const tw = new THREE.Matrix4().setPosition(TOWER.x, 0, TOWER.z), y = ground(TOWER.x, TOWER.z), cyl = (a: number, b: number, h: number, at: number, col: string, n = 8) => all.add(new THREE.CylinderGeometry(a, b, h, n), new THREE.Matrix4().makeTranslation(0, y + at, 0).premultiply(tw), col); cyl(3.6, 4.2, 27, 13.5, '#cfc6b4'); cyl(5.6, 3.8, 3, 28, '#b8ad99'); cyl(5.7, 5.7, 1.2, 29.8, '#e6e2d8'); cyl(6.2, 5.3, 3.6, 32, '#2c3d49'); cyl(6.6, 6.6, 0.7, 34.1, '#e6e2d8'); cyl(0.12, 0.12, 5, 36.5, '#888', 5);
-    // Airliners at the gates and freighters on the west ramp, light aircraft where the satellite picture shows them. Parked aircraft point west here.
-    const plane = (type: string, x: number, z: number, yaw: number, col: string, tail: string, to = all) => { const parts = collisionParts(AIRCRAFT[type]), low = Math.min(...parts.flatMap(p => p.points.map(v => v.y))), m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, ground(x, z) - low, z); for (const p of parts) if (!/propeller/.test(p.name)) try { to.add(new ConvexGeometry(p.points.map(v => new THREE.Vector3(v.x, v.y, v.z))), m, /fin/.test(p.name) ? tail : /gear/.test(p.name) ? '#33363a' : col); } catch { /* A part too flat to be a solid. */ } };
-    plane('b738', 470, 152, 1.9, '#f2f3f4', '#28406e'); plane('a20n', 420, 128, 1.9, '#f0f1f2', '#a33a2c'); plane('q400', 560, 150, 1.6, '#f4f4f2', '#1f5a4a'); plane('atr72', 860, 90, 0.4, '#f4f4f2', '#4b3a6e');
-    for (const [t, x, z, a, col, tail] of [['c90', -98, -49.8, 0.03, '#f4f4f1', '#2b4a78'], ['c208', -98, -75, -0.02, '#f1f0ea', '#a53b2a'], ['g58', -98, -100.2, 0.04, '#f2f1ec', '#444c58'], ['c560', 96, 40, 0.02, '#f4f4f3', '#33475f'], ['g58', 100, -4, 0.05, '#eceae2', '#a53b2a']] as const) plane(t, x, z, a, col, tail);
-    for (const [x, z] of [[-236, -64], [-240, -83], [-244, -102], [-222, -44]]) plane('g58', x, z, 0.03, '#f4f4f2', '#28406e', guests);
-    const add = (q: Soup) => { const m = new THREE.Mesh(q.geometry(), mat); this.root.add(m); return m; }; add(all).name = 'buildings'; this.guests = add(guests); for (const [k, q] of own) this.owned.set(k, add(q)); this.owned.get(SITES.ramp.take)!.add(signs()); this.town();
+    // Everything parked stands where the list in parked-planes.ts says.
+    this.root.add(this.parked.root);
+    const add = (q: Soup) => { const m = new THREE.Mesh(q.geometry(), mat); this.root.add(m); return m; }; add(all).name = 'buildings'; for (const [k, q] of own) this.owned.set(k, add(q)); this.owned.get(SITES.ramp.take)!.add(signs()); this.town();
   }
 
   /**

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Tug, TugSpec, TugStyle } from '../engine/index.ts';
+import { Dash } from './dash.ts';
 import { DriverMesh } from './driver.ts';
 import { std } from './aircraft-mesh.ts';
 
 /**
- * The tug: an open, slab-sided tractor with a flat nose and tail, sprayed in a coarse truck-bed liner.
+ * The tug: an open, slab-sided tractor with a flat nose and tail, sprayed in a coarse truck-bed liner, or in the white one's case just painted.
  * Everything is sized from the spec, and joined into one mesh per material so it costs few draw calls.
  */
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -20,7 +21,7 @@ const tag = <T extends THREE.Material>(m: T, finish: 'keep' | 'metal' | 'rubber'
 const YELLOW = tag(std('#f2c012', 0.45, 0.1), 'paint'), BLACK = tag(std('#131416', 0.32, 0.2), 'paint'), TYRE = tag(std('#1b1b1c', 0.92), 'rubber'), STEEL = tag(std('#c9cdd0', 0.3, 0.7), 'metal'), dark = tag(std('#2a2d30', 0.6, 0.3), 'plain');
 
 /** Sprayed liner: rounded grains with pits between them, as a normal map and a matching tint. Tiles in both directions. */
-const COLOURS: Record<TugStyle, string> = { burgundy: '#4e0f1e', green: '#1c2a19' };
+const COLOURS: Record<TugStyle, string> = { burgundy: '#4e0f1e', green: '#1c2a19', white: '#f6f7f6' };
 let coats: Record<TugStyle, THREE.MeshStandardMaterial> | null = null;
 function liner(style: TugStyle = 'burgundy') {
   if (coats) return coats[style];
@@ -34,7 +35,7 @@ function liner(style: TugStyle = 'burgundy') {
   const normalMap = paint((_, x, y) => { const a = (at(x - 1, y) - at(x + 1, y)) * 1.25, b = (at(x, y + 1) - at(x, y - 1)) * 1.25, l = Math.hypot(a, b, 1); return [127.5 + 127.5 * a / l, 127.5 + 127.5 * b / l, 127.5 + 127.5 / l]; });
   const map = paint(i => { const v = 196 + Math.min(1, h[i]) * 59; return [v, v, v]; }); map.colorSpace = THREE.SRGBColorSpace;
   const coat = (color: string) => tag(new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0, map, normalMap }), 'keep');
-  coats = { burgundy: coat(COLOURS.burgundy), green: coat(COLOURS.green) }; return coats[style];
+  coats = { burgundy: coat(COLOURS.burgundy), green: coat(COLOURS.green), /* Plain smooth paint, no liner. */ white: tag(new THREE.MeshStandardMaterial({ color: COLOURS.white, roughness: 0.34, metalness: 0 }), 'keep') }; return coats[style];
 }
 /** Lay the liner on flat from whichever side each face looks, so the grain is the same size everywhere. */
 function wrap(g: THREE.BufferGeometry) {
@@ -88,9 +89,12 @@ export function tugLayout(s: TugSpec) {
   return { deck, tyre, gap, back, front, hull, slot: Math.min(0.2, s.width * 0.13), arch: r * 2 + 0.05, seat: V(back + 0.31, deck - 0.22, -(s.width / 2 - 0.47)), /** Eye of a driver leaning out over the front ring, clear of the nose. */ lean: V(s.length / 2 - 0.05, deck + 1.02, 0) };
 }
 
+/** End of the exhaust, below the right side ahead of the back wheel. */
+export const tailpipe = (s: TugSpec) => { const o = tugLayout(s); return V(o.back + 0.12, 0.17, s.width / 2 - 0.02); };
+
 export class TugMesh {
-  root = new THREE.Group(); private wheels: { m: THREE.Group; front: number; r: number }[] = []; private beacon = tag(new THREE.MeshBasicMaterial({ color: '#ff8a00' }), 'glass'); private pins = new Map<number, THREE.Object3D>(); private roll = 0;
-  readonly driver: DriverMesh; readonly seat: THREE.Vector3; readonly lean: THREE.Vector3;
+  root = new THREE.Group(); private wheels: { m: THREE.Group; front: number; r: number }[] = []; private pins = new Map<number, THREE.Object3D>(); private roll = 0; /** The engine is shaking itself: 0 to 1. */ shake = 0;
+  readonly dash = new Dash(); readonly driver: DriverMesh; readonly seat: THREE.Vector3; readonly lean: THREE.Vector3;
   constructor(readonly t: Tug) {
     const s = t.spec, k = new Kit(), body = liner(s.style), o = tugLayout(s), { deck, gap, back, front, hull, slot, arch } = o, X = s.length / 2, Z = s.width / 2, wb = s.wheelbase / 2, low = 0.25, lip = Math.min(0.32, s.hitchHeight - 0.12), skin = 0.08, floor = o.seat.y - 0.3;
     const shoulder = gap * 0.36, face = X - skin;
@@ -125,8 +129,6 @@ export class TugMesh {
     // Rubber chocks across the right side, hood catches, and a grab strip.
     const cz = slot + (Z - slot) / 2, cl = Math.min(0.46, (Z - slot) * 0.8); for (const x of [wb + 0.05, -wb - 0.05]) { k.slab(TYRE, [[x - 0.075, deck], [x + 0.075, deck], [x + 0.045, deck + 0.075], [x + 0.012, deck + 0.09], [x - 0.012, deck + 0.09], [x - 0.045, deck + 0.075]], cz - cl / 2, cz + cl / 2, 0.006); for (let i = -2; i <= 2; i++) k.box(TYRE, x - 0.02, x + 0.02, deck + 0.085, deck + 0.1, cz + i * cl * 0.19 - cl * 0.06, cz + i * cl * 0.19 + cl * 0.06); }
     for (const x of [back + 0.15, front - 0.12]) k.box(STEEL, x - 0.035, x + 0.035, deck, deck + 0.012, slot + 0.05, slot + 0.075);
-    // Beacon on a short stand on the rear deck.
-    const bx = -X + 0.2, bz = -Z * 0.35; k.rod(BLACK, 0.06, V(bx, deck, bz), V(bx, deck + 0.05, bz), 20); k.rod(this.beacon, 0.048, V(bx, deck + 0.05, bz), V(bx, deck + 0.16, bz), 20, 0.044); k.rod(BLACK, 0.046, V(bx, deck + 0.16, bz), V(bx, deck + 0.172, bz), 20);
     // Hitches. The ring is where the physics has it. The spring-loaded pin waits behind it, so the holes stay in plain sight.
     const h = s.hitchHeight, rr = s.ringBore / 2 + 0.015;
     for (const e of [1, -1]) {
@@ -135,15 +137,18 @@ export class TugMesh {
       const coil: THREE.Vector3[] = []; for (let i = 0; i <= 72; i++) { const a = i / 12 * Math.PI * 2; coil.push(V(e * (X + 0.029) + Math.cos(a) * 0.0285, h + 0.092 + i / 72 * 0.104, Math.sin(a) * 0.0285)); } k.add(dark, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 90, 0.0028, 5));
       const pin = hitchPin(s.pintle / 2); pin.position.set(e * (X + 0.029), h + 0.15, 0); pin.userData.moves = true; this.pins.set(e, pin); this.root.add(pin);
     }
-    k.build(this.root, body); for (const m of this.root.children) if ((m as THREE.Mesh).material === this.beacon) m.userData.moves = true;
+    { const p = tailpipe(s); k.rod(dark, 0.055, V(p.x + 0.55, p.y + 0.09, p.z - 0.1), V(p.x + 0.16, p.y + 0.09, p.z - 0.1), 16); k.add(STEEL, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(p.x + 0.2, p.y + 0.09, p.z - 0.1), V(p.x + 0.06, p.y + 0.09, p.z - 0.08), V(p.x, p.y + 0.06, p.z - 0.03), p]), 16, 0.026, 12)); }
+    k.build(this.root, body);
     this.seat = o.seat; this.lean = o.lean; this.driver = new DriverMesh(); this.driver.root.position.copy(this.seat); this.root.add(this.driver.root);
+    // Instruments on the edge of the hood ahead of the wheel, and the tailpipe turned down under the right side.
+    this.dash.root.position.set(front - 0.035, deck + 0.035, o.seat.z); this.dash.root.rotation.z = 0.72; this.dash.root.traverse(q => { const m = (q as THREE.Mesh).material as THREE.Material | undefined; if (m) tag(m, 'keep'); }); this.root.add(this.dash.root);
     for (const [i, w] of t.wheels.entries()) { const g = new THREE.Group(); g.userData.moves = true; const q = roadWheel(s.wheelR, o.tyre, Math.sign(w.at.z)); q.userData.moves = true; g.add(q); g.position.set(w.at.x, s.wheelR, w.at.z); this.root.add(g); this.wheels.push({ m: g, front: i, r: s.wheelR }); }
   }
   /** The pin of one end is in the rings, or on its way there. 0 puts both back. */
   pinOut(end: number) { for (const [e, p] of this.pins) p.visible = e !== end; }
   place() { const b = this.t.body; this.root.position.set(b.pos.x, b.pos.y, b.pos.z); this.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); this.root.updateMatrixWorld(); }
   update(dt: number, time: number) {
-    this.place(); this.roll -= this.t.forwardSpeed * dt;
-    for (const w of this.wheels) { w.m.rotation.y = this.t.wheels[w.front].steer; w.m.children[0].rotation.z = this.roll / w.r; } const c = this.driver.scene; c.steer = this.t.steerAngle; c.drive = this.t.throttle; c.brake = this.t.brake; c.speed = this.t.forwardSpeed; this.driver.update(dt); this.beacon.color.set(time % 1 < 0.5 ? '#ff9a1f' : '#6b3200');
+    this.place(); if (this.shake) { this.root.rotateX(Math.sin(time * 61) * 0.007 * this.shake); this.root.rotateZ(Math.sin(time * 47) * 0.004 * this.shake); } this.roll -= this.t.forwardSpeed * dt;
+    for (const w of this.wheels) { w.m.rotation.y = this.t.wheels[w.front].steer; w.m.children[0].rotation.z = this.roll / w.r; } const c = this.driver.scene; c.steer = this.t.steerAngle; c.drive = this.t.throttle; c.brake = this.t.brake; c.speed = this.t.forwardSpeed; this.driver.update(dt);
   }
 }
