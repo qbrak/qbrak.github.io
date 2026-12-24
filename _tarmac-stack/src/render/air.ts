@@ -14,7 +14,7 @@ export interface Air {
   /** Clouds and darkness of the weather on its way in. */ coverIn: number; darkIn: number;
   /** Edge of the incoming weather, in cloud heights along `from`: +14 is below the horizon, 0 overhead, -14 gone past. */ front: number; /** Unit vector, on the ground, towards where the weather comes from. */ from: { x: number; z: number };
   /** Falling now. */ rain: number; snow: number;
-  /** How far you can see, metres. */ sight: number; /** Wildfire smoke. */ smoke: number;
+  /** How far you can see, metres. */ sight: number; /** Wildfire smoke. */ smoke: number; /** 1 while rain gives way to open sky, for the rainbow. */ clearing: number;
   /** Shine of the ground: 0 dry, 0.5 damp, 1 standing water. */ wet: number; /** Snow lying on grass and roofs, and on the ramp. */ snowLand: number; snowRamp: number; /** Ice on the ramp. */ ice: number;
   /** Wind as a push, metres per second, gusts included. */ windX: number; windZ: number; /** Steady speed and the present gust speed, m/s. */ wind: number; gust: number;
   /** Air temperature, Celsius. */ temp: number;
@@ -24,6 +24,6 @@ export interface Air {
 }
 export const AIR: Air = {
   day: 281, hour: 10.33, season: 'autumn', kind: 'fair', sun: { x: -0.68, y: 0.45, z: -0.57 }, moon: { x: 0, y: -1, z: 0 }, sunAlt: 27, moonLit: 0.5, light: { x: -0.68, y: 0.45, z: -0.57 },
-  cover: 0.3, dark: 0, coverIn: 0.3, darkIn: 0, front: 14, from: { x: 1, z: 0 }, rain: 0, snow: 0, sight: 90000, smoke: 0, wet: 0, snowLand: 0, snowRamp: 0, ice: 0,
+  cover: 0.3, dark: 0, coverIn: 0.3, darkIn: 0, front: 14, from: { x: 1, z: 0 }, rain: 0, snow: 0, sight: 90000, smoke: 0, clearing: 0, wet: 0, snowLand: 0, snowRamp: 0, ice: 0,
   windX: -3, windZ: 1, wind: 4, gust: 4, temp: 12, flash: 0, lamps: 0, through: 1, green: 0.2, leaf: 1, turned: 0.6, snowLine: 1500,
 };

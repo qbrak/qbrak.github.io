@@ -63,6 +63,15 @@ This is a game. Use the aircraft's own placard and manual for real towing.
 
 `src/render/exhausts.ts` holds the exhausts and intakes per type, each with a note on its source or that it is an estimate.
 
+## Hangar doors
+
+Every hangar has a `door` in `levels.ts` and starts shut. Up to 26 m of floor width it is `slide` (four panels on two rails that end up beside the opening), above that `lift` (one leaf that swings out and up; its reach glows on the ramp only while it moves, because the real ramp has no such line). The button above Stop, or O, opens it from anywhere, also during the hookup.
+
+- `Door.tick` runs once a frame from `main.ts`, not in the physics step, so the door also moves while the job is held for a walk. Its colliders are solid for aircraft and tug at every moment.
+- The door never touches anything by itself. Opening, it waits; shutting, it only starts with a clear path and opens again when something comes. During a job the driver's button only opens. On foot, the push buttons at each jamb work both ways.
+- `sweep()` is the space it still needs. The guide lines on the ramp and the crew's shout use it for the moment the aircraft will be there, so an early start gives no warning.
+- `ROLL` and `RISE` in `engine/door.ts` set the speed. Now 14 to 27 seconds, less than the tow to the door. `test/door.test.ts` checks every hangar.
+
 ## Stack the hangar
 
 Six hangars, 3 to 7 aircraft (`STACKS` in `src/game/levels.ts`). `src/game/stacks.json` holds one proven arrangement and
@@ -89,7 +98,7 @@ The readout panel folds to two lines with a tap anywhere on it, or the I key. Th
 
 Dropping the bar while the aircraft can still roll takes a one-second hold. Parked more than 10 degrees off the line of the space is not a clean tow.
 
-Drawing speed: `src/render/lean.ts` joins small parts and shares corners after a job is loaded, the shadow picture is taken on every other frame and only when something moved, and `keepUp` lowers the resolution when frames run slow. Three quick taps on the game's name in the menu, or F, show the numbers (`src/game/readout.ts`).
+Drawing speed: `src/render/lean.ts` joins small parts and shares corners after a job is loaded, the shadow picture is taken on every other frame and only when something moved, and `render/gfx/quality.ts` lowers the resolution when frames run slow. Three quick taps on the game's name in the menu, or F, show the numbers (`src/game/readout.ts`).
 
 Sound asks for the `playback` audio session so an iPhone's silent switch does not mute it, and starts on touch release. The engine (`src/game/engine-sound.ts`) plays one pulse per power stroke, so its note is the firing rate: a 2.5 litre four in all three tugs, even in the white one, a little rough in the burgundy one and lumpy in the green one, with settings for each in `ENGINES`. The engine speeds are estimates. Real tugs have no reversing beeper, so there is none, and the clearance pips stay quiet in reverse. Not tried on a real iPhone. The Falcon 900 bar length (4.4 m) is an estimate.
 
@@ -109,9 +118,13 @@ The game stands at Billings Logan (KBIL), on the Edwards Jet Center ramps. x is 
 - `render/billings.ts` draws the land, buildings, town, sky and lamps. `render/billings-data.ts` holds the baked data. `tools/billings` has the scripts that made it.
 - `render/sign.ts` draws the signs of Jacob's Jet Center, the game's own name for the place. Letters: Sorts Mill Goudy, SIL Open Font License.
 - `render/hangar.ts` draws the hangar round the physics walls and cuts away what blocks the camera.
-- `Level.site` picks the place: `ramp`, `east1` or `east2`. `Level.look` picks `day` or `sunset`, unless the player chooses in the menu. The wet ground at sunset is only a look: grip comes from Surface.
-- Real: ground heights, land colour, runways, taxiways, roads, building outlines and the tower's height.
-- Estimated: other building heights, doors, wall colours, lamps, the fuel farm, and where planes are parked. Work areas are drawn level. The grass edge above the town is up to 7 m lower than life (`BRINK`) so that the town shows, and mountains past 60 km are drawn 1.6 times as tall (`LIFT`).
+- `render/hangar-door.ts` draws the door, `engine/door.ts` is the solid one, and `game/hangar-door.ts` has its button, the advice on the panel, the crew's warning and its sound.
+- `Level.site` picks the place: `ramp`, `east1` or `east2`. Grip comes from Surface, unless the player lets the weather set it.
+- The airfield is one even slope of 0.9 %, the main runway's published figure, eased into the level work pads (`field` in `billings.ts`). It does not follow the survey: that climbs about twice as much towards the terminal, and beside a level pad it looked like a hill. The land outside `FIELD` runs back to its real height. `ground()` is the one source of heights, so anything placed with it follows.
+- `render/runways.ts` has the three runways: FAA ends, widths, end heights and standard markings. The pavement is worked out in the ground's shader, the paint is one set of strips.
+- `render/infield.ts` has what lies between the pavements: how far a point is from the nearest one (`clearing`), the shape of the ditches (`dip`) and the clumps of prairie grass. `ground()` takes the ditches off its height, and the ground's shader colours the grass, greener down in a ditch. Paint and pavement lie on `drawn()`, the height of the mesh.
+- Real: ground heights outside the airfield, land colour, runways, taxiways, roads, building outlines and the tower's height.
+- Estimated: other building heights, doors, wall colours, lamps, the fuel farm, and where planes are parked. Work areas are drawn level. The terminal has 7 m concourses and a hall 3 m higher, scaled from a photo. The grass edge above the town is up to 7 m lower than life (`BRINK`) so that the town shows, and mountains past 60 km are drawn 1.6 times as tall (`LIFT`).
 - Scenery is not in the physics: aircraft can pass through it.
 
 ## Parked planes
@@ -129,9 +142,9 @@ Paint schemes are invented and carry no registration. Windows, cowlings and cove
 
 There are three tugs of the same shape, `TugSpec.style`: burgundy; a dark green one that `styledTug` makes from the same spec with the factors in `GREEN` (more power, and pull that comes on faster, so it jerks a little); and a white one in plain smooth paint that drives exactly like the burgundy. They apply to every size. The player picks on the start card or in the menu, and the choice is kept (`tarmac-tug`).
 
-Only the burgundy tug has a tired engine (`game/engine-life.ts`). It tires while it idles for over about 40 seconds or lugs a load that will not move at full lever, coughs for 5 seconds with a hint, and dies if nobody helps. Ordinary driving puts it right. It waits while the rings are being lined up or the crew holds the tug, and time before the first touch of the lever does not count. Dead means no pull and a gentle brake; `Start engine` (key E) takes about a second. The amber engine light, on the dash and beside the camera buttons, comes on when it runs hot and blinks a code while it coughs: two flashes for idling, three for lugging. Words explain it the first two times.
+Only the burgundy tug has a tired engine (`game/engine-life.ts`). It tires on a long or heavy tow, and while it idles for over about 40 seconds or lugs a load that will not move at full lever, coughs for 5 seconds with a hint, and dies if nobody helps. How much towing it takes is drawn anew for each job (`HAUL`), so a short job never meets it and a shift of 13 does about once. After a cough on a long tow the lever must be let go for a moment; a rest with the lever let go beforehand cools it too. Ordinary driving puts idling and lugging right. It waits while the rings are being lined up or the crew holds the tug, and time before the first touch of the lever does not count. Dead means no pull and a gentle brake; `Start engine` (key E) takes about a second. The amber engine light, on the dash and beside the camera buttons, comes on when it runs hot and blinks a code while it coughs: two flashes for idling, three for too much work. Words explain it the first two times.
 
-The engine pulls through a torque converter: `Tug.rpm` rises first and the pull follows. `Tug.load` is how hard it works, 0 to 1. Idle and governed speed are estimates (`REVS`). `render/dash.ts` is the instrument plate: oil pressure, fuel, volts and temperature, hour meter, light switch, horn button and key.
+The engine pulls through a torque converter: `Tug.rpm` rises first and the pull follows. `Tug.load` is how hard it works, 0 to 1. Idle and governed speed are estimates (`REVS`). `headlamps(spec)` in `render/tug-mesh.ts` says where the front and tail lamps sit; lights should take their place from it. `render/dash.ts` is the instrument plate: oil pressure, fuel, volts and temperature, hour meter, light switch, horn button and key.
 
  `tugLayout` places the seat, wheel arches and the leaning-out view, so the driver fits and the front tyres clear at full lock at any size. The collision box is unchanged. Wheelbases are longer than before, with more steering lock, so the turning circle is the same.
 
@@ -139,7 +152,7 @@ The hitch ring is where `Tug.hitch` says. The spring-loaded pin waits behind the
 
 ## The Navy Hornet
 
-`f18` is a two-seat F/A-18D: plane 10 of the shift, a visitor parked at the end of the row in the King Air C90 and Citation 560 jobs, and in the free tow list.
+`f18` is a two-seat F/A-18D: plane 11 of the shift, a visitor parked at the end of the row in the King Air C90 and Citation 560 jobs, and in the free tow list.
 
 - Published (fas.org, F/A-18C/D): length, span, height, track, wheelbase, tail span and weights. Outlines are measured off a three-view drawing at getoutlines.com.
 - Estimated: where the wheels sit under the body, tyre sizes, fuel tanks, the 6.1 m towbar and the 75 degree tow limit. 75 degrees is how far the nose wheel steers in its high mode; no towing limit was found.
@@ -172,13 +185,23 @@ When the slack runs out, the engine reports a `clunk` with the speed at which th
 
 ## On foot
 
-`Get up` shows when the tug and every aircraft stand still (`src/walk/foot.ts`). It loads `src/walk/together.ts`, freezes the world as it is, and hands the frames to `Walk` until the walker sits down again, by the button at the tug, a tap on it, or `Back to tug`. Nothing in the job changes meanwhile, not even the clock.
+`Get up` shows when the tug and every aircraft stand still (`src/walk/foot.ts`). It loads `src/walk/together.ts`, freezes the world as it is, and hands the frames to `Walk` until the walker sits down again, by the button at the tug, a tap on it, or `Back to tug`. Nothing in the job changes meanwhile, not even the clock. The walker gets up with empty hands: the weed sprayer stands behind the line crew's room (`SPRAYER` in `src/walk/place.ts`), and the spray button and the weed count show only while it is held.
 
+- Getting off and on is shown from outside and takes three to four seconds; a tap or a key skips it. `src/render/climb.ts` is both movements as numbers, `climb` for getting off and `board` for getting on, where he leans on the hood and the wheel before he steps up. `driver.ts` puts the body on it, and `src/walk/mount.ts` has the camera, the timing and the skip. With something parked against the open side, or with less movement asked for on the device, it is left out and the walk starts and ends as it did before.
 - `place.ts` knows what is solid, from the same aircraft patches, parked planes, buildings and hangar walls the game draws. No drawing in it.
 - `src/lobby` holds the rooms of the main building, loaded at the first door. `light.ts` is baked for one exact version of `room.ts`: after a change there, run `scripts/run-ts.sh tools/lobby/bake.ts`.
 - The build now splits: `dist/` has `game.js` and several `part-*.js` with a hash in the name. All of them have to be published together.
 
 `render/angle-dial.ts` shows the same angle upright around the nose wheel, in the driver view while hooked. It is a trial: it has a switch in the menu, and to remove it take out that file, `dial` in `scene.ts`, and the `dial` switch in `index.html` and `main.ts`.
+
+## Training computer
+
+Sit down at the training desk in the line room and the computer comes on. Each lesson can be read, watched, answered and tried, in any order, and every step can be skipped.
+`src/training/` is fetched only when somebody sits down. `course.ts` holds the words, the quizzes (the first answer is the right one) and the practice levels; `films.ts` the
+films, which are scripts for the real tug and physics and are played live, so there is no video to download; `pictures.ts` the drawings; `desk.ts` the screen; `school.ts` the game's side.
+While the computer is on, the player's job and weather are put aside, and both come back at log off.
+
+To add a lesson: write a film in `films.ts`, then an entry in `LESSONS`, and take its name off `LATER`. The tests play every film to its end and check that it does what its captions say.
 
 ## On the website
 

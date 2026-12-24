@@ -5,11 +5,11 @@ export type P3 = [number, number, number];
 export class Soup {
   private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private col: number[] = []; private c = new THREE.Color();
   constructor(readonly plain: Cell = [0, 0, 0, 0]) {}
-  /** Corners anticlockwise as seen from the side that shows, starting bottom left. `shade` darkens each corner. */
-  quad(a: P3, b: P3, c: P3, d: P3, color: THREE.ColorRepresentation = '#fff', cell: Cell = this.plain, shade: [number, number, number, number] = [1, 1, 1, 1]) {
+  /** Corners anticlockwise as seen from the side that shows, starting bottom left. `shade` darkens each corner. `light` is the direction it is lit from, when that is not straight off the face. */
+  quad(a: P3, b: P3, c: P3, d: P3, color: THREE.ColorRepresentation = '#fff', cell: Cell = this.plain, shade: [number, number, number, number] = [1, 1, 1, 1], light?: P3) {
     /* From the diagonals, so a corner may be doubled to make a triangle. */ const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], v = [d[0] - b[0], d[1] - b[1], d[2] - b[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; this.c.set(color);
     const q = [a, b, c, d], t = [[cell[0], cell[1]], [cell[2], cell[1]], [cell[2], cell[3]], [cell[0], cell[3]]];
-    for (const i of [0, 1, 2, 0, 2, 3]) { this.pos.push(...q[i]); this.nor.push(n[0] / l, n[1] / l, n[2] / l); this.uv.push(...t[i]); this.col.push(this.c.r * shade[i], this.c.g * shade[i], this.c.b * shade[i]); }
+    for (const i of [0, 1, 2, 0, 2, 3]) { this.pos.push(...q[i]); if (light) this.nor.push(...light); else this.nor.push(n[0] / l, n[1] / l, n[2] / l); this.uv.push(...t[i]); this.col.push(this.c.r * shade[i], this.c.g * shade[i], this.c.b * shade[i]); }
     return this;
   }
   /** Box from its low corner to its high corner. `skip` leaves sides out: letters from "xXyYzZ". */

@@ -16,4 +16,6 @@ export const ttx: Look = {
   prop: { chord: 0.085, belly: 0.55, tip: 0.72, sweep: 0.012, color: '#1f2225', tips: '#f0efe8', spinner: [0.205, 0.41], spinnerColor: '#f3f3ef', pointed: true, park: 35 },
   dorsal: { from: 5.2, up: 0.4, line: [[5.2, 1.615], [5.6, 1.605], [5.85, 1.645], [6.05, 1.73], [6.2, 1.83], [6.32, 1.94], [6.42, 2.02], [6.62, 2.02]] },
   flaps: { u: 0.77, from: 0.12, cuts: [0.55] },
+  fairings: [{ at: [3.65, 0.9, 0.52], size: [1.1, 0.17, 0.26], both: true }],
+  schemes: [{ '#b3242b': '#1f4e8c', '#343a42': '#1b2f4d' }, { '#b3242b': '#d98a1f', '#343a42': '#2c2f33' }],
 };

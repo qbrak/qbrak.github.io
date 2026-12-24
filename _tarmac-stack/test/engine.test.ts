@@ -1,11 +1,11 @@
 import { ENGINES, Revs, firing, strokes } from '../src/game/engine-sound.ts';
 import { expect, test, describe } from 'vitest';
-import { GREEN, styledTug, AIRCRAFT, SURFACES, TUGS, TowWorld, clamp, collisionParts, deg, overhang, Stacker, predictPath, rad, towLoad, tugFor, tugPoseFor, type Gear, type Towbar } from '../src/engine/index.ts';
+import { GREEN, styledTug, AIRCRAFT, SURFACES, TUGS, TowWorld, clamp, collisionParts, deg, overhang, heading, Stacker, predictPath, rad, towLoad, tugFor, tugPoseFor, type Gear, type Towbar } from '../src/engine/index.ts';
 import { Crew } from '../src/game/crew.ts';
 import { LEVELS, SHIFT, STACKS } from '../src/game/levels.ts';
 
-async function rig(type = 'a20n', { end = 1 as 1 | -1, steer = 0, hook = true, big = false } = {}) {
-  const w = await TowWorld.create(), spec = AIRCRAFT[type], tug = big ? TUGS.tmx450 : tugFor(spec), pose = { x: 0, z: 0, yaw: 0 };
+async function rig(type = 'a20n', { end = 1 as 1 | -1, steer = 0, hook = true, big = false, tugId = '' } = {}) {
+  const w = await TowWorld.create(), spec = AIRCRAFT[type], tug = tugId ? TUGS[tugId] : big ? TUGS.tmx450 : tugFor(spec), pose = { x: 0, z: 0, yaw: 0 };
   // A hard-driven tug, so the hook sees the loads a careless driver can make.
   w.setTug(tug, tugPoseFor(spec, tug, pose, steer, end)); w.tug.pace = 2.1; w.tug.pickUp = 50; const a = w.addAircraft('p', type, pose); a.steer = steer;
   run(w, 0.5); if (hook) { expect(w.hook()).toBe(true); a.parkingBrake = false; run(w, 0.5); w.drainEvents(); }
@@ -42,6 +42,35 @@ describe('towing', () => {
     run(w, 6, () => { if (bar.force === 0 && Math.abs(tug.body.pos.x - t0) > free && moved === 0) free = Math.abs(tug.body.pos.x - t0); if (bar.force > 0) moved = 1; });
     expect(free).toBeGreaterThan(0.01); expect(free).toBeLessThan(0.09); expect(a.pose.x).toBeGreaterThan(x0 + 0.05);
   });
+  // Heavier tugs on light bars: the rig used to be drawn in ever faster, and broke the bolt with nobody at the lever.
+  test.each(['v35', 'ttx', 'g58', 'c90', 'pc12'].flatMap(type => ['open5', 'open8', 'open15'].flatMap(tug => [0, 1].map(brake => [type, tug, brake] as const))))('%s is drawn in gently after a hookup with a gap, %s, tug brake %s', async (type, tugId, brake) => {
+    const { w, a, tug, bar } = await rig(type, { hook: false, tugId }); const lost: string[] = []; let fast = 0;
+    for (const gap of [0.15, 0.2, 0.25]) {
+      const h = heading(tug.body.yaw), p = tug.body.pos; const away = Math.sign((p.x - a.pose.x) * h.x + (p.z - a.pose.z) * h.z); if (bar.hooked) w.unhook(); a.parkingBrake = true;
+      tug.body.rb.setTranslation({ x: p.x + h.x * away * gap, y: p.y, z: p.z + h.z * away * gap }, true); run(w, 0.3); if (!w.hook()) continue;
+      tug.brake = brake; run(w, 0.4); a.parkingBrake = false; run(w, 5, () => { fast = Math.max(fast, a.speed); }); tug.brake = 0; lost.push(...w.drainEvents().filter(e => e.type.startsWith('pin')).map(e => `${gap} ${e.type}`)); if (lost.length) break;
+    }
+    expect(lost).toEqual([]); expect(fast).toBeLessThan(0.3);
+  });
+  test.each(['v35', 'ttx', 'g58', 'pc12', 'c56e'].flatMap(type => ['open5', 'open8', 'open15'].map(tug => [type, tug] as const)))('%s lines up after a hookup a little to one side, %s', async (type, tugId) => {
+    const { w, a, tug, bar } = await rig(type, { hook: false, tugId }), home = { ...tug.body.pos }, yaw = tug.body.yaw, h = heading(yaw), away = Math.sign((home.x - a.pose.x) * h.x + (home.z - a.pose.z) * h.z), bad: string[] = []; let tried = 0;
+    for (const gap of [0, 0.1, 0.2]) for (const side of [-0.2, -0.1, 0.1, 0.2]) {
+      if (bar.hooked) w.unhook(); a.parkingBrake = true; a.steer = 0; const o = { x: h.x * away * gap + h.z * side, z: h.z * away * gap - h.x * side };
+      tug.body.rb.setTranslation({ x: home.x + o.x, y: home.y, z: home.z + o.z }, true); tug.body.rb.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true); tug.body.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); run(w, 0.3); if (!w.hook()) continue;
+      tried++; run(w, 6); if (bar.aligning) bad.push(`${gap} ${side} not in line`); a.parkingBrake = false; run(w, 3); bad.push(...w.drainEvents().filter(e => e.type.startsWith('pin')).map(e => `${gap} ${side} ${e.type}`)); if (!bar.hooked) break;
+    }
+    expect(tried).toBeGreaterThan(3); expect(bad).toEqual([]);
+  });
+  test.each(['v35', 'ttx', 'g58', 'pc12'].flatMap(type => ['open5', 'open8', 'open15', 'tmx450'].map(tug => [type, tug] as const)))('%s drives off after any hookup that holds, %s', async (type, tugId) => {
+    const bad: string[] = []; let tried = 0;
+    for (const gap of [-0.1, 0.05, 0.13, 0.2, 0.28]) for (const side of [0, 0.1, 0.25]) for (const nose of [0, 0.12]) {
+      const { w, a, tug, bar } = await rig(type, { hook: false, tugId, steer: nose }), p = tug.body.pos, h = heading(tug.body.yaw), away = Math.sign((p.x - a.pose.x) * h.x + (p.z - a.pose.z) * h.z);
+      tug.pace = 1; tug.pickUp = 0.28; tug.body.rb.setTranslation({ x: p.x + h.x * away * gap + h.z * side, y: p.y, z: p.z + h.z * away * gap - h.x * side }, true); run(w, 0.2); if (!w.hook()) continue; tried++;
+      const at = `${gap} ${side} ${nose}`; run(w, 4.5); if (bar.aligning) bad.push(`${at} still drawing in`); a.parkingBrake = false; run(w, 1); const x = a.pose.x, z = a.pose.z; tug.throttle = -0.5; run(w, 6);
+      if (Math.hypot(a.pose.x - x, a.pose.z - z) < 0.3) bad.push(`${at} did not move`); bad.push(...w.drainEvents().filter(e => e.type.startsWith('pin')).map(e => `${at} ${e.type}`)); w.dispose();
+    }
+    expect(tried).toBeGreaterThan(5); expect(bad).toEqual([]);
+  }, 60000);
   test('more slack means a harder snatch', async () => {
     const peaks: number[] = [];
     for (const play of [0, 0.05]) { const { w, a, tug, bar } = await rig(); w.extraPlay = play; tug.pace = 1; tug.pickUp = 0.28; tug.gear = 2; a.parkingBrake = true; tug.throttle = 0.05; run(w, 3); tug.throttle = 0; run(w, 1); a.parkingBrake = false; run(w, 0.2); bar.peak = 0; tug.throttle = -0.2; run(w, 2); expect(bar.hooked).toBe(true); peaks.push(bar.peak); }
@@ -134,6 +163,43 @@ describe('towing', () => {
       expect(stopped).toBeGreaterThan(0); expect(turns).toBe(0); expect(free).toBeGreaterThan(0); expect(free).toBeLessThan(10); expect(w.drainEvents().filter(e => e.type === 'pin-turn' || e.type === 'pin-axial' || e.type === 'contact')).toEqual([]);
     }
   });
+  test.each(['c560', 'c90', 'p180', 'pc12', 'atr72', 'b738'])('the way out leads out near the tow limit of the %s, with the tug folded to either side', async type => {
+    for (const fold of [-28, 0, 28]) for (const wheel of [null, 0, 1, -1]) {
+      const { w, a, tug, bar } = await rig(type, { steer: rad(AIRCRAFT[type].maxTowAngle * 0.92), hook: false }), e = bar.eye, y = bar.yaw + Math.PI + rad(fold), r = tug.spec.length / 2 + 0.12, crew = new Crew();
+      tug.body.rb.setTranslation({ x: e.x - Math.cos(y) * r, y: tug.body.rb.translation().y, z: e.z + Math.sin(y) * r }, true); tug.body.rb.setRotation({ x: 0, y: Math.sin(y / 2), z: 0, w: Math.cos(y / 2) }, true); tug.body.load(); expect(w.hook()).toBe(true); a.parkingBrake = false; run(w, 0.4); w.drainEvents(); tug.pace = 1; tug.pickUp = 0.28;
+      // Push on until the crew steps in, then do what the panel says. `null` turns the wheel as told, the others hold it.
+      let way = '', turns = 0, told = 0, t = 0, free = -1; run(w, 45, () => {
+        if (free >= 0) return; t += 1 / 240; const ask = way === 'Reverse' ? -0.8 : 0.8, turn = way ? wheel ?? told : 0, c = crew.watch(bar, 1 / 240, ask, turn); told = c.wheel; if (c.out && c.out !== way) { if (way) turns++; way = c.out; } if (way && !c.out) { free = t; tug.throttle = 0; tug.brake = 0; return; }
+        tug.steer += clamp((c.help ? c.wheel : turn) - tug.steer, -1.5 / 240, 1.5 / 240); tug.throttle = c.stop ? 0 : ask; tug.brake = c.stop ? 0.35 : 0; tug.speedLimit = Math.min(c.cap, tug.spec.maxSpeed);
+      });
+      expect([type, fold, wheel, !!way, turns, free > 0 || !way, w.drainEvents().filter(q => /^pin|oversteer|jackknife/.test(q.type)).map(q => q.type)]).toEqual([type, fold, wheel, !!way, 0, true, []]);
+    }
+  }, 60000);
+  test.each([['b350', 2, 1.5], ['b350', 3, 3], ['c90', 3, 3], ['c90', 2, 1.5]] as [string, Gear, number][])('the crew slows the %s in gear %i in time with the wheel thrown over every %f s', async (type, gear, every) => {
+    const { w, tug, bar } = await rig(type), crew = new Crew(), dt = 1 / 60, limit = bar.limit.max; let worst = 0; tug.pace = 1; tug.pickUp = 0.28; tug.gear = gear;
+    // Lever held forward, frame by frame as the game does it.
+    for (let f = 0; f < 60 * 25; f++) {
+      const wheel = Math.floor(f * dt / every) % 2 ? -1 : 1, c = crew.watch(bar, dt, 0.8, wheel); tug.steer += clamp((c.help ? c.wheel : wheel) - tug.steer, -1.5 * dt, 1.5 * dt); tug.throttle = c.stop ? 0 : Math.min(0.8, tug.throttle + 0.6 * dt); tug.speedLimit = Math.min(c.cap, tug.spec.maxSpeed);
+      tug.brake = c.stop || Math.abs(tug.forwardSpeed) > c.cap + 0.12 ? Math.min(c.stop ? 0.35 : 0.14, tug.brake + dt * 1.2) : 0; for (let i = 0; i < 4; i++) w.step(); worst = Math.max(worst, Math.abs(bar.limit.angle));
+    }
+    expect(deg(worst)).toBeLessThan(deg(limit)); expect(w.drainEvents().filter(q => /^pin|oversteer|jackknife/.test(q.type))).toEqual([]);
+  });
+  test('the way out works wherever a careless driver ends up with a King Air on the green tug', async () => {
+    let seed = 5, held = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, stuck: string[] = [], d = 1 / 240;
+    for (let k = 0; k < 8; k++) {
+      const w = await TowWorld.create(), spec = AIRCRAFT.b350, kind = styledTug(tugFor(spec), 'green'), pose = { x: 0, z: 0, yaw: 0 }; w.setTug(kind, tugPoseFor(spec, kind, pose, 0, 1)); const a = w.addAircraft('p', 'b350', pose), tug = w.tug, crew = new Crew(); tug.pace = 1; tug.pickUp = 0.28; run(w, 0.5); w.hook(); a.parkingBrake = false; run(w, 0.3);
+      const bar = w.bars.get('p') as Towbar; let t = 0, ask = 0, turn = 0, due = 0, wait = 0, since = -1, free = false;
+      run(w, 70, () => {
+        if (free) return; t += d; if (since < 0 && t > due) { due = t + 1 + rnd() * 4; ask = rnd() < 0.5 ? 0.8 : -0.8; turn = [-1, 1, 0, 1, -1][Math.floor(rnd() * 5)]; }
+        const c = crew.watch(bar, d, ask, turn); if (c.stop && c.out) wait += d; if (since < 0 && wait > 1.5) { since = t; held++; }
+        // Held for a moment: from here on do what the panel says.
+        if (since >= 0) { if (!c.out) { free = true; return; } ask = c.out === 'Reverse' ? -0.8 : 0.8; turn = c.wheel; }
+        tug.steer += clamp((c.help ? c.wheel : turn) - tug.steer, -1.5 * d, 1.5 * d); tug.throttle = c.stop ? 0 : ask; tug.brake = c.stop ? 0.35 : 0; tug.speedLimit = Math.min(c.cap, tug.spec.maxSpeed);
+      });
+      if (since >= 0 && !free && t - since > 15) stuck.push(`run ${k}: nose ${deg(a.steer).toFixed(0)}, tug ${deg(bar.tugAngle).toFixed(0)}`);
+    }
+    expect(held).toBeGreaterThan(3); expect(stuck).toEqual([]);
+  }, 60000);
   test('the ring at the end of the bar stands well clear of the nose on every plane in the shift', () => { for (const s of SHIFT.map(l => AIRCRAFT[l.aircraft[0].type])) if (!s.taildragger) expect(s.towbar.length - s.noseOverhang).toBeGreaterThan(0.4); });
   test.each(Object.keys(AIRCRAFT))('a tug folded as far as the crew allows does not touch %s', async type => {
     for (const side of [-1, 1]) { const { w, a, tug, bar } = await rig(type, { hook: false }), e = bar.eye, y = bar.yaw + Math.PI + side * rad(78), r = tug.spec.length / 2 + 0.12; tug.body.rb.setTranslation({ x: e.x - Math.cos(y) * r, y: tug.body.rb.translation().y, z: e.z + Math.sin(y) * r }, true); tug.body.rb.setRotation({ x: 0, y: Math.sin(y / 2), z: 0, w: Math.cos(y / 2) }, true); run(w, 0.2); expect(w.drainEvents().filter(q => q.type === 'contact')).toEqual([]); void a; }

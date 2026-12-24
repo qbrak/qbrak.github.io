@@ -74,7 +74,8 @@ try {
     await page.screenshot({ path: join(shots, `game-${name}.png`), timeout: 120000 });
     await page.locator('#getup').click({ timeout: 60000 });
     await page.waitForFunction(() => window.tow.game.foot.active, null, { timeout: 60000 });
-    check(await page.locator('#walk').isVisible(), `Get up loads the walk on ${name}`);
+    // The driver climbs off first, so the walk's own controls come a little later.
+    check(await page.locator('#walk').waitFor({ timeout: 60000 }).then(() => true, () => false), `Get up loads the walk on ${name}`);
     check(errors.length === 0, `no page errors on ${name} ${errors.join('; ')}`);
     await context.close();
   }

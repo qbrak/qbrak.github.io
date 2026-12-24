@@ -15,6 +15,7 @@ export class Sound {
   get volume() { return this.level; } set volume(v: number) { this.level = v; if (this.c && this.out) this.out.gain.setTargetAtTime(v, this.c.currentTime, 0.03); }
   /** Call on every touch, click and key: it starts the sound, and brings it back after a phone call or another app has taken it. */
   wake() {
+    if (this.c?.state !== 'running') this.woken = performance.now();
     if (this.c) { if (this.c.state !== 'running') this.resume(); return; }
     try {
       // An iPhone mutes web sound with the silent switch unless the page says that it plays media.
@@ -23,6 +24,9 @@ export class Sound {
     } catch { /* not offered here */ }
     try { this.build(); this.resume(); } catch { this.c = null; }
   }
+  private woken = -1e9;
+  /** One-shots start only while the sound runs, or is just waking up. While it is stopped its clock stands still, and they would all go off together when it returns. */
+  get live() { return !!this.c && (this.c.state === 'running' || performance.now() - this.woken < 400); }
   private resume() { void this.c?.resume().catch(() => {}); void this.keeper?.play().catch(() => {}); }
   /** Quiet while the page is out of sight. */
   sleep(on: boolean) { if (!this.c) return; if (on) { void this.c.suspend().catch(() => {}); this.keeper?.pause(); } else this.resume(); }
@@ -51,12 +55,12 @@ export class Sound {
     this.motor!.set(engine, rpm, load, run);
     set(this.tyres.gain, run ? Math.min(0.12, v * 0.045) : 0); set(this.brakes.gain, run && v > 0.08 ? Math.min(0.2, brake * 0.3) * Math.min(1, v * 1.2) : 0, 0.06);
   }
-  private hit(freq: number, len: number, vol: number, type: OscillatorType = 'triangle') { if (!this.c) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len); o.connect(g).connect(this.out!); o.start(t); o.stop(t + len); }
+  private hit(freq: number, len: number, vol: number, type: OscillatorType = 'triangle') { if (!this.c || !this.live) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len); o.connect(g).connect(this.out!); o.start(t); o.stop(t + len); }
   clunk(v: number) { const k = Math.min(1, v * 2.5); this.hit(190, 0.12, 0.08 + 0.3 * k, 'square'); this.hit(1250, 0.2, 0.05 + 0.1 * k); }
   private rang = { t: -9, v: 0 }; private grit: AudioBuffer | null = null;
   /** The slack ran out and steel met steel. `v` is the speed at which the rings met, in m/s, and `long` the length of the bar: a longer bar rings lower. A soft take-up is a tick, a hard one a clang. */
   clang(v: number, long: number) {
-    if (!this.c) return; const c = this.c, t = c.currentTime, k = Math.min(1, Math.max(0, v - 0.03) / 0.22), r = this.rang; if (k <= 0 || t - r.t < 0.3 && v < r.v * 1.3) return; this.rang = { t, v };
+    if (!this.c || !this.live) return; const c = this.c, t = c.currentTime, k = Math.min(1, Math.max(0, v - 0.03) / 0.22), r = this.rang; if (k <= 0 || t - r.t < 0.3 && v < r.v * 1.3) return; this.rang = { t, v };
     const loud = 0.7 * k ** 1.5, f = 560 / Math.sqrt(Math.max(1, long / 2)) * (0.94 + 0.12 * k), ring = (hz: number, vol: number, len: number) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = hz; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.0003, t + len); o.connect(g).connect(this.out!); o.start(t); o.stop(t + len); };
     // The ways a free steel bar rings, and the shorter, higher ring of the hook. The harder the hit, the more of the high ones.
     [1, 2.76, 5.4, 8.93].forEach((m, i) => ring(f * m, loud * [0.5, 0.55, 0.42 * k, 0.26 * k * k][i], (0.95 - i * 0.17) * (0.35 + 0.65 * k))); ring(1870, loud * 0.35, 0.16 + 0.3 * k); ring(1893, loud * 0.3, 0.16 + 0.26 * k);
@@ -68,6 +72,14 @@ export class Sound {
   /** One cough of a tired engine. */ cough() { this.hit(95 + Math.random() * 40, 0.16, 0.3, 'square'); this.hit(430 + Math.random() * 160, 0.1, 0.16, 'sawtooth'); }
   /** It gives up: three sinking thumps and a sigh. */ dies() { [0, 170, 380].forEach((t, i) => setTimeout(() => this.hit(300 - i * 70, 0.2, 0.26 - i * 0.05, 'sawtooth'), t)); setTimeout(() => this.hit(620, 0.7, 0.09), 620); }
   /** The starter turning it over. */ crank() { for (let i = 0; i < 6; i++) setTimeout(() => this.hit(210 + (i % 2) * 60, 0.12, 0.2, 'sawtooth'), i * 170); }
+  /** A referee's whistle: two close tones that beat, chopped by the pea inside. Long means stop, short means you are still rolling. */
+  whistle(long: boolean) {
+    if (!this.c) return; const c = this.c, t = c.currentTime, len = long ? 0.75 : 0.18, g = c.createGain(), pea = c.createOscillator(), depth = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.1, t + 0.02); g.gain.setValueAtTime(0.1, t + len - 0.05); g.gain.linearRampToValueAtTime(0.0001, t + len);
+    pea.frequency.value = 38; depth.gain.value = 0.05; pea.connect(depth).connect(g.gain); pea.start(t); pea.stop(t + len); g.connect(this.out ?? c.destination); for (const f of [2650, 2890]) { const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f * 0.93, t); o.frequency.linearRampToValueAtTime(f, t + 0.05); o.connect(g); o.start(t); o.stop(t + len); }
+  }
+  /** The headset clicking: the person in the cockpit has done it. */
+  radio() { this.hit(1900, 0.03, 0.05, 'square'); this.hit(900, 0.09, 0.04, 'square'); }
+  /** A boot coming down: on the ramp, or on the floor of the tug, which rings a little. */ boot(tug = false) { this.hit(tug ? 105 : 82, 0.09, 0.22); this.hit(tug ? 640 : 380, 0.05, tug ? 0.07 : 0.05); }
   shift() { this.hit(420, 0.06, 0.12, 'square'); }
   snap() { this.hit(2400, 0.09, 0.3, 'square'); this.hit(140, 0.25, 0.4); }
   thud(v: number) { const k = Math.min(0.6, 0.25 + v); this.hit(80, 0.35, k); this.hit(430, 0.16, k * 0.6, 'square'); }

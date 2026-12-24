@@ -1,7 +1,7 @@
 import type { Look } from '../looks.ts';
 
 export const c560: Look = {
-  source: 'Nose, wrap-round windshield, side windows, cabin windows, wing, tail and thrust reversers measured off a photo of a Citation V in flight, corrected for a view from 23 degrees below. Wheelbase, height on the gear, nose gear and doors are estimates.',
+  source: 'Nose, wrap-round windshield, side windows, cabin windows, wing, tail and thrust reversers measured off a photo of a Citation V in flight, corrected for a view from 23 degrees below. Width of the nose from above comes from a simulator model of the related Citation Bravo, and matches the same photo. Wheelbase, height on the gear, nose gear and doors are estimates.',
   base: '#f8f8f6', belly: '#2e5a88', stripe: '#2e5a88', tail: '#f8f8f6', bellyLine: { y: 0.98, from: 3.2, full: 7 },
   stripes: [{ color: '#2e5a88', from: 0.9, to: 14, y: [1.24, 1.86], h: [0.05, 0.2], ease: 1.9 }, { color: '#8fa9bf', from: 1.2, to: 14, y: [1.13, 1.68], h: [0.025, 0.06], ease: 1.9 }],
   panes: [
@@ -16,4 +16,5 @@ export const c560: Look = {
   edges: { wing: 'boot', tail: 'boot', from: 0.985, depth: 0.05 }, flaps: { from: 0.4, u: 0.76, cuts: [0.28] },
   dorsal: { from: 10.6, up: 0.36 },
   fairings: [],
+  schemes: [{ '#2e5a88': '#6f2232', '#8fa9bf': '#c2a878' }, { '#2e5a88': '#2b2f35', '#8fa9bf': '#b98f3c' }, { '#f8f8f6': '#e8e3d6', '#2e5a88': '#2f4a40', '#8fa9bf': '#b5a26a' }],
 };

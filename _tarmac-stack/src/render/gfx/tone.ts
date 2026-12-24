@@ -17,3 +17,9 @@ export function toned(c: THREE.Color) {
 }
 /** A face without a direction has no light to work out, and one such pixel spreads as a black patch through the mirrored picture and the glow. It takes a plain shade of its own colour instead. */
 THREE.ShaderChunk.opaque_fragment = 'if (!(dot(outgoingLight, vec3(1.)) < 6e4)) outgoingLight = min(diffuseColor.rgb, vec3(1.)) * .4;\n' + THREE.ShaderChunk.opaque_fragment;
+/** Smooth wet paint throws the sun, or the ramp lamps at night, back so hard that the glow round it hid the aircraft. The glint keeps its shape and its place, and stops at a brightness that suits the light it comes from. */
+THREE.ShaderChunk.lights_fragment_end += /* glsl */`
+#if NUM_DIR_LIGHTS > 0
+{ vec3 glare = reflectedLight.directSpecular; float most = clamp(max(directionalLights[0].color.r, directionalLights[0].color.b) * .45, .3, 1.6); reflectedLight.directSpecular = glare / (1. + max(glare.r, max(glare.g, glare.b)) / most); }
+#endif
+`;

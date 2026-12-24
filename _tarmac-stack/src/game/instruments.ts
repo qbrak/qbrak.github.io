@@ -4,7 +4,7 @@ const INK = '#f4f2ea', DIM = '#a9aca6', GO = '#4fd17f', WARN = '#ffc62b', STOP =
 /** The same readings in words, for the folded panel. `near` is the ring to hook when it is close enough to line up. */
 export function readings(bar: Towbar | null, spinning: boolean) {
   const max = bar?.limit.max ?? rad(60), turn = Math.abs(bar?.limit.angle ?? 0), warn = Math.min(rad(15), max * 0.25), on = !!bar?.hooked, ring = bar && !on ? bar.closestRing : null, near = ring && ring.off < 0.6 ? ring : null;
-  const state = near ? (near.opening <= 0 ? 'Line up' : `Hole ${Math.floor(near.opening * 1000)}, needs ${Math.round(bar!.tug.spec.pintle * 1000)}`) : !on ? 'Not hooked' : bar!.aligning ? 'Hooking up' : spinning ? 'Wheels slipping' : Math.abs(bar!.force) <= 1 ? 'Slack' : bar!.axial > 0 ? 'Pulling' : 'Pushing';
+  const state = near ? (near.fits ? 'Lined up' : 'Not lined up yet') : !on ? 'Not hooked' : bar!.aligning ? 'Hooking up' : spinning ? 'Wheels slipping' : Math.abs(bar!.force) <= 1 ? 'Slack' : bar!.axial > 0 ? 'Pulling' : 'Pushing';
   // The second limit: how far the tug is folded against the bar. A triangle bar has only that one, and the dial shows it already.
   const fold = on && !bar!.aircraft.triangle ? Math.abs(bar!.tugAngle) : 0, tight = fold > FOLD * 0.6 && fold / FOLD > turn / max;
   const load = on ? Math.abs(bar!.axial) / bar!.spec.pinAxial : 0;

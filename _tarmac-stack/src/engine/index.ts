@@ -7,3 +7,4 @@ export * from './world.ts';
 export * from './zone.ts';
 export * from './predict.ts';
 export * from './stack.ts';
+export * from './door.ts';

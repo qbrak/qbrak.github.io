@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { driverAsset, type DriverAsset } from './driver-asset.ts';
 import { Cockpit, WHEEL } from './cockpit.ts';
 import { Mind, type Scene } from './driver-mind.ts';
+import { board, climb, type Stance } from './climb.ts';
 export { loadDriver } from './driver-asset.ts';
 export type { Scene as DriverScene } from './driver-mind.ts';
 
@@ -23,8 +24,10 @@ type Side = 'L' | 'R';
 interface Shape { finger: [number, number, number]; spread: number; thumb: [number, number, number]; tuck: number }
 const OPEN: Shape = { finger: [0.12, 0.2, 0.12], spread: 0.1, thumb: [0, 0, 0], tuck: 0 }, GRIP: Shape = { finger: [0.72, 1.12, 0.62], spread: 0, thumb: [0.12, 0.34, 0.42], tuck: 0.6 };
 const FIST: Shape = { finger: [1.3, 1.62, 0.95], spread: -0.02, thumb: [-0.38, -0.25, -0.35], tuck: -0.25 };
+/** Smallest angle between the fingers and the rim. */ const SLANT = 0.95; /** How far the palm leans over the rim, low on the wheel and at the top. */ const TILT = [0.3, 1.25];
+/** Flesh between bone and rim for each finger joint, and how far each will bend. */ const FLESH = [0.0115, 0.0095, 0.008], BEND = [[0.2, 1.45], [0.3, 1.8], [0.3, 1.15]], THUMB = [[-0.5, 0.6], [-0.2, 0.7], [-0.1, 0.8], [-0.5, 1.3], [-0.7, 0.7]];
 class Hand {
-  /** Where this hand holds the rim, as an angle fixed to the wheel. 0 is the driver's right, a quarter turn is the top. */ hold: number; free = 0; from = 0; to = 0; away = 0; grip = 1; pos = V(); rot = Q();
+  /** Where this hand holds the rim, as an angle fixed to the wheel. 0 is the driver's right, a quarter turn is the top. */ hold: number; free = 0; from = 0; to = 0; away = 0; grip = 1; pos = V(); rot = Q(); /** Angle between the fingers and the rim. */ cross = Math.PI / 2; /** Which way the forearm points, a moment ago. */ readonly fore = V(0.7, 0.4, 0); /** Bends that close each finger on the rim, for every slant. */ readonly grips: number[][][] = [];
   readonly F: THREE.Vector3; readonly N: THREE.Vector3; readonly crook: THREE.Vector3; readonly bend: THREE.Vector3; /** Which way the thumb points in a thumbs up, before the hand turns. */ readonly thumb: THREE.Vector3;
   constructor(readonly s: Side, readonly home: number, h: (n: string) => THREE.Vector3) {
     this.hold = home; const w = h('hand' + s), k = h('f31' + s); this.F = k.clone().sub(w).normalize(); const across = h('f21' + s).sub(h('f51' + s)); this.N = s === 'R' ? across.clone().cross(this.F) : this.F.clone().cross(across); this.N.normalize();
@@ -44,6 +47,7 @@ export class DriverMesh {
   readonly mind = new Mind();
   /** Overrides, for cards: a point to look at, and a mood. */ lookAt: THREE.Vector3 | null = null; mood: Mood | null = null;
   /** The driver's eyes, in the driver's own frame: the place for a point-of-view camera. */ readonly eye = V(0.1, 0.8, 0);
+  /** Getting off or on: 0 sitting, 1 standing beside the tug, null when the driver just drives. */ climb: number | null = null; /** Which of the two. */ boarding = false; /** Fit the movements to a tug: the seat above the ground, and the near edge of the hood ahead of the seat. */ fit(high: number, hood: number) { this.moves = [climb(high), board(high, hood)]; } private moves = [climb(0.75), board(0.75)]; private st: Stance | null = null;
   private a: DriverAsset; private bones: THREE.Bone[] = []; private at = new Map<string, number>(); private rest: THREE.Vector3[] = []; private wp: THREE.Vector3[] = []; private wq: THREE.Quaternion[] = [];
   private faces: THREE.SkinnedMesh[] = []; private headParts: THREE.Object3D[] = []; private hands: Record<Side, Hand>; private face: Record<string, number> = {}; private legs: Record<Side, number> = { L: 0, R: 0 };
   private head = { yaw: 0, pitch: 0, vy: 0, vp: 0 }; private gaze = { yaw: 0, pitch: 0 }; private twist = 0; private blink = { next: 2, t: 9 }; private time = 0; private sway = { x: 0, z: 0, vx: 0, vz: 0, last: 0, yaw: 0 }; private thumb = 0; private thumbOn = false; private shift = 9; private wheel = 0; private rate = 0;
@@ -58,7 +62,7 @@ export class DriverMesh {
     add('clothes', 'clothes', true, false); add('shoes', 'shoes', true, false); add('vest', 'vest', true, false);
     const set = defenders(a), hb = this.bones[this.i('head')]; set.position.copy(this.rest[this.i('head')]).negate(); hb.add(set); this.headParts.push(set);
     const h = (n: string) => this.rest[this.i(n)].clone();
-    this.hands = { L: new Hand('L', Math.PI - 0.22, h), R: new Hand('R', 0.22, h) }; for (const k of a.morphs) this.face[k] = 0;
+    this.hands = { L: new Hand('L', Math.PI - 0.22, h), R: new Hand('R', 0.22, h) }; for (const q of [this.hands.L, this.hands.R]) for (let i = 0; i <= 8; i++) q.grips.push(this.close(q, SLANT + (Math.PI - 2 * SLANT) * i / 8)); for (const k of a.morphs) this.face[k] = 0;
     this.trim(); for (let i = 0; i < 40; i++) this.update(0.05);
   }
   private i(n: string) { const i = this.at.get(n); if (i === undefined) throw new Error('No bone ' + n); return i; }
@@ -91,15 +95,16 @@ export class DriverMesh {
   }
 
   update(dt: number) {
-    dt = Math.min(dt, 0.1); this.time += dt; const s = this.scene, t = this.time, w = this.mind.update(dt, s, this.wp[this.i('head')]);
+    dt = Math.min(dt, 0.1); this.time += dt; const s = this.scene, t = this.time, w = this.mind.update(dt, s, this.wp[this.i('head')]), c = this.st = this.climb === null ? null : this.moves[+this.boarding](this.climb), on = c ? 1 - c.away : 1, own = c?.yaw ?? 0;
     // Steering wheel, geared down from the road wheels.
     const wheel = s.steer * WHEEL.ratio; this.rate += ((dt > 0 ? (wheel - this.wheel) / dt : 0) - this.rate) * damp(18, dt); this.wheel = wheel; this.cockpit.update(this.wheel, s);
     // The body lags behind the tug: back when it pulls away, outwards in a turn, with the engine's shake through the seat.
     if (dt > 0) { const acc = clamp((s.speed - this.sway.last) / dt, -3, 3); this.sway.last = s.speed; const o = this.sway, side = clamp(s.speed * s.speed * Math.tan(s.steer) / 1.8, -3, 3); o.vx += (-acc * 0.02 - o.x) * 90 * dt - o.vx * 11 * dt; o.x += o.vx * dt; o.vz += (side * 0.035 - o.z) * 90 * dt - o.vz * 11 * dt; o.z += o.vz * dt; }
-    const roll = Math.min(1, Math.abs(s.speed) / 2), shake = 0.0006 + 0.0016 * roll, bx = Math.sin(t * 61) * shake * 0.4, by = Math.sin(t * 47) * shake + Math.sin(t * 9.1) * 0.003 * roll, breath = Math.sin(t * 1.55);
-    this.look(dt, this.lookAt ?? w.point, w.quick);
-    const yaw = this.twist, lean = 0.11 - this.sway.x * 1.6 + w.lean, side = this.sway.z, E = (y: number, z: number, x: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YZX'));
-    this.put('hips', E(yaw * 0.12, lean + 0.05, side * 0.3)); this.wp[0].set(bx, HIP + by + this.rest[0].y, 0); this.put('spine', E(yaw * 0.45, lean * 0.55 - 0.02, side * 0.7)); this.put('chest', E(yaw, lean * 0.2 - 0.07 + breath * 0.006, side));
+    const roll = Math.min(1, Math.abs(s.speed) / 2), shake = (0.0006 + 0.0016 * roll) * on, bx = Math.sin(t * 61) * shake * 0.4, by = Math.sin(t * 47) * shake + Math.sin(t * 9.1) * 0.003 * roll, breath = Math.sin(t * 1.55);
+    this.look(dt, c && c.away > 0 ? t2.set(...c.look).clone() : this.lookAt ?? w.point, w.quick);
+    const yaw = this.twist, bend = c?.lean ?? 0, lean = (0.11 - this.sway.x * 1.6 + w.lean) * on, side = this.sway.z * on + (c?.side ?? 0), sit = on, E = (y: number, z: number, x: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YZX'));
+    this.put('hips', E(own + (yaw - own) * 0.12, lean + 0.05 * sit + bend * 0.7, side * 0.3)); if (c) this.wp[0].set(c.hip[0] + bx, c.hip[1] + by * sit, c.hip[2]); else this.wp[0].set(bx, HIP + by + this.rest[0].y, 0);
+    this.put('spine', E(own + (yaw - own) * 0.45, lean * 0.55 - 0.02 * sit + bend, side * 0.7)); this.put('chest', E(yaw, lean * 0.2 - 0.07 * sit - 0.03 * (1 - sit) + bend * 1.1 + breath * 0.006, side));
     const h = this.head; this.put('neck', E(yaw + (h.yaw - yaw) * 0.42, 0.0 + h.pitch * 0.35 - 0.06, side * 0.6 - (h.yaw - yaw) * 0.05)); this.put('head', E(h.yaw, h.pitch, side * 0.3 + w.tilt - this.gaze.yaw * 0.06 + Math.sin(t * 0.7) * 0.012));
     for (const e of ['eyeL', 'eyeR']) { const k = e === 'eyeL' ? -1 : 1; this.put(e, E(h.yaw + this.gaze.yaw + k * w.cross, h.pitch + this.gaze.pitch, 0)); }
     this.eye.copy(this.wp[this.i('eyeL')]).add(this.wp[this.i('eyeR')]).multiplyScalar(0.5);
@@ -111,7 +116,7 @@ export class DriverMesh {
   /** Eyes jump first, the head follows, and the shoulders come round for anything far behind. */
   private look(dt: number, point: THREE.Vector3, quick: number) {
     const e = this.eye, dx = point.x - e.x, dy = point.y - e.y, dz = point.z - e.z, ty = Math.atan2(-dz, dx), tp = Math.atan2(dy, Math.hypot(dx, dz)), h = this.head; let yaw = ty; if (Math.abs(ty) > 2.6 && ty * h.yaw < 0) yaw = Math.sign(h.yaw) * 2.6;
-    yaw = clamp(yaw, -2.05, 2.05); const tw = Math.sign(yaw) * Math.max(0, Math.abs(yaw) - 0.75) * 0.52; this.twist += (tw - this.twist) * damp(3.2, dt);
+    yaw = clamp(yaw, -2.05, 2.05); const own = this.st?.yaw ?? 0, off = yaw - own, tw = own + Math.sign(off) * Math.max(0, Math.abs(off) - 0.75) * 0.52; this.twist += (tw - this.twist) * damp(this.st ? 14 : 3.2, dt);
     const want = clamp(Math.sign(yaw) * Math.max(0, Math.abs(yaw) - 0.12) * 0.86, this.twist - 1.3, this.twist + 1.3), wp = clamp(tp * 0.62, -0.62, 0.45), k = 70 * quick, c = 2 * Math.sqrt(k) * 0.92, n = Math.max(1, Math.ceil(dt / 0.016)), q = dt / n;
     for (let i = 0; i < n; i++) { h.vy += ((want - h.yaw) * k - h.vy * c) * q; h.yaw += h.vy * q; h.vp += ((wp - h.pitch) * k - h.vp * c) * q; h.pitch += h.vp * q; }
     const gy = clamp(yaw - h.yaw, -0.62, 0.62), gp = clamp(tp - h.pitch, -0.42, 0.32), jump = Math.abs(gy - this.gaze.yaw) + Math.abs(gp - this.gaze.pitch); if (jump > 0.45 && this.blink.t > 0.6) this.blink.next = Math.min(this.blink.next, 0.02);
@@ -121,21 +126,54 @@ export class DriverMesh {
   /** Each hand rides its patch of rim until the reach runs out, then lifts, swings back and takes a new hold. One hand always holds. */
   private steerHands(dt: number) {
     const L = this.hands.L, R = this.hands.R, dir = Math.sign(this.rate), fast = Math.abs(this.rate); this.thumb = clamp(this.thumb + (this.thumbOn ? dt : -dt) * 2.4, 0, 1); this.shift += dt;
-    const lever = this.shift < 0.95 ? ease(clamp(Math.min(this.shift / 0.3, (0.95 - this.shift) / 0.3), 0, 1)) : 0;
+    const st = this.st, lever = this.shift < 0.95 ? ease(clamp(Math.min(this.shift / 0.3, (0.95 - this.shift) / 0.3), 0, 1)) : 0;
     for (const h of [L, R]) {
       const o = h === L ? R : L, sgn = h === R ? 1 : -1, up = (h.hold + this.wheel - h.home) * sgn, busy = o.free > 0 || o.away > 0.02;
-      if (h.free > 0) { h.free = Math.max(0, h.free - dt / clamp(0.36 - fast * 0.03, 0.2, 0.36)); const k = ease(1 - h.free); h.hold = h.from + (h.to - this.wheel - h.from) * k; }
+      if (st) { h.free = 0; if (h === R) h.hold = st.rim - this.wheel; }
+      else if (h.free > 0) { h.free = Math.max(0, h.free - dt / clamp(0.36 - fast * 0.03, 0.2, 0.36)); const k = ease(1 - h.free); h.hold = h.from + (h.to - this.wheel - h.from) * k; }
       else {
         const end = up > 1.0 || up < -0.75, home = fast < 0.08 && Math.abs(up) > 0.42; if ((end || home) && !busy) { h.free = 1; h.from = h.hold; h.to = h.home + sgn * (end && fast > 0.4 ? -dir * sgn * 0.55 : 0); }
         // Out of reach with the other hand in the air: let the rim slide through.
         if (up > 1.25) h.hold = h.home + sgn * 1.25 - this.wheel; if (up < -1.0) h.hold = h.home - sgn - this.wheel;
       }
       h.away = h === R ? lever : ease(this.thumb); if (h.away > 0.98) h.hold = h.home - this.wheel;
-      const lift = Math.sin(Math.PI * h.free), a = h.hold + this.wheel, W = this.cockpit, r = W.right.clone().multiplyScalar(Math.cos(a)).addScaledVector(W.up, Math.sin(a)), b = 0.62, d = r.clone().multiplyScalar(Math.cos(b)).addScaledVector(W.axis, Math.sin(b)), F = r.clone().multiplyScalar(Math.sin(b)).addScaledVector(W.axis, -Math.cos(b)), at = W.centre.clone().addScaledVector(r, WHEEL.radius).addScaledVector(d, lift * 0.055);
-      // Wrists don't follow the rim all the way round.
-      turn(h.F, h.N, F, d.clone().negate(), h.rot); h.pos.copy(at).sub(h.crook.clone().applyQuaternion(h.rot)); h.grip = 1 - lift;
+      const lift = Math.sin(Math.PI * h.free), a = h.hold + this.wheel, W = this.cockpit, r = W.right.clone().multiplyScalar(Math.cos(a)).addScaledVector(W.up, Math.sin(a)), T = W.up.clone().multiplyScalar(Math.cos(a)).addScaledVector(W.right, -Math.sin(a));
+      // Low on the rim the palm lies against its outside with the thumb on top, near the top it comes down on it from above. The fingers cross the rim at a slant, towards where the forearm points, as far as a wrist will bend.
+      const fore = h.fore.lerp(t3.copy(this.wp[this.i('hand' + h.s)]).sub(this.wp[this.i('foreA' + h.s)]).normalize(), damp(14, dt)), b = TILT[0] + (TILT[1] - TILT[0]) * ease(clamp(Math.sin(a), 0, 1)), d = r.clone().multiplyScalar(Math.cos(b)).addScaledVector(W.axis, Math.sin(b)), over = r.clone().multiplyScalar(Math.sin(b)).addScaledVector(W.axis, -Math.cos(b));
+      const cross = clamp(Math.acos(clamp(fore.dot(T) / Math.max(0.2, fore.length()), -1, 1)), SLANT, Math.PI - SLANT), F = T.clone().multiplyScalar(Math.cos(cross)).addScaledVector(over, Math.sin(cross)), at = W.centre.clone().addScaledVector(r, WHEEL.radius).addScaledVector(d, lift * 0.055);
+      turn(h.F, h.N, F, d.clone().negate(), h.rot); h.cross = h.s === 'R' ? cross : Math.PI - cross; h.pos.copy(at).sub(h.crook.clone().applyQuaternion(h.rot)); h.grip = 1 - lift;
       if (h.away > 0) { const q = Q(), p = V(); if (h === L) { turn(h.thumb, h.F, V(0.1, 1, 0.08), V(0.42, 0, 0.9), q); p.set(0.31, 0.47, -0.27); } else { turn(h.F, h.N, V(0.75, -0.62, -0.1), V(-0.55, -0.8, -0.1), q); p.copy(W.knob).sub(h.crook.clone().applyQuaternion(q)); } const k = h.away; h.pos.lerp(p, k); h.pos.x -= Math.sin(Math.PI * k) * 0.05; h.pos.y += Math.sin(Math.PI * k) * 0.03; h.rot.slerp(q, k); }
+      if (st && st.free[h.s] > 0) this.letGo(h, st);
     }
+  }
+  /** A hand off the wheel: held out for balance, then down beside the body with the fingers slack. */
+  private letGo(h: Hand, c: Stance) {
+    const k = h.s === 'R' ? 1 : -1, w = c.free[h.s], z = c.rest[h.s], chest = this.wq[this.i('chest')], sh = V(-0.0, 0.45, k * 0.19).sub(this.rest[this.i('chest')]).applyQuaternion(chest).add(this.wp[this.i('chest')]), up = Q().setFromAxisAngle(V(0, 1, 0), this.twist);
+    const p = V(0.27, -0.27, k * 0.17).lerp(V(0.055, -0.475, k * 0.075), z).applyQuaternion(up).add(sh), q = turn(h.F, h.N, V(0.75, -0.45, k * 0.15).lerp(V(0.2, -1, 0), z).applyQuaternion(up), V(-0.1, -0.5, -k * 0.8).lerp(V(-0.12, 0, -k), z).applyQuaternion(up), Q());
+    let flat = 0; if (c.prop && h.s === 'L' && c.prop.on > 0) { /* The palm flat on the hood, fingers ahead and a little inwards. */ flat = c.prop.on; p.lerp(t3.set(...c.prop.at).add(t2.set(-0.09, 0.045, 0)), flat); p.y += Math.sin(Math.PI * flat) * 0.05; q.slerp(turn(h.F, h.N, V(1, -0.06, 0.3), V(-0.1, -1, 0), Q()), flat); }
+    h.pos.lerp(p, w); h.rot.slerp(q, w); h.grip = 1 - (0.62 + 0.38 * flat) * w; h.away = Math.max(h.away, w);
+  }
+  /** How far each finger bends to lie against a rim that runs through the hand at this angle: [knuckle, middle, tip] for the fingers, and [knuckle, middle, tip, tuck, sweep] for the thumb, at index 1. */
+  private close(h: Hand, cross: number) {
+    const c = h.crook, w = this.rest[this.i('hand' + h.s)], k = h.s === 'R' ? 1 : -1, T = h.F.clone().multiplyScalar(Math.cos(cross)).addScaledVector(h.bend, Math.sin(cross) * k), one = Q(), out: number[][] = [];
+    /** Distance of a point of the hand from the middle of the rim. */ const off = (p: THREE.Vector3) => { t1.copy(p).sub(c); return t1.addScaledVector(T, -t1.dot(T)).length(); };
+    for (let f = 1; f <= 5; f++) {
+      const at = [1, 2, 3].map(j => this.rest[this.i(`f${f}${j}${h.s}`)]), next = at[1].clone().sub(at[0]).normalize(), bones = [at[1].clone().sub(at[0]), at[2].clone().sub(at[1]), at[2].clone().sub(at[1]).multiplyScalar(0.8)], p = at[0].clone().sub(w);
+      if (f === 1) {
+        // The thumb lies along the near side of the rim. Feel for the easiest way to get it there.
+        const hinge = next.clone().cross(h.N).normalize(), way = T.clone().multiplyScalar(Math.sign(T.dot(h.F)) || 1), v = [...GRIP.thumb, GRIP.tuck, 0];
+        const cost = (v: number[]) => { const q = Q().setFromAxisAngle(h.N, v[4]).multiply(one.setFromAxisAngle(h.F, k * v[3])), at = p.clone(); let e = 0; for (let j = 0; j < 3; j++) { q.multiply(one.setFromAxisAngle(hinge, v[j])); const d = bones[j].clone().applyQuaternion(q); if (j) { for (const u of [0.5, 1]) e += ((off(t2.copy(at).addScaledVector(d, u)) - WHEEL.rim - 0.0105) / 0.004) ** 2; e += 2.5 * (1 - d.dot(way) / d.length()); } at.add(d); } return e + v.reduce((a, x) => a + x * x, 0) * 0.5; };
+        let best = cost(v); for (let step = 0.2; step > 0.01; step *= 0.6) for (let n = 0; n < 6; n++) for (let j = 0; j < 5; j++) for (const g of [-step, step]) { const old = v[j]; v[j] = clamp(old + g, THUMB[j][0], THUMB[j][1]); const e = cost(v); if (e < best) best = e; else v[j] = old; } out[1] = v; continue;
+      }
+      // The others close joint by joint until each touches.
+      const hinge = h.bend.clone().addScaledVector(next, -h.bend.dot(next)).normalize(), turned = Q(), v = [0, 0, 0];
+      for (let j = 0; j < 3; j++) {
+        const start = turned.clone(), gap = () => { turned.copy(start).multiply(one.setFromAxisAngle(hinge, v[j])); return Math.min(...(j ? [0.65, 0.85, 1] : [0.35, 0.6, 0.85, 1]).map(u => off(t2.copy(bones[j]).multiplyScalar(u).applyQuaternion(turned).add(p)))); };
+        v[j] = BEND[j][0]; while (gap() > WHEEL.rim + FLESH[j] && v[j] < BEND[j][1]) v[j] += 0.03; p.add(bones[j].clone().applyQuaternion(turned));
+      }
+      out[f] = v;
+    }
+    return out;
   }
   private arm(s: Side) {
     const h = this.hands[s], k = s === 'R' ? 1 : -1, chest = this.wq[this.i('chest')], sh = V(), goal = h.pos;
@@ -149,19 +187,20 @@ export class DriverMesh {
     const i = this.i('hand' + s); this.wp[i].copy(this.wp[this.i('foreA' + s)]).add(r.f0.clone().applyQuaternion(r.lower)); this.fingers(h);
   }
   private fingers(h: Hand) {
-    const fist = h.s === 'L' ? this.thumb : 0, m = (o: number, g: number, f: number) => { const a = o + (g - o) * h.grip; return a + (f - a) * fist; }, across = h.bend, q = Q(), k = h.s === 'R' ? 1 : -1;
+    const g = (h.cross - SLANT) / (Math.PI - 2 * SLANT) * (h.grips.length - 1), g0 = clamp(Math.floor(g), 0, h.grips.length - 2), held = (f: number, j: number) => { const a = h.grips[g0][f][j], v = a + (h.grips[g0 + 1][f][j] - a) * (g - g0), plain = f > 1 ? GRIP.finger[j] : j < 3 ? GRIP.thumb[j] : j === 3 ? GRIP.tuck : 0; return v + (plain - v) * h.away; }, fist = h.s === 'L' ? this.thumb : 0, m = (o: number, g: number, f: number) => { const a = o + (g - o) * h.grip; return a + (f - a) * fist; }, across = h.bend, q = Q(), k = h.s === 'R' ? 1 : -1;
     for (let f = 1; f <= 5; f++) {
       let turnBy = Q(); const base = this.i(`f${f}1${h.s}`), next = this.rest[this.i(`f${f}2${h.s}`)].clone().sub(this.rest[base]).normalize();
-      if (f === 1) { const tuck = m(OPEN.tuck, GRIP.tuck, FIST.tuck); turnBy.setFromAxisAngle(h.F, k * tuck); const hinge = next.clone().cross(h.N).normalize(); for (let j = 0; j < 3; j++) { q.setFromAxisAngle(hinge, m(OPEN.thumb[j], GRIP.thumb[j], FIST.thumb[j])); turnBy = turnBy.clone().multiply(q); this.put(`f1${j + 1}${h.s}`, h.rot.clone().multiply(turnBy)); } continue; }
+      if (f === 1) { const tuck = m(OPEN.tuck, held(1, 3), FIST.tuck); turnBy.setFromAxisAngle(h.N, m(0, held(1, 4), 0)).multiply(q.setFromAxisAngle(h.F, k * tuck)); const hinge = next.clone().cross(h.N).normalize(); for (let j = 0; j < 3; j++) { q.setFromAxisAngle(hinge, m(OPEN.thumb[j], held(1, j), FIST.thumb[j])); turnBy = turnBy.clone().multiply(q); this.put(`f1${j + 1}${h.s}`, h.rot.clone().multiply(turnBy)); } continue; }
       const hinge = across.clone().addScaledVector(next, -across.dot(next)).normalize(), spread = (f - 3.4) * m(OPEN.spread, GRIP.spread, FIST.spread) * 0.8, more = 1 + (f - 3) * 0.035; turnBy.setFromAxisAngle(h.N, -k * spread * 0.4);
-      for (let j = 0; j < 3; j++) { q.setFromAxisAngle(hinge, m(OPEN.finger[j], GRIP.finger[j], FIST.finger[j]) * more); turnBy = turnBy.clone().multiply(q); this.put(`f${f}${j + 1}${h.s}`, h.rot.clone().multiply(turnBy)); }
+      for (let j = 0; j < 3; j++) { q.setFromAxisAngle(hinge, m(OPEN.finger[j] * more, held(f, j), FIST.finger[j] * more)); turnBy = turnBy.clone().multiply(q); this.put(`f${f}${j + 1}${h.s}`, h.rot.clone().multiply(turnBy)); }
     }
   }
   /** Right foot works the pedals, left foot rests on the plate. */
   private leg(s: Side, c: Scene, dt: number) {
-    const k = s === 'R' ? 1 : -1, press = s === 'R' ? Math.max(Math.abs(c.drive), c.brake) : 0; this.legs[s] += (press - this.legs[s]) * damp(9, dt); const p = this.legs[s], hips = this.wq[0], W = this.cockpit, pitch = s === 'R' ? 0.62 - p * 0.3 : 0.4, heel = V(s === 'R' ? 0.6 : 0.575, W.floor + 0.004, k * (s === 'R' ? 0.15 : 0.17)), rot = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -k * 0.13, pitch, 'YZX'));
+    const k = s === 'R' ? 1 : -1, press = s === 'R' ? Math.max(Math.abs(c.drive), c.brake) : 0; this.legs[s] += (press - this.legs[s]) * damp(9, dt); const p = this.legs[s], hips = this.wq[0], W = this.cockpit, pitch = s === 'R' ? 0.62 - p * 0.3 : 0.4, heel = V(s === 'R' ? 0.6 : 0.575, W.floor + 0.004, k * (s === 'R' ? 0.15 : 0.17)), rot = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -k * 0.13, pitch, 'YZX')), knee = V(0.35, 1, k * 0.34), st = this.st;
+    if (st) { const f = st.feet[s], e = st.away, y = st.yaw * 0.6 + f.yaw * 0.4; rot.slerp(Q().setFromEuler(new THREE.Euler(0, f.yaw, f.pitch, 'YZX')), e); heel.lerp(t2.set(...f.heel), e); /* On its toes a foot turns about the ball, not the heel. */ if (f.pitch < 0) heel.y += Math.sin(-f.pitch) * 0.17 * e; knee.lerp(V(Math.cos(y), st.knee, -Math.sin(y) + k * 0.1), e); }
     // The ankle, from the heel resting on the floor.
-    const goal = heel.clone().add(V(0.052, 0.088, 0).applyQuaternion(rot)), hip = this.put('thighA' + s, hips), r = this.reach(hip.clone(), 'thighA' + s, 'shin' + s, 'foot' + s, goal, V(0.35, 1, k * 0.34), Z.clone().negate());
+    const goal = heel.clone().add(V(0.052, 0.088, 0).applyQuaternion(rot)), hip = this.put('thighA' + s, hips), r = this.reach(hip.clone(), 'thighA' + s, 'shin' + s, 'foot' + s, goal, knee, Z.clone().negate());
     this.put('thighA' + s, r.upper); this.put('thighB' + s, r.upper); this.put('shin' + s, r.lower); this.put('foot' + s, rot);
   }
 

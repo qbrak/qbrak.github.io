@@ -1,7 +1,7 @@
 import type { Look } from '../looks.ts';
 
 export const c750: Look = {
-  source: 'Body, windshield, doors, engines, wing and tail measured off a three-view drawing at the-blueprints.com. Gear doors, leg details and paint are estimates.',
+  source: 'Body, windshield, doors, engines, wing and tail measured off a three-view drawing at the-blueprints.com. Body widths, engine and tail positions agree with a flight simulator model. Gear doors, leg details and paint are estimates.',
   base: '#f6f6f4', belly: '#343a42', stripe: '#a8203a', tail: '#f6f6f4', bellyLine: { y: 1.35, from: 3.2, full: 7.5 },
   stripes: [{ color: '#a8203a', from: 3.4, to: 17.6, y: [1.5, 2.5], h: [0.03, 0.12], ease: 2.6 }, { color: '#343a42', from: 3.2, to: 17.6, y: [1.42, 2.36], h: [0.03, 0.1], ease: 2.6 }],
   panes: [
@@ -17,4 +17,5 @@ export const c750: Look = {
   edges: { wing: 'metal', tail: 'metal', depth: 0.045 }, flaps: { from: 0.12, u: 0.78, cuts: [0.1, 0.45, 0.82] },
   dorsal: { from: 13.1, up: 0.22 },
   fairings: [{ at: [19.5, 5.31, 0], size: [3.7, 0.86, 0.46], tilt: 4 }, { at: [21.4, 5.25, 0], size: [1.3, 0.13, 0.13] }, { at: [12.9, 2.32, 1.68], size: [3.7, 0.62, 0.9], both: true }],
+  schemes: [{ '#343a42': '#1c3557', '#a8203a': '#b8a06a' }, { '#343a42': '#4b2b2a', '#a8203a': '#c99a4b' }],
 };

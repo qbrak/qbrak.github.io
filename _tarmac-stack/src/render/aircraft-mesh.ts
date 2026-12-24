@@ -3,10 +3,11 @@ import { buildEncore, type OwnModel } from './encore.ts';
 import { addExhausts } from './exhausts.ts';
 import { centreDuct, fuselageRings, mainGearX, noseX, panels, propX, rad, ringAngle, ringPoint, sectionPoints, sit, type Aircraft, type AircraftSpec, type Panel } from '../engine/index.ts';
 import { V, finish, bar, blob, box, boot, cyl, dark, edge, hinge, join, lathe, legPaint, line, lip, loft, mesh, metal, paint, rubber, sectionAt, std, wingPoint } from './plane/parts.ts';
-import { Skin, door, panes, windows } from './plane/skin.ts';
-import { mainGear, noseGear, wheel, type Wheel } from './plane/gear.ts';
+import { Skin, door, handle, panes, windows } from './plane/skin.ts';
+import { cabinGlass, wellPaint } from './plane/inside.ts';
+import { mainGear, mainWells, noseGear, wheel, type Wheel } from './plane/gear.ts';
 import { details } from './plane/details.ts';
-import { nacelle, nacelleBand, propeller, turbofan } from './plane/engines.ts';
+import { fanFace, nacelle, nacelleBand, nacelleWell, propeller, turbofan } from './plane/engines.ts';
 import type { Look } from './plane/looks.ts';
 import { LOOKS } from './plane/types/index.ts';
 import { buildHornet, CANOPY_OPEN } from './hornet-mesh.ts';
@@ -55,6 +56,12 @@ function panelMesh(p: Panel, mat: THREE.Material, round = 0) {
   return mesh(loft([at(0), at(0.5), ...cap]), mat);
 }
 
+/** One of a type's paint jobs, always the same for the same aircraft. */
+function scheme(look: Look, name: string): Look {
+  const n = look.schemes?.length ?? 0; if (!n || !name) return look; let h = 7; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; const swap = look.schemes![(h ^ (h >>> 9)) % (n + 1) - 1]; if (!swap) return look;
+  return JSON.parse(JSON.stringify({ ...look, schemes: undefined }), (_, v) => (typeof v === 'string' && swap[v]) || v) as Look;
+}
+
 /** Aircraft drawn by a file of their own instead of the shared shapes below. */
 const OWN: Record<string, (s: AircraftSpec) => OwnModel> = { c56e: buildEncore };
 export class AircraftMesh {
@@ -64,16 +71,21 @@ export class AircraftMesh {
     if (a.spec.id === 'f18') { const h = buildHornet(a.spec); this.root.add(h.body, this.noseGear, this.chocks); this.noseGear.position.x = a.spec.wheelbase; this.noseGear.add(h.nose); this.noseGear.userData.moves = this.chocks.userData.moves = true; this.wheels = h.wheels; for (const w of h.wheels) w.m.userData.moves = true; this.chocks.add(...h.chocks); this.canopy = h.canopy; h.canopy.rotation.z = a.parkingBrake ? CANOPY_OPEN : 0; return; }
     const own = OWN[a.spec.id]?.(a.spec);
     if (own) { this.root.add(own.body, this.chocks); this.chocks.userData.moves = true; own.noseGear.position.x = a.spec.wheelbase; this.root.add(this.noseGear = own.noseGear); this.wheels = own.wheels; this.lights(own.body, a.spec); for (const side of [-1, 1]) this.chock(a.spec, side * a.spec.track / 2, a.spec.gear.mainR); return; }
-    const s = a.spec, look = LOOKS[s.id] ?? LOOKS.v35, frame = new THREE.Group(), white = paint(look.base), skin = Skin.of(s);
+    const s = a.spec, look = scheme(LOOKS[s.id] ?? LOOKS.v35, a.paint ?? ''), clear = cabinGlass(s, look), frame = new THREE.Group(), white = paint(look.base), skin = Skin.of(s);
     this.root.add(frame);
     if (s.taildragger) { const r = rad(s.taildragger); frame.rotation.z = r; frame.position.set(Math.sin(r) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(r)), 0); }
-    frame.add(fuselage(s, look, skin), panes(skin, look.panes, look.rim ? paint(look.rim, 0.6) : undefined));
-    for (const r of look.cabin ?? []) frame.add(windows(skin, r, paint(look.frame ?? '#c3c7cb', 0.4, 0.2)));
-    for (const d of look.doors ?? []) frame.add(door(skin, d, line));
+    frame.add(fuselage(s, look, skin), panes(skin, look.panes, look.rim ? paint(look.rim, 0.6) : undefined, clear));
+    for (const r of look.cabin ?? []) frame.add(windows(skin, r, paint(look.frame ?? '#c3c7cb', 0.4, 0.2), clear));
+    for (const d of look.doors ?? []) frame.add(door(skin, d, line), handle(skin, d));
     this.flying(frame, s, look, skin, white); this.engines(frame, s, look, white); this.tailEngine(frame, s, white);
     addExhausts(frame, s, s.engines.z && look.nacelleColor ? paint(look.nacelleColor) : white); this.lights(frame, s);
     for (const f of look.fairings ?? []) for (const k of f.both ? [1, -1] : [1]) { const q = blob(V(noseX(s) - f.at[0], f.at[1], f.at[2] * k), ...f.size, paint(f.color ?? look.base), f.seg ?? (f.square ? 28 : 20), f.square); q.rotation.z = rad(f.tilt ?? 0); frame.add(q); }
-    frame.add(details(s, skin, look.details ?? {}, look.panes[0])); this.gear(s, look, skin);
+    frame.add(details(s, skin, look.details ?? {}, look.panes[0])); this.gear(s, look, skin); { const w = mainWells(s, look.main ?? {}, skin); if (w) this.root.add(w); }
+    if (look.main?.flaps && look.nacelle && s.engines.z) { const q = look.main.flaps, e = s.engines, [a, b] = [Math.min(q.from, q.to), Math.max(q.from, q.to)], mat = wellPaint(a, b, e.z - q.half, e.z + q.half, q.y + 0.45); for (const k of [1, -1]) this.root.add(nacelleWell(look.nacelle, a - e.x, b - e.x, q.half * 0.94, V(e.x, e.y, k * e.z), mat)); }
+    const nx = noseX(s), at = ([d, y, z]: [number, number, number], k: number) => V(nx - d, y, z * k);
+    for (const q of look.struts ?? []) for (const k of q.both ? [1, -1] : [1]) { const a = at(q.a, k), b = at(q.b, k), e = V(0, a.z - b.z, b.y - a.y).normalize(); frame.add(mesh(loft([a, b].map(c => Array.from({ length: 12 }, (_, i) => { const t = i / 12 * Math.PI * 2; return c.clone().add(V(Math.cos(t) * q.w / 2, 0, 0)).addScaledVector(e, Math.sin(t) * q.t / 2); })), 'both'), paint(q.color ?? look.base))); }
+    for (const q of look.plates ?? []) for (const k of q.both ? [1, -1] : [1]) { const c = q.at.map(p => at(p, k)), n = c[1].clone().sub(c[0]).cross(c[2].clone().sub(c[0])).normalize().multiplyScalar((q.t ?? 0.03) / 2); frame.add(mesh(loft([c.map(p => p.clone().add(n)), c.map(p => p.clone().sub(n))], 'both'), paint(q.color ?? look.base))); }
+
     join(this.noseGear, this.wheels.map(w => w.m)); join(this.chocks); this.noseGear.userData.moves = this.chocks.userData.moves = true; this.root.add(this.chocks);
     join(this.root, [this.noseGear, this.chocks, ...this.wheels.map(w => w.m)]);
   }
@@ -126,6 +138,7 @@ export class AircraftMesh {
     add(loft(rings), white, 0, 0);
     add(lathe([[-0.3, c.r * 0.82], [-0.02, c.r * 0.87], [0.02, c.r * 0.94], [-0.03, c.r * 1.0], [-0.16, c.r * 1.03]]), lip, c.x, c.y);
     const hole = add(new THREE.CircleGeometry(c.r * 0.84, 28), dark, c.x - 0.28, c.y); hole.rotation.y = Math.PI / 2;
+    const fan = fanFace(c.r * 0.84); fan.position.set(c.x - 0.2, c.y, 0); f.add(fan);
     // The pedestal the intake stands on, down to the roof.
     const roof = fuselageRings(s).reduce((a, r) => (Math.abs(r.x - c.x) < Math.abs(a.x - c.x) ? r : a)), y0 = roof.y + roof.ry - 0.15, h = c.y - c.r * 0.8 - y0;
     if (h > 0) f.add(box(c.duct * 0.5, h, c.r * 0.9, V(c.x - c.duct * 0.3, y0 + h / 2, 0), white));
@@ -133,7 +146,7 @@ export class AircraftMesh {
     add(lathe([[0.45, r * 1.12], [0, r * 1.04], [-0.12, r * 0.98], [-0.12, r * 0.88], [0.25, r * 0.84]]), metal, e.x, e.y); const back = add(new THREE.CircleGeometry(r * 0.9, 28), dark, e.x + 0.05, e.y); back.rotation.y = -Math.PI / 2; add(lathe([[0.1, r * 0.4], [-0.3, 0.01]]), metal, e.x, e.y);
   }
   private lights(f: THREE.Group, s: AircraftSpec) {
-    for (const p of panels(s)) if (p.name.endsWith(s.wing.winglet || s.wing.rake ? 'wingtip' : ' wing') && !p.name.includes('inner')) { const q = mesh(new THREE.SphereGeometry(Math.max(0.05, s.span * 0.003), 8, 6), p.name.startsWith('left') ? portLight : starLight, V(p.tip.le.x + 0.02, p.tip.le.y, p.tip.le.z)); q.castShadow = false; f.add(q); }
+    for (const p of panels(s)) if (p.name.endsWith(s.wing.winglet || s.wing.rake ? 'wingtip' : ' wing') && !p.name.includes('inner')) { const q = blob(V(p.tip.le.x - p.tip.chord * 0.1, p.tip.le.y, p.tip.le.z - Math.sign(p.tip.le.z) * 0.02), Math.max(0.16, s.span * 0.009), Math.max(0.05, s.span * 0.0024), Math.max(0.06, s.span * 0.003), p.name.startsWith('left') ? portLight : starLight, 12); q.castShadow = false; f.add(q); }
   }
   private gear(s: AircraftSpec, look: Look, skin: Skin) {
     const g = s.gear, xs = mainGearX(s), w = g.mainR * ((g.dual ?? s.length > 14.6) ? 1.5 : 1);

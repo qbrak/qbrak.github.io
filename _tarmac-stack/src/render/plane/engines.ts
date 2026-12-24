@@ -52,6 +52,22 @@ export function nacelleBand(st: NacelleStation[], y: [number, number], mat: THRE
   const m = mesh(surface(pos, idx), mat); m.castShadow = false; return m;
 }
 
+/** The open bottom of a nacelle between two gear doors: x from and to, and half its width, all measured from the nacelle's own middle. */
+export function nacelleWell(st: NacelleStation[], x0: number, x1: number, half: number, at: THREE.Vector3, mat: THREE.Material) {
+  const rings = stationRings(st, 6), n = 8, m = 10, pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + (x1 - x0) * i / n; let r = rings[0]; for (const q of rings) if (Math.abs(q.x - x) < Math.abs(r.x - x)) r = q; let a = 0, b = Math.PI / 2; for (let k = 0; k < 14; k++) { const t = (a + b) / 2; if (Math.abs(ringPoint(r, -Math.PI / 2 + t).z) < Math.min(half, r.rz * 0.9)) a = t; else b = t; }
+    for (let j = 0; j <= m; j++) { const p = ringPoint(r, -Math.PI / 2 + a * (j / m * 2 - 1)); pos.push(x + at.x, p.y + at.y - 0.008, p.z + at.z); }
+    if (i) for (let j = 0; j < m; j++) { const q = (i - 1) * (m + 1) + j, w = q + m + 1; idx.push(q, w, q + 1, q + 1, w, w + 1); }
+  }
+  const g = surface(pos, idx); if (g.attributes.normal.getY(m / 2) > 0) { for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; g.setIndex(idx); g.computeVertexNormals(); }
+  const q = mesh(g, mat); q.castShadow = false; return q;
+}
+/** Fan and spinner as seen down an intake, facing forward. */
+export function fanFace(r: number, n = 24) {
+  const g = new THREE.Group(), geo = loft(bladeGeo(r * 0.98, r * 0.2, { chord: 1.75 / n, belly: 0.75, tip: 0.95 }, 1), 'last'); for (let i = 0; i < n; i++) { const q = mesh(geo, fanMetal); q.castShadow = false; q.rotation.x = (i / n) * Math.PI * 2; g.add(q); }
+  g.add(mesh(lathe([[r * 0.42, 0.001], [r * 0.34, r * 0.09], [r * 0.15, r * 0.2], [-r * 0.05, r * 0.24]], 20), spinnerDark)); return g;
+}
 export function turbofan(s: AircraftSpec, f: Fan, side: number, white: THREE.Material, cowlPaint: THREE.Material) {
   const e = s.engines, g = new THREE.Group(), L = e.length / 2, r = e.r, sc = (c: Curve): Curve => c.map(([x, q]) => [x * L, q * r]), add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const q = mesh(geo, m); g.add(q); return q; };
   const flat = (q: THREE.Mesh) => { if (!f.flat) return q; const p = q.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), x = p.getX(i), k = Math.max(0, Math.min(1, (x / L + 0.3) / 0.8)), lim = -r * (1 - f.flat! * k); if (y < lim * 0.55) p.setY(i, lim * 0.55 + (y - lim * 0.55) * (1 - f.flat! * k * 1.6)); const z = p.getZ(i); if (y < 0) p.setZ(i, z * (1 + f.flat! * k * 0.35 * Math.min(1, -y / r * 1.6))); } q.geometry.computeVertexNormals(); return q; };

@@ -16,4 +16,5 @@ export const glex: Look = {
   edges: { wing: 'metal', tail: 'metal', depth: 0.04 }, flaps: { from: 0.1, u: 0.78, cuts: [0.02, 0.62] },
   dorsal: { from: 20.4, up: 0.42, color: '#19324f' },
   fairings: [{ at: [26.75, 7.17, 0], size: [3.7, 0.78, 0.46], tilt: 3, color: '#19324f' }],
+  schemes: [{ '#19324f': '#2b2d31', '#bf9b52': '#a8272f' }, { '#19324f': '#5a2028', '#bf9b52': '#c3b08a' }],
 };

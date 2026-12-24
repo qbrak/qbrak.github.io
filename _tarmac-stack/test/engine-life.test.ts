@@ -35,6 +35,22 @@ describe('the tired engine', () => {
   test('the white tug drives exactly like the burgundy one', () => { const { style, ...white } = styledTug(TUGS.open8, 'white'); expect(style).toBe('white'); expect(white).toEqual(TUGS.open8); });
 });
 
+describe('long and heavy tows', () => {
+  const haul: EngineLoad = { ask: 0.6, pace: 0.6, towing: true, heavy: 1, busy: false }, tired = (luck: number) => { const e = new EngineLife(true, () => luck); e.update(0.05, drive); return e; };
+  test('a short or light tow never tires it, a long heavy one does now and then', () => {
+    for (const luck of [0, 0.5, 1]) { expect(until(tired(luck), haul, 120)[0]).toBeNull(); expect(until(tired(luck), { ...haul, heavy: 0.2 }, 240)[0]).toBeNull(); }
+    let n = 0; for (let i = 0; i < 100; i++) if (until(tired(i / 100), haul, 200)[0] === 'cough') n++; expect(n).toBeGreaterThan(15); expect(n).toBeLessThan(45);
+  });
+  test('the light comes on well before the cough, and the engine dies if nobody lets go', () => {
+    const e = tired(0.2); let lit = 0; while (e.state === 'running') { e.update(0.05, haul); if (e.warning) lit += 0.05; } expect(lit).toBeGreaterThan(15); expect(e.cause).toBe('haul'); expect(until(e, { ...haul, ask: 0.4 }, 20)[0]).toBe('died');
+    e.start(); expect(until(e, haul, 5)[0]).toBe('started'); expect(until(e, haul, 120)[0]).toBeNull();
+  });
+  test('letting go of the lever saves it, and a rest in good time stops it from coughing at all', () => {
+    const e = tired(0); until(e, haul, 400); expect(e.state).toBe('cough'); expect(until(e, { ...haul, ask: 0 }, 5)[0]).toBe('saved'); expect(e.warning).toBe(false); expect(until(e, haul, 40)[0]).toBeNull();
+    const f = tired(0); for (let i = 0; i < 20; i++) { expect(until(f, haul, 60)[0]).toBeNull(); expect(until(f, { ...haul, ask: 0, pace: 0 }, 21)[0]).toBeNull(); }
+  });
+});
+
 test('the engine light is steady when it gets hot, then blinks two for idling and three for lugging', () => {
   const flashes = (e: EngineLife) => { let n = 0, was = false; for (let t = 0; t < 1.6; t += 0.01) { const on = e.light(t); if (on && !was) n++; was = on; } return n; };
   const e = warm(); expect(e.warning).toBe(false); while (e.strain < 0.7) e.update(0.05, idle); expect(e.light(0.3)).toBe(true); expect(flashes(e)).toBe(1); until(e, idle, 60); expect(flashes(e)).toBe(2);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 /** Things to be seen in the mirrored picture of wet ground and glossy floors: `object.layers.enable(MIRROR)`. */ export const MIRROR = 1;
+/** The people on foot, who are also drawn on their own in small windows. Every light is on it too. */ export const CREW = 2;
 /** Uniforms shared by every surface. Written once a frame by the scene, read by the shaders in this folder. */
 export const FRAME = {
   /** Mirrored picture, and 1 when it is fresh. */ tMirror: { value: null as THREE.Texture | null }, mirrorOn: { value: 0 },
@@ -21,7 +22,7 @@ float indoors(vec3 p) { return step(hall.x - .5, p.x) * step(p.x, hall.z + .5) *
 vec3 hallAt(vec3 p, vec3 r, float rough) {
   // How far to the side wall and to the end wall or door, and how high the ray is when it gets there.
   vec2 s = vec2(r.x < 0. ? hall.x : hall.z, r.z < 0. ? hall.y : hall.w), k = max((s - p.xz) / (r.xz + vec2(r.x < 0. ? -1e-4 : 1e-4, r.z < 0. ? -1e-4 : 1e-4)), .2); float t = min(k.x, k.y), y = p.y + r.y * t, b = .15 + rough * t * .8;
-  float door = step(0., r.z) * smoothstep(-.12 - rough, .12 + rough, (k.x - k.y) / (k.x + k.y)); vec3 wall = mix(vec3(.70,.69,.66) * (.80 + .20 * clamp(y / hallTop.y, 0., 1.)), doorGlow, door), c = mix(vec3(.62,.61,.57), wall, smoothstep(-b, b, y)); if (r.y < .02) return c;
+  float door = step(0., r.z) * smoothstep(-.12 - rough, .12 + rough, (k.x - k.y) / (k.x + k.y)); vec3 wall = mix(vec3(.60,.59,.56) * (.80 + .20 * clamp(y / hallTop.y, 0., 1.)), doorGlow, door), c = mix(vec3(.62,.61,.57), wall, smoothstep(-b, b, y)); if (r.y < .02) return c;
   float g = max(hallTop.x - p.y, .1) / r.y; vec2 q = p.xz + r.xz * g, cell = hallTop.zw, f = abs(fract((q - hall.xy) / cell) - .5) * cell; float soft = .04 + rough * 3.5, over = smoothstep(-b, b, y - hallTop.y);
   float beam = (1. - smoothstep(.14, .22 + soft, cell.y * .5 - f.y)) / (1. + rough * 5.), lit = 1. - smoothstep(-soft * .35, soft, max(f.x, f.y) - .5); c = mix(c, vec3(.62,.61,.575) * (1. - .75 * beam), over);
   return c + vec3(1.,.985,.94) * lit * step(hall.x, q.x) * step(q.x, hall.z) * step(hall.y, q.y) * step(q.y, hall.w) * (5. / (1. + rough * 9.)); }

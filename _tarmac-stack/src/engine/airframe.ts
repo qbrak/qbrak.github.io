@@ -170,6 +170,9 @@ export function collisionParts(s: AircraftSpec): Part[] {
     for (const x of [gx[0] - r, gx[gx.length - 1] + r]) for (const y of [Math.min(0.1, r * 0.3), r * 2]) for (const dz of [-hw, hw]) box.push(v3(x, y, z + dz));
     parts.push({ name: `${tag} main gear`, points: box });
   }
+  const post = (name: string, x: number, z: number, hx: number, hz: number, y0: number, y1: number) => { if (y1 > y0 + 0.05) parts.push({ name, points: [-hx, hx].flatMap(dx => [-hz, hz].flatMap(dz => [y0, y1].map(y => v3(x + dx, y, z + dz)))) }); };
+  if (!s.taildragger) { const r = s.gear.noseR, ring = rings.reduce((a, b) => (Math.abs(b.x - s.wheelbase) < Math.abs(a.x - s.wheelbase) ? b : a)); post('nose gear', s.wheelbase, 0, r, r, 0.05, Math.max(2 * r, ring.y - ring.ry)); }
+  if (e.prop && e.z && Math.abs(e.z - s.track / 2) < 0.5) for (const side of [-1, 1]) post(`${side < 0 ? 'left' : 'right'} main gear leg`, 0, side * s.track / 2, 0.1, 0.1, s.gear.mainR * 2, e.y - e.r);
   if (s.taildragger) for (const p of parts) p.points = p.points.map(q => sit(s, q));
   return parts;
 }

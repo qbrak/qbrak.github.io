@@ -30,7 +30,7 @@ export interface AircraftSpec {
   fin: { rootChord: number; tipChord: number; sweep: number; top?: number; /** Leading edge at the tip, metres aft of the nose, where the fin does not end flush with the tail. */ tipAt?: number; /** Two fins side by side: distance of each root from the centre line, degrees it leans out, height of the root and its leading edge in metres aft of the nose. */ pair?: { z: number; cant: number; base: number; rootAt: number } };
   stab: { span: number; rootChord: number; tipChord: number; sweep: number; y: number; /** Degrees. Negative droops towards the tips. */ dihedral?: number; /** Leading edge at the centre line, metres aft of the nose. */ rootAt?: number; /** The two halves are the whole tail: no fin. */ vee?: boolean };
   /** Wing root extension along the body, as a plain taper: leading edge in metres aft of the nose at the centre line and at `z`, both ending at `to`. */ strake?: { from: number; at: number; to: number; z: number; y: number };
-  /** Fuel tanks slung under the wings (mirrored) or the body (z = 0). Centre of each. */ pods?: { name: string; x: number; y: number; z: number; r: number; length: number }[];
+  /** Fuel tanks slung under the wings (mirrored) or the body (z = 0), or the fairing at the top of a T-tail. Centre of each. */ pods?: { name: string; x: number; y: number; z: number; r: number; length: number }[];
   gear: { mainR: number; noseR: number; mainAxles: number; axleGap: number; /** Two wheels side by side on each main leg. */ dual?: boolean };
   towbar: TowbarSpec;
 }
@@ -90,16 +90,15 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     gear: { mainR: 0.19, noseR: 0.18, mainAxles: 1, axleGap: 0 }, towbar: bar(1633, 2.7, 9, 0.064),
   },
   // V-tail. Length, span, height, weights and propeller: published V35B figures. Track and tail span: owner's manual three-view.
-  // No V35B drawing could be measured. Cabin, windshield, windows, rear body and wing are the Baron 55's, traced from its three-view and set
-  // the same way over the main gear: the Baron grew out of the Bonanza and has the same cabin width and height. Cowling, nose overhang,
-  // wheelbase, V angle and tail chords are estimates; the V angle fits the published tail span and height.
+  // Everything else is traced from a V35B three-view (Wikimedia Commons), stretched 3 % along the body to the published length and tipped
+  // 0.7 degrees nose up, which brings the tail to the published height.
   v35: {
-    id: 'v35', name: 'Beechcraft Bonanza V35B', group: 'Pistons', length: 8.05, span: 10.21, height: 2.31, wheelbase: 2.13, track: 2.92,
-    noseOverhang: 0.75, oew: 957, mtow: 1542, maxTowAngle: 10, limitSource: LIST,
-    fuselage: { width: 1.2, height: 1.48, centreY: 1.3, noseLen: 1.8, tailLen: 4, profile: [[0.1, 1.19, 1.29, 0.1, 1.24, 2], [0.34, 1.02, 1.36, 0.36, 1.22, 2.2], [0.385, 0.9, 1.4, 0.7, 1.19, 2.8], [0.43, 0.83, 1.44, 0.86, 1.17, 3], [0.52, 0.76, 1.475, 0.95, 1.16, 3], [0.8, 0.67, 1.525, 1.02, 1.14, 3], [1.2, 0.615, 1.57, 1.07, 1.12, 2.9], [1.6, 0.595, 1.605, 1.1, 1.11, 2.9], [1.97, 0.585, 1.64, 1.13, 1.11, 2.9], [2.09, 0.58, 1.73, 1.15, 1.11, 2.9], [2.29, 0.57, 1.9, 1.17, 1.11, 2.8], [2.45, 0.565, 1.99, 1.19, 1.11, 2.8], [2.64, 0.56, 2.035, 1.2, 1.11, 2.8], [2.95, 0.56, 2.045, 1.2, 1.1, 2.9], [3.3, 0.56, 2.015, 1.2, 1.1, 2.9], [3.8, 0.57, 1.945, 1.18, 1.11, 2.9], [4.3, 0.6, 1.86, 1.09, 1.12, 2.8], [4.8, 0.65, 1.76, 0.95, 1.14, 2.6], [5.8, 0.77, 1.615, 0.69, 1.16, 2.4], [6.8, 0.9, 1.47, 0.42, 1.17, 2.2], [7.5, 1.02, 1.37, 0.24, 1.19, 2], [7.9, 1.12, 1.3, 0.13, 1.21, 2], [8.03, 1.18, 1.25, 0.05]] },
-    wing: { rootLeX: 0.95, y: 0.75, rootChord: 2.38, tipChord: 1.07, sweep: 5, dihedral: 6, winglet: 0, kink: { z: 0.85, leX: 0.67, chord: 1.95 } },
-    engines: { x: 2.2, y: 1.24, z: 0, r: 0.45, length: 1.2, prop: 2.13, blades: 2 },
-    fin: { rootChord: 0, tipChord: 0, sweep: 0 }, stab: { span: 3.1, rootChord: 1.38, tipChord: 0.74, sweep: 20, y: 1.3, dihedral: 33, rootAt: 6.35, vee: true },
+    id: 'v35', name: 'Beechcraft Bonanza V35B', group: 'Pistons', length: 8.05, span: 10.21, height: 2.31, wheelbase: 2.15, track: 2.92,
+    noseOverhang: 0.49, oew: 957, mtow: 1542, maxTowAngle: 10, limitSource: LIST,
+    fuselage: { width: 1.18, height: 1.53, centreY: 1.16, noseLen: 1.8, tailLen: 4, profile: [[0.1, 1.19, 1.29, 0.1, 1.24, 2], [0.35, 1.07, 1.37, 0.36, 1.22, 2.2], [0.385, 0.96, 1.4, 0.54, 1.19, 2.7], [0.41, 0.8, 1.41, 0.7, 1.15, 3], [0.45, 0.64, 1.42, 0.79, 1.12, 3.2, 2.8], [0.5, 0.605, 1.43, 0.82, 1.1, 3.2, 2.8], [0.59, 0.58, 1.445, 0.88, 1.1, 3.2, 2.8], [0.77, 0.536, 1.47, 0.965, 1.1, 3.3, 2.8], [0.99, 0.495, 1.49, 1.035, 1.1, 3.3, 2.8], [1.28, 0.459, 1.509, 1.1, 1.1, 3.4, 2.8], [1.46, 0.44, 1.52, 1.135, 1.1, 3.4, 2.8], [1.54, 0.433, 1.545, 1.145, 1.1, 3.4, 2.8], [1.6, 0.427, 1.597, 1.15, 1.11, 3.4, 2.7], [1.71, 0.418, 1.687, 1.157, 1.12, 3.4, 2.6], [1.86, 0.41, 1.77, 1.163, 1.14, 3.4, 2.5], [2, 0.405, 1.832, 1.17, 1.15, 3.4, 2.5], [2.22, 0.4, 1.893, 1.177, 1.16, 3.4, 2.5], [2.55, 0.393, 1.924, 1.177, 1.16, 3.4, 2.5], [2.87, 0.39, 1.899, 1.17, 1.15, 3.4, 2.5], [3.45, 0.391, 1.815, 1.155, 1.14, 3.3, 2.5], [4.18, 0.418, 1.707, 1.09, 1.1, 3.1, 2.5], [4.9, 0.516, 1.6, 0.98, 1.1, 2.9, 2.5], [5.63, 0.609, 1.49, 0.82, 1.08, 2.7, 2.4], [6.35, 0.703, 1.38, 0.62, 1.06, 2.5, 2.3], [6.64, 0.74, 1.335, 0.535, 1.05, 2.4, 2.2], [7.2, 0.812, 1.24, 0.37, 1.04], [7.6, 0.863, 1.16, 0.24, 1.02], [7.9, 0.91, 1.08, 0.13, 1], [8.03, 0.97, 1.03, 0.05]] },
+    wing: { rootLeX: 1.305, y: 0.68, rootChord: 2.705, tipChord: 1.055, sweep: 8.9, dihedral: 6, winglet: 0, kink: { z: 1.18, leX: 0.81, chord: 2.01 } },
+    engines: { x: 1.96, y: 1.24, z: 0, r: 0.45, length: 1.2, prop: 2.13, blades: 2 },
+    fin: { rootChord: 0, tipChord: 0, sweep: 0 }, stab: { span: 3.1, rootChord: 1.44, tipChord: 0.92, sweep: 12, y: 1.265, dihedral: 33, rootAt: 6.56, vee: true },
     gear: { mainR: 0.22, noseR: 0.18, mainAxles: 1, axleGap: 0 }, towbar: bar(1542, 2.7, 9, 0.064),
   },
   // Nose, windshield, cowls, wing and tail: traced from the Baron D55 owner's manual three-view (same nose, wing and tail); everything
@@ -114,23 +113,24 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     fin: { rootChord: 1.9, tipChord: 0.89, sweep: 42.5, tipAt: 8.28 }, stab: { span: 4.85, rootChord: 1.3, tipChord: 0.86, sweep: 6.9, y: 1.34, rootAt: 7.1 },
     gear: { mainR: 0.25, noseR: 0.18, mainAxles: 1, axleGap: 0 }, towbar: bar(2495, 2.9, 11, 0.064),
   },
-  // No drawing or usable photo was available. Length, span, height, track, tail span, wing area, cabin size, tyres, propeller and its 0.32 m clearance (thrust line) are published;
-  // the rest is an estimate. The nose gear is placed at the firewall, FS 3.0, which also gives a normal share of weight on the nose wheel over the published CG range.
+  // Length, span, height, track, tail span, tyres, propeller and its 0.32 m clearance (thrust line) are published. Body, wing, tail and wheelbase were
+  // measured from a community model (FlightGear's Pilatus PC-12), whose length, span, height and track are within 0.08 m of the published figures.
   pc12: {
     id: 'pc12', name: 'Pilatus PC-12', group: 'Turboprops', length: 14.4, span: 16.28, height: 4.26, wheelbase: 3.48, track: 4.53,
-    noseOverhang: 2.3, oew: 3000, mtow: 4740, maxTowAngle: 70, limitSource: LIST,
-    fuselage: { width: 1.7, height: 1.86, centreY: 1.9, noseLen: 3, tailLen: 6, profile: [[0, 1.635, 1.675, 0.04], [0.5, 1.44, 1.87, 0.42], [0.62, 1.3, 1.93, 0.66, 1.62, 2.1], [0.8, 1.17, 1.98, 0.86, 1.6, 2.2], [1.2, 1.06, 2.05, 1.05, 1.58, 2.3], [2.2, 0.98, 2.17, 1.32, 1.6, 2.4], [3.2, 0.95, 2.29, 1.5, 1.65, 2.5], [3.42, 0.95, 2.32, 1.54, 1.67, 2.5], [3.6, 0.95, 2.41, 1.56, 1.69, 2.5], [4.35, 0.95, 2.74, 1.65, 1.8, 2.5], [4.6, 0.95, 2.79, 1.67, 1.83, 2.5], [5.3, 0.95, 2.83, 1.7, 1.86, 2.5], [8.8, 0.95, 2.83, 1.7, 1.88, 2.5], [9.6, 1.03, 2.81, 1.58, 1.92, 2.4], [10.6, 1.25, 2.77, 1.3, 2, 2.3], [11.8, 1.6, 2.7, 0.9, 2.12, 2.2], [13, 1.93, 2.62, 0.52, 2.25, 2.1], [14, 2.18, 2.55, 0.24], [14.4, 2.32, 2.48, 0.1]] },
-    wing: { rootLeX: 1.2, y: 1.12, rootChord: 2.15, tipChord: 1.02, sweep: 3, dihedral: 5, winglet: 0.55 },
-    engines: { x: 4.4, y: 1.655, z: 0, r: 0.6, length: 2, prop: 2.67, blades: 5, propAt: 0.5 },
-    fin: { rootChord: 2.8, tipChord: 1.35, sweep: 37, top: 4.14, tipAt: 12.75 }, stab: { span: 5.2, rootChord: 1.2, tipChord: 0.75, sweep: 7, y: 4.16, dihedral: 0, rootAt: 12.85 },
+    noseOverhang: 2.5, oew: 3000, mtow: 4740, maxTowAngle: 70, limitSource: LIST,
+    fuselage: { width: 1.7, height: 1.83, centreY: 1.88, noseLen: 3, tailLen: 5, profile: [[0, 1.635, 1.675, 0.04], [0.5, 1.46, 1.85, 0.4], [0.62, 1.42, 1.94, 0.52, 1.68], [0.72, 1.3, 1.97, 0.67, 1.62, 2.2], [0.82, 1.22, 1.99, 0.73, 1.57, 2.2], [1.01, 1.155, 2.03, 0.79, 1.56, 2.2], [1.31, 1.09, 2.07, 0.89, 1.57, 2.1], [1.61, 1.037, 2.105, 1.04, 1.57, 2.1], [2.01, 0.99, 2.14, 1.243, 1.565, 2.1], [2.41, 0.97, 2.173, 1.43, 1.57, 2.1], [2.61, 0.967, 2.197, 1.5, 1.59, 2.3], [2.81, 0.965, 2.261, 1.57, 1.626, 2.5], [3.01, 0.964, 2.374, 1.63, 1.67, 2.7, 2.5], [3.21, 0.963, 2.487, 1.667, 1.72, 2.9, 2.5], [3.41, 0.963, 2.6, 1.69, 1.765, 3, 2.4], [3.61, 0.963, 2.69, 1.698, 1.8, 3, 2.4], [4.01, 0.963, 2.781, 1.704, 1.85, 3, 2.5], [4.6, 0.963, 2.791, 1.705, 1.85, 3, 2.6], [7.6, 0.963, 2.791, 1.705, 1.85, 3, 2.6], [8.6, 1.048, 2.78, 1.7, 1.9, 2.9, 2.5], [9.6, 1.271, 2.72, 1.51, 2, 2.5, 2.3], [10.6, 1.504, 2.61, 1.12, 2.08, 2.4, 2.2], [11.6, 1.682, 2.49, 0.73, 2.12, 2.3, 2.1], [12.3, 1.79, 2.39, 0.42, 2.12, 2.1], [12.8, 1.87, 2.3, 0.2, 2.1], [13, 1.95, 2.22, 0.08, 2.09]] },
+    wing: { rootLeX: 1.04, y: 1.02, rootChord: 2.26, tipChord: 1.2, sweep: 2.15, dihedral: 5.8, winglet: 0.4, wingletOut: 0.5 },
+    engines: { x: 4.4, y: 1.655, z: 0, r: 0.6, length: 2, prop: 2.67, blades: 5, propAt: 0.47 },
+    fin: { rootChord: 2.1, tipChord: 1.42, sweep: 38, top: 4.08, tipAt: 12.58 }, stab: { span: 5.2, rootChord: 1.25, tipChord: 0.95, sweep: 5.5, y: 4.14, dihedral: 0, rootAt: 12.75 },
     gear: { mainR: 0.326, noseR: 0.222, mainAxles: 1, axleGap: 0 }, towbar: bar(4740, 3.2, 18, 0.064),
+    pods: [{ name: 'tail fairing', x: -7.27, y: 4.14, z: 0, r: 0.12, length: 2.27 }],
   },
   // Wikimedia three-view (Caravan three views.png), 35 px/m, scaled to the published length, height, wheelbase and track. Tyres from their size.
   c208: {
     id: 'c208', name: 'Cessna 208B Caravan', group: 'Turboprops', length: 12.67, span: 15.87, height: 4.71, wheelbase: 4.05, track: 3.56,
     noseOverhang: 1.25, oew: 2400, mtow: 3995, maxTowAngle: 56,
-    fuselage: { width: 1.79, height: 1.78, centreY: 1.77, noseLen: 3, tailLen: 5, profile: [[0, 1.54, 1.58, 0.04], [0.5, 1.36, 1.76, 0.4], [0.62, 1.24, 1.87, 0.78, 1.56, 2.3], [0.75, 1.14, 1.92, 1.08, 1.53, 2.5], [1.05, 1.02, 1.99, 1.28, 1.52, 2.7], [1.5, 0.94, 2.05, 1.43, 1.52, 2.8], [2.1, 0.9, 2.1, 1.57, 1.52, 3], [2.28, 0.89, 2.11, 1.6, 1.52, 3], [2.45, 0.89, 2.23, 1.63, 1.55, 3], [2.92, 0.88, 2.49, 1.7, 1.6, 3.3], [3.26, 0.88, 2.58, 1.73, 1.62, 3.6], [4.1, 0.88, 2.67, 1.79, 1.65, 3.9], [6.3, 0.89, 2.63, 1.79, 1.65, 3.9], [7.7, 0.95, 2.59, 1.64, 1.65, 3.8], [8.3, 1.01, 2.56, 1.53, 1.7, 3.6], [9, 1.14, 2.53, 1.36, 1.8, 3.3], [10, 1.33, 2.47, 1.06, 1.9, 3], [11, 1.55, 2.4, 0.72, 2, 2.6], [12.1, 1.8, 2.32, 0.3, 2.1, 2.2], [12.5, 2.04, 2.28, 0.17], [12.67, 2.18, 2.26, 0.06]] },
-    wing: { rootLeX: 1.23, y: 2.45, rootChord: 2.1, tipChord: 1.26, sweep: 2.6, dihedral: 2.6, winglet: 0, strut: true },
+    fuselage: { width: 1.79, height: 1.78, centreY: 1.77, noseLen: 3, tailLen: 5, profile: [[0, 1.54, 1.58, 0.04], [0.5, 1.36, 1.76, 0.4], [0.62, 1.24, 1.87, 0.78, 1.56, 2.3], [0.75, 1.14, 1.92, 1.08, 1.53, 2.5], [1.05, 1.02, 1.99, 1.28, 1.52, 2.7], [1.5, 0.94, 2.05, 1.43, 1.52, 2.8], [2.1, 0.9, 2.1, 1.57, 1.52, 3], [2.28, 0.89, 2.11, 1.6, 1.52, 3], [2.45, 0.89, 2.23, 1.63, 1.55, 3], [2.92, 0.88, 2.49, 1.7, 1.6, 3.3], [3.26, 0.88, 2.58, 1.73, 1.62, 3.6], [4.1, 0.88, 2.64, 1.79, 1.65, 3.9], [6.3, 0.89, 2.58, 1.79, 1.65, 3.9], [7.7, 0.95, 2.53, 1.61, 1.65, 3.8], [8.3, 1.01, 2.5, 1.48, 1.7, 3.6], [9, 1.14, 2.47, 1.28, 1.8, 3.3], [10, 1.33, 2.42, 0.99, 1.9, 3], [11, 1.55, 2.36, 0.67, 2, 2.6], [12.1, 1.8, 2.32, 0.3, 2.1, 2.2], [12.5, 2.04, 2.28, 0.17], [12.67, 2.18, 2.26, 0.06]] },
+    wing: { rootLeX: 1.23, y: 2.42, rootChord: 2.1, tipChord: 1.26, sweep: 2.6, dihedral: 2.4, winglet: 0, strut: true },
     engines: { x: 4.4, y: 1.56, z: 0, r: 0.6, length: 2, prop: 2.69, blades: 3, propAt: 0.48 },
     fin: { rootChord: 1.87, tipChord: 0.71, sweep: 26.8, tipAt: 11.95 }, stab: { span: 6.25, rootChord: 1.3, tipChord: 0.84, sweep: 5.7, y: 2.25, dihedral: 0, rootAt: 10.9 },
     gear: { mainR: 0.326, noseR: 0.25, mainAxles: 1, axleGap: 0 }, towbar: bar(3995, 3.2, 18, 0.064),
@@ -146,17 +146,18 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     fin: { rootChord: 1.87, tipChord: 0.95, sweep: 21, top: 4.2, tipAt: 9.65 }, stab: { span: 6.1, rootChord: 1.3, tipChord: 1, sweep: 5, y: 2.2, dihedral: 0, rootAt: 9.3 },
     gear: { mainR: 0.41, noseR: 0.222, mainAxles: 1, axleGap: 0 }, towbar: bar(7257, 4.6, 60),
   },
-  // Length, span, height, foreplane span, propeller: EASA type certificate A.059. Tyres 6.50-10 and twin 5.00-5: P.180 hydraulics
-  // manual (smartcockpit.com). No drawing was available: fuselage profile, wing position, nacelles and tail are estimates.
+  // Length, spans, height, wheelbase, track, propeller and tyres are published. Body, wing, foreplane, tail and nacelles were measured from a
+  // community model (FlightGear's P180), whose length, span, height and track are within 0.07 m of the published figures.
   p180: {
     id: 'p180', name: 'Piaggio P.180 Avanti', group: 'Turboprops', length: 14.41, span: 14.03, height: 3.98, wheelbase: 5.79, track: 2.84,
-    noseOverhang: 1.95, oew: 3400, mtow: 5239, maxTowAngle: 60, limitSource: LIST,
-    fuselage: { width: 1.95, height: 1.95, centreY: 1.6, noseLen: 4, tailLen: 5.5, profile: [[0, 1.02, 1.06, 0.04, 1.04], [0.01, 0.97, 1.1, 0.15, 1.04], [0.03, 0.92, 1.15, 0.26, 1.04], [0.1, 0.87, 1.21, 0.4, 1.04], [0.24, 0.8, 1.28, 0.55, 1.03], [0.48, 0.74, 1.36, 0.73, 1.03], [1, 0.65, 1.52, 1.06, 1.05], [1.7, 0.59, 1.74, 1.4, 1.12], [2.25, 0.57, 1.95, 1.6, 1.22], [2.75, 0.56, 2.23, 1.74, 1.35], [3.3, 0.56, 2.45, 1.85, 1.46], [4, 0.56, 2.55, 1.92, 1.52], [5.2, 0.57, 2.58, 1.95, 1.56], [7.4, 0.62, 2.56, 1.92, 1.6], [9, 0.83, 2.5, 1.62, 1.72], [10.6, 1.21, 2.42, 1.05, 1.9], [12, 1.65, 2.33, 0.45, 2.03], [12.65, 1.9, 2.25, 0.12, 2.08]] },
-    wing: { rootLeX: 0.05, y: 1.72, rootChord: 1.82, tipChord: 0.62, sweep: 1.2, dihedral: 2, winglet: 0 },
-    canard: { x: 6.78, y: 1.16, span: 3.36, rootChord: 0.79, tipChord: 0.55 },
-    engines: { x: -0.73, y: 1.9, z: 2.07, r: 0.38, length: 3.1, prop: 2.16, blades: 5, pusher: true },
-    fin: { rootChord: 1.9, tipChord: 1.45, sweep: 40, tipAt: 12.35 }, stab: { span: 4.25, rootChord: 1.3, tipChord: 0.72, sweep: 27, y: 3.88, rootAt: 12.45, dihedral: -2 },
+    noseOverhang: 1.6, oew: 3400, mtow: 5239, maxTowAngle: 60, limitSource: LIST,
+    fuselage: { width: 1.96, height: 1.91, centreY: 1.4, noseLen: 4, tailLen: 5.5, profile: [[0, 0.82, 0.84, 0.03, 0.83], [0.01, 0.8, 0.86, 0.09, 0.83], [0.07, 0.775, 0.895, 0.21, 0.834], [0.15, 0.747, 0.936, 0.32, 0.842], [0.3, 0.7, 1.017, 0.5, 0.859], [0.5, 0.645, 1.125, 0.69, 0.885], [0.8, 0.595, 1.278, 0.89, 0.942], [1.2, 0.572, 1.48, 1.11, 1.024], [1.6, 0.55, 1.677, 1.29, 1.11], [2, 0.531, 1.841, 1.43, 1.188], [2.4, 0.521, 1.974, 1.54, 1.251], [2.8, 0.514, 2.076, 1.63, 1.3], [3.2, 0.507, 2.171, 1.705, 1.35], [3.6, 0.498, 2.239, 1.765, 1.38], [4.5, 0.48, 2.317, 1.86, 1.42], [5.5, 0.447, 2.345, 1.94, 1.43], [6.3, 0.437, 2.346, 1.957, 1.43], [7, 0.457, 2.33, 1.925, 1.425], [8, 0.511, 2.265, 1.783, 1.41], [9, 0.654, 2.145, 1.56, 1.41], [10, 0.865, 2.007, 1.19, 1.436], [11, 1.121, 1.773, 0.754, 1.45], [12, 1.35, 1.615, 0.297, 1.482], [12.4, 1.42, 1.58, 0.12, 1.5]] },
+    wing: { rootLeX: -0.09, y: 1.62, rootChord: 1.81, tipChord: 0.66, sweep: 0.9, dihedral: 1.4, winglet: 0 },
+    canard: { x: 6.91, y: 0.91, span: 3.38, rootChord: 0.76, tipChord: 0.55 },
+    engines: { x: -0.655, y: 1.84, z: 2.045, r: 0.38, length: 3.37, prop: 2.16, blades: 5, pusher: true },
+    fin: { rootChord: 2.57, tipChord: 1.55, sweep: 43.5, top: 3.8, tipAt: 11.9 }, stab: { span: 4.25, rootChord: 1.15, tipChord: 0.72, sweep: 31.5, y: 3.8, rootAt: 12.18, dihedral: -5 },
     gear: { mainR: 0.28, noseR: 0.18, mainAxles: 1, axleGap: 0 }, towbar: bar(5239, 3.4, 18, 0.064),
+    pods: [{ name: 'tail fairing', x: -5.63, y: 3.76, z: 0, r: 0.2, length: 2.74 }],
   },
   // Outside dimensions, wheelbase, track, tail span and 90 in propeller: flyradius.com (C90GTx, same airframe); 50 ft 3 in span
   // without winglets and weights for the C90GTi: Wikipedia. Tyres 8.50-10 and 6.50-10: vseaviation.com. Everything else is estimated.
@@ -186,7 +187,7 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
   c560: {
     id: 'c560', name: 'Cessna Citation 560', group: 'Jets', length: 14.9, span: 15.9, height: 4.57, wheelbase: 6.06, track: 5.3,
     noseOverhang: 1.83, oew: 4502, mtow: 7212, maxTowAngle: 90, limitSource: `${XLS}, and ${LIST}`,
-    fuselage: { width: 1.63, height: 1.65, centreY: 1.5, noseLen: 3.2, tailLen: 5, profile: [[0, 1.043, 1.053, 0.01], [0.012, 0.985, 1.11, 0.13], [0.05, 0.92, 1.19, 0.28], [0.12, 0.87, 1.25, 0.4], [0.25, 0.82, 1.31, 0.55], [0.4, 0.785, 1.38, 0.69], [0.83, 0.71, 1.57, 1], [1.14, 0.69, 1.69, 1.17], [1.63, 0.67, 1.81, 1.35], [2, 0.67, 1.88, 1.45], [2.12, 0.67, 1.92, 1.48], [2.45, 0.67, 2.1, 1.54], [2.72, 0.67, 2.23, 1.58], [3, 0.675, 2.29, 1.61], [3.4, 0.675, 2.33, 1.63], [8.6, 0.675, 2.33, 1.63], [9.9, 0.825, 2.27, 1.42], [11, 1.08, 2.24, 1.12], [12.3, 1.37, 2.17, 0.72], [13.5, 1.65, 2.07, 0.36], [14.27, 1.8, 2, 0.16]] },
+    fuselage: { width: 1.63, height: 1.65, centreY: 1.5, noseLen: 3.2, tailLen: 5, profile: [[0, 1.043, 1.053, 0.01], [0.012, 0.985, 1.11, 0.14], [0.05, 0.92, 1.19, 0.31], [0.12, 0.87, 1.25, 0.53], [0.25, 0.82, 1.31, 0.78], [0.4, 0.785, 1.38, 0.97], [0.83, 0.71, 1.57, 1.3], [1.14, 0.69, 1.69, 1.43], [1.63, 0.67, 1.81, 1.53], [2, 0.67, 1.88, 1.57], [2.12, 0.67, 1.92, 1.58], [2.45, 0.67, 2.1, 1.6], [2.72, 0.67, 2.23, 1.61], [3, 0.675, 2.29, 1.62], [3.4, 0.675, 2.33, 1.63], [8.6, 0.675, 2.33, 1.63], [9.9, 0.825, 2.27, 1.42], [11, 1.08, 2.24, 1.12], [12.3, 1.37, 2.17, 0.72], [13.5, 1.65, 2.07, 0.36], [14.27, 1.8, 2, 0.16]] },
     wing: { rootLeX: 2.29, y: 0.93, rootChord: 3.9, tipChord: 1.01, sweep: 10.65, dihedral: 4, winglet: 0, kink: { z: 2.38, leX: 1.18, chord: 2.39 } },
     engines: { x: -1.85, y: 1.84, z: 1.25, r: 0.45, length: 2.65, pylon: 'body' },
     fin: { rootChord: 2.56, tipChord: 1.09, sweep: 37.2, tipAt: 13.81 }, stab: { span: 6.55, rootChord: 1.65, tipChord: 0.8, sweep: 11.8, y: 2.46, dihedral: 9, rootAt: 12.36 },
@@ -194,11 +195,11 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
   },
   // Span, length, height, tail span, wheelbase, track, tyres and weights: Jane's, Cessna 560 Citation Encore (janes.migavia.com). The
   // track is 3.7 ft less than on the older 560s, because the Encore has trailing-link main gear. Side profile, nose overhang, wing and tail
-  // chords and engine position are estimates, the chords fitted to the published areas. No towing limit for the Encore itself was found.
+  // chords and engine position are estimates, the chords fitted to the published areas. The nose is as wide as the Bravo's, which was measured. No towing limit for the Encore itself was found.
   c56e: {
     id: 'c56e', name: 'Cessna Citation Encore', group: 'Jets', length: 14.9, span: 16.48, height: 4.63, wheelbase: 6.13, track: 4.05,
     noseOverhang: 2, oew: 4590, mtow: 7543, maxTowAngle: 90, limitSource: `Citations in ${LIST}`,
-    fuselage: { width: 1.63, height: 1.65, centreY: 1.43, noseLen: 3.2, tailLen: 5.5, profile: [[0, 0.96, 1, 0.04], [0.02, 0.895, 1.065, 0.18], [0.09, 0.81, 1.155, 0.37], [0.25, 0.75, 1.23, 0.54], [0.6, 0.67, 1.36, 0.84], [1.1, 0.62, 1.49, 1.1], [1.8, 0.6, 1.61, 1.33], [2.4, 0.6, 1.7, 1.47], [2.75, 0.6, 1.93, 1.53], [3.15, 0.6, 2.15, 1.58], [3.6, 0.6, 2.24, 1.62], [4.4, 0.6, 2.25, 1.63], [9.2, 0.62, 2.25, 1.63], [11, 0.92, 2.25, 1.32], [12.7, 1.38, 2.22, 0.86], [14, 1.8, 2.17, 0.42], [14.9, 2.02, 2.12, 0.08]] },
+    fuselage: { width: 1.63, height: 1.65, centreY: 1.43, noseLen: 3.2, tailLen: 5.5, profile: [[0, 0.96, 1, 0.04], [0.02, 0.895, 1.065, 0.18], [0.09, 0.81, 1.155, 0.42], [0.25, 0.75, 1.23, 0.73], [0.4, 0.713, 1.29, 0.92], [0.6, 0.67, 1.36, 1.1], [1.1, 0.62, 1.49, 1.36], [1.8, 0.6, 1.61, 1.52], [2.4, 0.6, 1.7, 1.58], [2.75, 0.6, 1.93, 1.6], [3.15, 0.6, 2.15, 1.615], [3.6, 0.6, 2.24, 1.62], [4.4, 0.6, 2.25, 1.63], [9.2, 0.62, 2.25, 1.63], [11, 0.92, 2.25, 1.32], [12.7, 1.38, 2.22, 0.86], [14, 1.8, 2.17, 0.42], [14.9, 2.02, 2.12, 0.08]] },
     wing: { rootLeX: 2, y: 0.85, rootChord: 2.55, tipChord: 1.08, sweep: 5, dihedral: 4, winglet: 0 },
     engines: { x: -2.15, y: 1.86, z: 1.34, r: 0.44, length: 2.5, pylon: 'body' },
     fin: { rootChord: 2.65, tipChord: 1.2, sweep: 33 }, stab: { span: 6.55, rootChord: 1.6, tipChord: 0.8, sweep: 11, y: 2.42, dihedral: 9, rootAt: 12.55 },
@@ -258,7 +259,7 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
   q400: {
     id: 'q400', name: 'Dash 8 Q400', group: 'Airliners', length: 32.83, span: 28.42, height: 8.34, wheelbase: 13.94, track: 8.8,
     noseOverhang: 2.0, oew: 17819, mtow: 29347, maxTowAngle: 70, limitSource: 'Q400 planning manual, steering limit',
-    fuselage: { width: 2.69, height: 2.69, centreY: 2.23, noseLen: 3.43, tailLen: 10.5, profile: [[0, 1.305, 1.365, 0.06, 1.335], [0.015, 1.265, 1.41, 0.15, 1.338], [0.05, 1.205, 1.485, 0.29, 1.345], [0.16, 1.11, 1.635, 0.56, 1.37], [0.4, 1.02, 1.84, 0.95, 1.44], [0.9, 0.94, 2.17, 1.6, 1.64, 2.06], [1.4, 0.91, 2.46, 2.04, 1.84, 2.17], [1.52, 0.905, 2.54, 2.12, 1.88, 2.2], [2.05, 0.89, 2.97, 2.42, 2.05, 2.2], [2.2, 0.885, 3.07, 2.48, 2.08, 2.13], [2.8, 0.885, 3.36, 2.64, 2.18], [3.43, 0.885, 3.51, 2.69, 2.22], [4.4, 0.885, 3.575, 2.69, 2.23], [12.6, 0.885, 3.575, 2.69, 2.23], [13.4, 0.885, 3.8, 2.69, 2.23, 2.3], [16.2, 0.885, 3.8, 2.69, 2.23, 2.3], [17.6, 0.885, 3.575, 2.69, 2.23], [20.6, 0.9, 3.575, 2.69, 2.23], [22.4, 1.1, 3.57, 2.6, 2.33], [25, 1.72, 3.55, 2.02, 2.62], [27.5, 2.3, 3.52, 1.36, 2.9], [30, 2.82, 3.44, 0.66, 3.13], [31.04, 3.0, 3.36, 0.38, 3.18]] },
+    fuselage: { width: 2.69, height: 2.69, centreY: 2.23, noseLen: 3.43, tailLen: 10.5, profile: [[0, 1.305, 1.365, 0.06, 1.335], [0.015, 1.265, 1.41, 0.15, 1.338], [0.05, 1.205, 1.485, 0.3, 1.345], [0.16, 1.11, 1.635, 0.49, 1.37], [0.4, 1.02, 1.84, 0.8, 1.44], [0.9, 0.94, 2.17, 1.28, 1.64, 2.06], [1.4, 0.91, 2.46, 1.69, 1.84, 2.17], [1.52, 0.905, 2.54, 1.78, 1.88, 2.2], [2.05, 0.89, 2.97, 2.14, 2.05, 2.2], [2.2, 0.885, 3.07, 2.22, 2.08, 2.13], [2.8, 0.885, 3.36, 2.5, 2.18], [3.43, 0.885, 3.51, 2.63, 2.22], [4.4, 0.885, 3.575, 2.69, 2.23], [12.6, 0.885, 3.575, 2.69, 2.23], [13.4, 0.885, 3.8, 2.69, 2.23, 2.3], [16.2, 0.885, 3.8, 2.69, 2.23, 2.3], [17.6, 0.885, 3.575, 2.69, 2.23], [20.6, 0.9, 3.575, 2.69, 2.23], [22.4, 1.1, 3.57, 2.6, 2.33], [25, 1.72, 3.55, 2.02, 2.62], [27.5, 2.3, 3.52, 1.36, 2.9], [30, 2.82, 3.44, 0.66, 3.13], [31.04, 3, 3.36, 0.38, 3.18]] },
     wing: { rootLeX: 2.65, y: 3.55, rootChord: 3.08, tipChord: 1.183, sweep: 3.7, dihedral: 2.2, winglet: 0, kink: { z: 4.4, leX: 2.55, chord: 2.72 } },
     engines: { x: 1.4, y: 3.185, z: 4.4, r: 0.72, length: 6.28, prop: 4.11, blades: 6 },
     fin: { rootChord: 3.95, tipChord: 2.9, sweep: 29.6, top: 8.05, tipAt: 29 }, stab: { span: 9.27, rootChord: 2.45, tipChord: 1.55, sweep: 6, y: 8.08, rootAt: 30.15 },
@@ -269,7 +270,7 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
   atr72: {
     id: 'atr72', name: 'ATR 72-600', group: 'Airliners', length: 27.17, span: 27.05, height: 7.65, wheelbase: 10.77, track: 4.1,
     noseOverhang: 1.75, oew: 13500, mtow: 22800, maxTowAngle: 60,
-    fuselage: { width: 2.865, height: 2.68, centreY: 1.98, noseLen: 3.5, tailLen: 8.3, profile: [[0, 1.51, 1.57, 0.06, 1.54], [0.02, 1.45, 1.65, 0.2, 1.54], [0.06, 1.4, 1.72, 0.38, 1.54], [0.19, 1.31, 1.85, 0.72, 1.54], [0.48, 1.155, 2.04, 1.27, 1.56, 2.05], [0.87, 1.02, 2.28, 1.8, 1.62, 2.1], [1.21, 0.93, 2.5, 2.12, 1.7, 2.15], [1.5, 0.87, 2.77, 2.32, 1.77, 2.2], [1.8, 0.815, 3.02, 2.5, 1.83, 2.2], [2.18, 0.765, 3.23, 2.66, 1.88, 2.15], [2.6, 0.71, 3.36, 2.78, 1.93, 2.05], [3.15, 0.685, 3.4, 2.865, 1.98], [4.5, 0.68, 3.4, 2.865, 1.98], [9.9, 0.68, 3.4, 2.865, 1.98], [10.7, 0.68, 3.68, 2.865, 1.98, 2.25], [13.4, 0.68, 3.68, 2.865, 1.98, 2.25], [15, 0.68, 3.4, 2.865, 1.98], [18.3, 0.68, 3.4, 2.865, 1.98], [19.9, 0.91, 3.34, 2.76, 2.1], [21.1, 1.1, 3.26, 2.5, 2.2], [22.4, 1.38, 3.17, 2.05, 2.3], [23.6, 1.65, 3.09, 1.55, 2.4], [24.8, 1.91, 3.0, 1.05, 2.48], [25.8, 2.14, 2.92, 0.64, 2.55], [26.5, 2.3, 2.87, 0.38, 2.6], [26.9, 2.42, 2.84, 0.24, 2.63], [27.08, 2.55, 2.73, 0.1, 2.64]] },
+    fuselage: { width: 2.865, height: 2.68, centreY: 1.98, noseLen: 3.5, tailLen: 8.3, profile: [[0, 1.51, 1.57, 0.06, 1.54], [0.02, 1.45, 1.65, 0.2, 1.54], [0.06, 1.4, 1.72, 0.38, 1.54], [0.19, 1.31, 1.85, 0.72, 1.54], [0.48, 1.155, 2.04, 1.27, 1.56, 2.05], [0.87, 1.02, 2.28, 1.8, 1.62, 2.1], [1.21, 0.93, 2.5, 2.12, 1.7, 2.15], [1.5, 0.87, 2.77, 2.32, 1.77, 2.2], [1.8, 0.815, 3.02, 2.5, 1.83, 2.2], [2.18, 0.765, 3.23, 2.66, 1.88, 2.15], [2.6, 0.71, 3.36, 2.78, 1.93, 2.05], [3.15, 0.685, 3.4, 2.865, 1.98], [4.5, 0.68, 3.4, 2.865, 1.98], [9.9, 0.68, 3.4, 2.865, 1.98], [10.7, 0.68, 3.68, 2.865, 1.98, 2.25], [13.4, 0.68, 3.68, 2.865, 1.98, 2.25], [15, 0.68, 3.4, 2.865, 1.98], [18.3, 0.68, 3.4, 2.865, 1.98], [19.9, 0.91, 3.34, 2.76, 2.1], [21.1, 1.1, 3.26, 2.5, 2.2], [22.4, 1.38, 3.17, 2.05, 2.3], [23.6, 1.65, 3.09, 1.55, 2.4], [24.8, 1.91, 3, 1.15, 2.48], [25.8, 2.14, 2.92, 0.84, 2.55], [26.5, 2.3, 2.87, 0.58, 2.6], [26.9, 2.42, 2.84, 0.42, 2.63], [27.08, 2.55, 2.73, 0.2, 2.64]] },
     wing: { rootLeX: 1.5, y: 3.42, rootChord: 2.626, tipChord: 1.55, sweep: 3.2, dihedral: 0.8, winglet: 0, kink: { z: 4.7, leX: 1.5, chord: 2.626 } },
     engines: { x: 1.18, y: 3.12, z: 4.05, r: 0.66, length: 4.8, prop: 3.93, blades: 6 },
     fin: { rootChord: 3.95, tipChord: 2.1, sweep: 33.5, tipAt: 25.0 },
