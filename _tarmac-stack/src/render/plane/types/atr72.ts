@@ -1,7 +1,7 @@
 import type { Look } from '../looks.ts';
 
 export const atr72: Look = {
-  source: 'Length, span, height, wheelbase, track, propeller and wing area from the ATR 72-600 factsheet; engine height from its propeller-to-fuselage gap; tyre sizes from the type certificate data sheet; inner wing chord from a published redesign study. Six cockpit panes from an airworthiness directive and a parts list. Side outline, cockpit side panes, doors, cabin windows, propeller, nacelle, sponsons and tail: measured from a side drawing of the ATR 72. Body width toward the nose and tail, nose gear position and the panes seen from the front are estimates.',
+  source: 'Length, span, height, wheelbase, track, propeller and wing area from the ATR 72-600 factsheet; engine height from its propeller-to-fuselage gap; tyre sizes from the type certificate data sheet; inner wing chord from a published redesign study. Six cockpit panes from an airworthiness directive and a parts list. Side outline, cockpit side panes, doors, cabin windows, propeller, nacelle, sponsons and tail: measured from a side drawing of the ATR 72. Body width toward the nose and tail and both gear positions are checked against a flight simulator model. The panes seen from the front are estimates.',
   base: '#f6f5f1', belly: '#f6f5f1', stripe: '#b8402c', tail: '#b8402c', wingColor: '#cdd2d6',
   bellyLine: { y: 0.69, from: 3, full: 6 },
   stripes: [{ color: '#b8402c', from: 14.5, to: 26.7, y: [0.8, 3.0], h: [0.25, 1.6], ease: 1.35 }, { color: '#e8b64c', from: 14.1, to: 26.7, y: [0.98, 3.9], h: [0.09, 0.16], ease: 1.35 }],
@@ -18,4 +18,5 @@ export const atr72: Look = {
   nacelle: [[2.4, -0.62, 0.38, 0.76, -0.05, 2.2], [2.2, -0.76, 0.46, 0.88, -0.08, 2.3], [1.4, -0.82, 0.54, 1.0, -0.1, 2.4], [0.2, -0.78, 0.56, 1.06, -0.08, 2.4], [-1.2, -0.6, 0.5, 0.96, -0.02, 2.3], [-2.2, -0.3, 0.38, 0.62, 0.06], [-3.0, -0.02, 0.24, 0.2, 0.12]],
   edges: { wing: 'boot', tail: 'boot', depth: 0.07, from: 0.12 }, dorsal: { from: 18.9, up: 0.3, line: [[18.9, 3.4], [20, 3.62], [21.4, 3.92], [22.1, 4.3], [22.7, 4.7], [23.3, 5.12], [23.9, 5.6], [24.2, 6.05]] }, flaps: { u: 0.75, cuts: [0.68] },
   fairings: [{ at: [12.26, 0.95, 1.05], size: [6.5, 1.04, 1.34], both: true }],
+  schemes: [{ '#b8402c': '#1f5f8f', '#e8b64c': '#8fc4d8' }, { '#b8402c': '#2f6b46', '#e8b64c': '#c9d64f' }],
 };

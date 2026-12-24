@@ -1,3 +1,4 @@
+import type { Mount } from './mount.ts';
 import type { Host, Walk } from './walk.ts';
 
 /**
@@ -5,11 +6,15 @@ import type { Host, Walk } from './walk.ts';
  * somebody presses it: the walk comes as a file of its own, and so do the rooms in the main building.
  */
 export class Foot {
-  walk: Walk | null = null; private busy = false; private still = 0; private last = 0; private shown = false;
+  walk: Walk | null = null; /** Shows the driver getting off and on. */ private mount: Mount | null = null; private busy = false; private still = 0; private last = 0; private shown = false;
   constructor(private host: Host, private button: HTMLElement, private say: (t: string) => void) { button.onclick = () => { if (this.can) void this.start(); }; }
-  get active() { return !!this.walk?.active; }
-  /** Back on the tug at once, after an error. */ end() { try { this.walk?.stop(); } catch (e) { console.warn(e); } }
-  frame(dt: number, ms: number) { this.walk!.frame(dt, ms); }
+  get active() { return !!this.walk?.active && !this.walk.away || !!this.mount?.active; }
+  /** Back on the tug at once, after an error. */ end() { try { this.mount?.stop(); this.walk?.stop(); } catch (e) { console.warn(e); } }
+  frame(dt: number, ms: number) {
+    const m = this.mount, w = this.walk, on = !!m?.active; if (on) m!.frame(dt, ms); else w!.frame(dt, ms);
+    // Where one hands over to the other, the new one sets the camera at once, or a single picture flashes by with the wrong lens.
+    if (on && !m!.active && w?.active) w.frame(0, ms); else if (!on && m?.active) m.frame(0, ms);
+  }
   /** Nothing moves: not the tug, not an aircraft, and no pin is just going in. */
   private get can() { const h = this.host, w = h.world; return h.walkable && !w.hooked?.aligning && Math.abs(w.tug.forwardSpeed) < 0.04 && Math.abs(w.tug.throttle) < 0.02 && w.aircraft.every(a => a.speed < 0.04); }
   /** Called every frame while driving. Standing for half a second brings the button up, so it does not flash by between two moves. */
@@ -18,7 +23,7 @@ export class Foot {
   /** Fetch the walk and go. */
   async start() {
     if (this.busy || this.active) return; this.busy = true; const was = this.button.textContent; const slow = setTimeout(() => { this.button.textContent = 'One moment'; }, 250);
-    try { if (!this.walk) { const { together } = await import('./together.ts'); this.walk = together(this.host); } if (this.can) this.walk.start(); }
-    catch (e) { console.warn(e); this.say('That part of the game did not load. Check the connection and try again.'); } finally { clearTimeout(slow); this.button.textContent = was; this.busy = false; this.still = 0; this.show(false); }
+    try { if (!this.walk) { const { together } = await import('./together.ts'); ({ walk: this.walk, mount: this.mount } = together(this.host)); } if (this.can) { const w = this.walk; if (!this.mount!.off(at => w.start(at))) w.start(); } }
+    catch (e) { console.warn(e); this.say('That part of the game did not load. Check the connection and try again, or reload the page: your place is kept.'); } finally { clearTimeout(slow); this.button.textContent = was; this.busy = false; this.still = 0; this.show(false); }
   }
 }

@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import { DOORS, type DoorId } from '../src/lobby/doors.ts';
+import { OUTER, Swing } from '../src/lobby/leaves.ts';
 import { LIGHT, POINTS } from '../src/lobby/light.ts';
 import { unpack } from '../src/lobby/pack.ts';
 import { DESK, KITCHEN, LINE, LOCKERS, SPOTS, keepIn, room } from '../src/lobby/room.ts';
@@ -13,3 +15,7 @@ test('every door, seat and the job board can be reached on foot from the ramp do
   expect(all.some(p => p.x < LINE.x1 - 0.5), 'line room at the east end').toBe(true); expect(all.some(p => p.x > KITCHEN.x0 && p.x < KITCHEN.x1 && p.z < KITCHEN.z0 + 1.6), 'kitchen').toBe(true); expect(all.some(p => p.x < LINE.x1 && p.z < LOCKERS.z1 - 0.5), 'lockers').toBe(true);
 });
 test('jobs are picked at the training computer in the line room', () => { const s = SPOTS.find(q => q.id === 'board')!; expect(s.x).toBeGreaterThan(LINE.x0); expect(s.x).toBeLessThan(LINE.x1); expect(s.z).toBeGreaterThan(DESK.z0); expect(s.z).toBeLessThan(DESK.z1); });
+test('the picture changes to the inside before the eye is in the doorway', () => {
+  // Between the leaf and the inner side of the wall there are only the solid outside walls to see: a flash of plain colour.
+  for (const [id, leaf] of Object.entries(OUTER)) { const d = DOORS[id as DoorId], s = new Swing(leaf), out = s.over(d.out).off, at = s.over(d.through).off; expect(at * Math.sign(out), id).toBeGreaterThan(0.11); expect(Math.abs(at), id).toBeLessThan(0.25); }
+});

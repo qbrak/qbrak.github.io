@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Air } from './air';
+import { HEAD as HEADLIGHTS, IN_AIR } from './headlights.ts';
 
 /**
  * Everything that falls or flashes near the camera: rain, its splashes, snow, snow blown along the ground, and lightning.
@@ -17,8 +18,8 @@ const SOFT = HEAD.replace('highp', 'mediump');
 /** Where the scene is drawn to a bright-range picture first, that picture wants light and not display colours. `c` is multiplied by its alpha already. */
 const OUT = 'uniform float light;vec4 shown(vec4 c){if(light<.5)return c;float a=max(c.a,1e-3);return vec4(pow(min(c.rgb/a,1.),vec3(2.2))*a,c.a);}\n';
 const COMMON = `${HEAD}uniform vec4 roof;uniform float roofTop;uniform vec3 ambient,lampAt;uniform float lamp;
-bool under(vec3 p,float m){return p.y<roofTop&&p.x>roof.x-m&&p.x<roof.y+m&&p.z>roof.z-m&&p.z<roof.w+m;}
-vec3 lit(vec3 p){vec3 q=lampAt-p,e=p-cameraPosition;float d=dot(q,q);float f=max(dot(e,q)/sqrt(max(dot(e,e)*d,1e-6)),0.);return vec3(1.,.90,.74)*lamp*(.55+1.6*f*f*f)/(1.+d/170.);}`;
+${IN_AIR}bool under(vec3 p,float m){return p.y<roofTop&&p.x>roof.x-m&&p.x<roof.y+m&&p.z>roof.z-m&&p.z<roof.w+m;}
+vec3 lit(vec3 p){vec3 q=lampAt-p,e=p-cameraPosition;float d=dot(q,q);float f=max(dot(e,q)/sqrt(max(dot(e,e)*d,1e-6)),0.);return vec3(1.,.90,.74)*lamp*(.55+1.6*f*f*f)/(1.+d/170.)+headAir(p);}`;
 /** Rain and snow: a soft capsule from where a drop is to where it was a moment ago, as the camera saw it. */
 const FALL = `${COMMON}uniform vec3 base[3],off,vel;uniform float size[3];uniform vec2 view;uniform float count,wide,shut,alpha,time;attribute vec4 position4;
 varying vec2 q;varying float len,hw;varying vec4 col;
@@ -94,7 +95,7 @@ const GLOW = `${SOFT}${OUT}varying vec3 q;uniform float power;void main(){float 
 export class Precip {
   readonly root = new THREE.Group();
   private readonly rain: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private readonly snow: typeof this.rain; private readonly splash: typeof this.rain; private readonly blown: typeof this.rain; private readonly bolt: typeof this.rain;
-  private readonly shared = { roof: { value: new THREE.Vector4(1, -1, 1, -1) }, roofTop: { value: -1e4 }, ambient: { value: new THREE.Color() }, lampAt: { value: new THREE.Vector3() }, lamp: { value: 0 }, view: { value: new THREE.Vector2(900, 500) }, time: { value: 0 }, light: { value: 0 }, base: { value: BOX.map(() => new THREE.Vector3()) }, size: { value: [...BOX] }, aim: { value: new THREE.Vector2() } };
+  private readonly shared = { ...HEADLIGHTS, roof: { value: new THREE.Vector4(1, -1, 1, -1) }, roofTop: { value: -1e4 }, ambient: { value: new THREE.Color() }, lampAt: { value: new THREE.Vector3() }, lamp: { value: 0 }, view: { value: new THREE.Vector2(900, 500) }, time: { value: 0 }, light: { value: 0 }, base: { value: BOX.map(() => new THREE.Vector3()) }, size: { value: [...BOX] }, aim: { value: new THREE.Vector2() } };
   level: 0 | 1 | 2 = 1; private box: Shelter | null = null;
   /** Camera last frame, its smoothed speed, and whether the drops are out past a hangar door. `veil` hides them while that changes. */
   private readonly last = new THREE.Vector3(NaN, 0, 0); private readonly pace = new THREE.Vector3(); private inside = false; private veil = 1; private fresh = true;

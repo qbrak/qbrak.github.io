@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lamplit } from '../headlights.ts';
 import { FRAME, FRAME_GLSL, MIRROR } from './frame.ts';
 import { onQuality } from './quality.ts';
 /**
@@ -98,11 +99,11 @@ export function light<M extends THREE.MeshStandardMaterial>(m: M, kind: Finish, 
         #if NUM_DIR_LIGHTS > 0
           if (glint > .01) reflectedLight.directSpecular += directLight.color * pow(saturate(dot(beadN, normalize(directLight.direction + geometryViewDir))), 300.) * glint * 1.6;
         #endif
-        if (in_ > .001) { vec3 soft_ = mix(vec3(.43,.43,.415), vec3(.90,.895,.87), wN.y * .5 + .5) + doorGlow * max(wN.z, 0.) * .25; soft_ *= .80 + .20 * clamp(fW.y / 3., 0., 1.);
+        if (in_ > .001) { vec3 soft_ = mix(vec3(.34,.34,.325), vec3(.82,.81,.78), wN.y * .5 + .5) + doorGlow * max(wN.z, 0.) * .25; soft_ *= .80 + .20 * clamp(fW.y / 3., 0., 1.);
           // Lamps are far brighter than anything they light, so they show even in white paint.
           // On a thin tube they pass from one pixel to the next, so there they are smeared to keep them from sparkling.
           float smear = min(rough * .6 + .9 * length(turn), 1.); vec3 room = hallAt(fW, wR, smear); room += max(room - 1., 0.) * 4. * (1. - smoothstep(.10, .32, smear)) * (1. - metalnessFactor);
-          irradiance = mix(irradiance, vec3(0.), in_); iblIrradiance = mix(iblIrradiance, soft_ * PI, in_); radiance = mix(radiance, room * min(envGain, 1.), in_); } }`);
+          irradiance = mix(irradiance, vec3(0.), in_); iblIrradiance = mix(iblIrradiance, soft_ * PI, in_); radiance = mix(radiance, room * min(envGain, 1.), in_); } }`); lamplit(p, 'fW');
   };
   m.customProgramCacheKey = () => `${key}|light${mixed ? 'mixed' : kind}`; tuned.add(new WeakRef(m)); tune(m); return m;
 }

@@ -1,4 +1,5 @@
 import type { Details } from './details.ts';
+import type { Cabin } from './inside.ts';
 import type { Fan, NacelleStation, Prop } from './engines.ts';
 import type { MainLeg, NoseLeg } from './gear.ts';
 import type { Door, Pane, Row } from './skin.ts';
@@ -24,6 +25,10 @@ export interface Look {
 
   /** Cuts between flaps and ailerons, as shares of the half span. */ flaps?: { u?: number; from?: number; cuts: number[] };
   fairings?: Fairing[];
+  /** Straight struts between two points, both [distance aft, height, distance out]: length along the aircraft and thickness of the bar. */ struts?: { a: [number, number, number]; b: [number, number, number]; w: number; t: number; color?: string; both?: boolean }[];
+  /** Flat fins such as strakes under the tail: corners going round as [distance aft, height, distance out]. */ plates?: { at: [d: number, y: number, z: number][]; t?: number; color?: string; both?: boolean }[];
+  /** What is seen through the windows. */ inside?: Cabin;
+  /** Other paint jobs for the same type, each as colours to swap. The first plane of a kind may wear any of them. */ schemes?: Record<string, string>[];
   /** Aerials, lights, probes and other small things. */ details?: Details;
   /** Seams painted round the body, as distances aft of the nose. Left out, they are spread evenly. */ seams?: number[];
 }

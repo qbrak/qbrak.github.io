@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { BLOB, HEADER } from './driver-data.ts';
 import { LIGHT, LIGHT_AT } from './driver-light.ts';
 
 /** One bone of the driver's rig. Bones have no rest rotation, so a bone's rotation is how far it has turned from rest. */
@@ -32,6 +31,7 @@ export function driverAsset() { if (!asset) throw new Error('Call and await load
 export function loadDriver() { return (loading ??= unpack().catch(e => { loading = null; throw e; })); }
 
 async function unpack(): Promise<DriverAsset> {
+  /* A file of its own, so that a new version of the game does not make players fetch the driver again. */ const { BLOB, HEADER } = await import('./driver-data.ts');
   const h = JSON.parse(HEADER) as { rig: RigBone[]; morphs: string[]; ears: number[][]; eyes: number[][]; top: number[]; meshes: Record<string, Piece>; images: Record<string, number[]> };
   const s = atob(BLOB), raw = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) raw[i] = s.charCodeAt(i); const b = raw.buffer;
   const tex: Record<string, THREE.Texture> = {};

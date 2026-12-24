@@ -18,4 +18,5 @@ export const a20n: Look = {
   fan: { blades: 18, carbon: true, cowl: [[0.94, 0.96], [0.86, 0.985], [0.7, 1.01], [0.45, 1.02], [0.15, 1.0], [-0.1, 0.95], [-0.3, 0.875], [-0.44, 0.81]], nozzle: [[-0.38, 0.6], [-0.6, 0.55], [-0.82, 0.44], [-0.94, 0.37], [-0.92, 0.34], [-0.75, 0.35]], plug: [[-0.7, 0.26], [-0.92, 0.22], [-1.12, 0.005]], pylon: { l: 6, t: 0.55, x: -1.75 } },
   edges: { wing: 'metal' }, dorsal: { from: 28.7, up: 0.3, ease: 1.5, color: '#13407d' }, flaps: { cuts: [0.62] }, stabColor: wing,
   fairings: [{ at: [16.3, 2.42, 0], size: [11.4, 1.98, 4.0], square: 3, color: belly }, { at: [19.9, 3.22, 11.9], size: [3, 0.42, 0.38], color: wing, both: true }, { at: [18.9, 2.85, 8.3], size: [3.2, 0.46, 0.42], color: wing, both: true }, { at: [18.3, 2.55, 4.87], size: [3.1, 0.46, 0.42], color: wing, both: true }],
+  schemes: [{ '#13407d': '#0f5b4f', '#45a5d9': '#e3b23c' }, { '#13407d': '#5b2a73', '#45a5d9': '#e87a5d' }],
 };

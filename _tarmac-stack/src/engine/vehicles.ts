@@ -1,6 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { collisionParts, headX, noseX, tailX } from './airframe.ts';
-import { BodyState, makeTyre, solveTyre, supportTyre, type Tyre } from './body.ts';
+import { BodyState, makeTyre, solveTyre, supportTyre, windTyre, type Tyre } from './body.ts';
 import { clamp, quatFromYaw, rad, v3, type V3 } from './math.ts';
 import type { AircraftSpec, Surface, TugSpec } from './specs.ts';
 
@@ -19,7 +19,7 @@ const NOSE_SHARE = { Pistons: 0.2, Turboprops: 0.13, Jets: 0.1, Airliners: 0.08 
 export class Aircraft {
   readonly body: BodyState; readonly nose: Tyre; readonly mains: Tyre[]; readonly parts = new Map<number, string>();
   readonly colliders: RAPIER.Collider[] = []; readonly outline: V3[]; readonly radius: number;
-  parkingBrake = true;
+  /** Picks one of the type's paint jobs: any text, the same text always giving the same one. */ paint?: string; parkingBrake = true; /** 0..1, someone's feet on the brakes, as a share of the grip. */ pedal = 0;
   /** Nose wheel angle relative to the airframe, set by the towbar. */ steer = 0;
   constructor(R: R, world: RAPIER.World, readonly id: string, readonly spec: AircraftSpec, pose: Pose, readonly mass = spec.oew) {
     const noseShare = NOSE_SHARE[spec.group], s = spec, g = 9.81, sag = clamp(s.length * 0.005, 0.04, 0.14);
@@ -41,9 +41,9 @@ export class Aircraft {
   get triangle() { return !!this.spec.taildragger; }
   /** World position of the towbar head: the nose gear axle, or midway between the main axles for a triangle bar. */
   get towPoint() { return this.body.world(v3(headX(this.spec), this.triangle ? this.spec.gear.mainR : this.spec.gear.noseR, 0)); }
-  support(dt: number) { for (const t of [this.nose, ...this.mains]) supportTyre(this.body, t, dt); }
+  support(dt: number) { for (const t of [this.nose, ...this.mains]) windTyre(this.body, t, dt); for (const t of [this.nose, ...this.mains]) supportTyre(this.body, t, dt); }
   solveMains(surface: Surface, dt: number) {
-    for (const t of this.mains) { t.brake = this.parkingBrake ? t.load * surface.mu : 0; solveTyre(this.body, t, surface.mu, surface.rolling, dt); }
+    for (const t of this.mains) { t.brake = t.load * surface.mu * (this.parkingBrake ? 1 : this.pedal); solveTyre(this.body, t, surface.mu, surface.rolling, dt); }
   }
   /** Nose-up pitch in radians. */
   get pitch() { const q = this.body.rot; return Math.asin(clamp(2 * (q.x * q.y + q.w * q.z), -1, 1)); }
@@ -123,6 +123,7 @@ export class Tug {
     this.effort += (goal - this.effort) * Math.min(1, dt / (goal * this.effort < 0 || Math.abs(goal) < Math.abs(this.effort) ? 0.12 : 0.45 / quick));
     const hold = Math.abs(this.throttle) < 0.02 && !freewheel ? 0.18 : 0;
     const wb = s.wheelbase, a = this.steerAngle;
+    for (const t of this.wheels) windTyre(this.body, t, dt);
     for (const t of this.wheels) supportTyre(this.body, t, dt);
     this.wheels.forEach((t, i) => {
       const front = i < 2, z = i % 2 ? 1 : -1;

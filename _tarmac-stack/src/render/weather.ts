@@ -55,11 +55,11 @@ export function sunAt(day: number, alt: number, evening: boolean) { let a = even
 
 /** Smooth wander between -1 and 1. */
 const wander = (t: number) => (Math.sin(t) + Math.sin(t * 2.3 + 1.7) * 0.6 + Math.sin(t * 5.1 + 4.2) * 0.3) / 1.9;
-export interface Kept { day: number; hour: number; kind: Kind; rate: number; auto: boolean; wet: number; land: number; ramp: number; ice: number }
+export interface Kept { /** 2 since the clock runs slower to begin with. */ v?: number; day: number; hour: number; kind: Kind; rate: number; auto: boolean; wet: number; land: number; ramp: number; ice: number }
 
 export class Weather {
   readonly air: Air = AIR;
-  /** Game minutes for each real second: 1 is a day in 24 minutes, 1/60 is real time, 0 stands still. */ rate = 1;
+  /** Game minutes for each real second: 1 is a day in 24 minutes, 1/60 is real time, 0 stands still. To begin with an hour of play is a day, so that one plane takes about an hour on the clock. */ rate = 0.4;
   /** New weather comes by itself. */ auto = true;
   /** Gentler lightning, for eyes that need it. */ soft = false;
   /** Called at each strike: direction as atan2(x, z), distance in metres, and strength 0 to 1. */ onStrike: (azimuth: number, metres: number, power: number) => void = () => {};
@@ -77,11 +77,17 @@ export class Weather {
     a.snowLand = k === 'blizzard' ? 0.95 : k === 'snow' ? 0.9 : k === 'flurries' ? 0.5 : s.rain ? 0 : cold * 0.72; a.snowRamp = k === 'blizzard' ? 0.62 : k === 'snow' ? 0.6 : k === 'flurries' ? 0.22 : s.rain ? 0 : cold * 0.12; this.step(0);
   }
   /** Bring weather in from where it really comes from, over `seconds`. */
-  bring(k: Kind, seconds = 50) { if (this.rolling) this.pass(); this.then = k; this.next = SKIES[k]; this.roll = seconds; this.rolling = true; this.air.front = 20; const f = aim(this.next.from, 0); this.air.from = { x: f.x, z: f.z }; }
+  bring(k: Kind, seconds = 50) { if (this.rolling && this.air.front <= 0) this.pass(); this.then = k; this.next = SKIES[k]; this.roll = seconds; this.rolling = true; this.air.front = 20; const s = this.air.sun, sunAz = Math.atan2(-s.x, s.z) / R + 360; /* An evening sky breaks open more or less where the sun is going down. */
+    const f = aim(this.clearing && s.x > 0 ? mix(this.next.from, sunAz, 0.75) : this.next.from, 0); this.air.from = { x: f.x, z: f.z }; }
+  /** Rain is giving way to open sky under a low sun. It takes its time then, for that is when it is worth looking up. */
+  private get clearing() { return this.rolling && this.was.rain > 0 && this.next.cover < 0.7 && this.air.sunAlt > 0 && this.air.sunAlt < 32; }
   private pass() { this.was = this.next; this.rolling = false; this.air.front = 20; this.air.kind = this.then; this.left = this.hold(this.then); }
   private hold(k: Kind) { return ({ clear: 130, fair: 140, storm: 75, blizzard: 80 } as Partial<Record<Kind, number>>)[k] ?? 100; }
   /** Turn the calendar to a season and keep the hour. The weather stays if it can happen then. */
   season(s: Season) { this.air.day = SEASONS[s]; const m = this.month, k = this.air.kind; this.jump((ODDS[k]?.[m] ?? 0) > 0.09 ? k : s === 'winter' ? 'clear' : 'fair'); }
+  /** Minutes on the clock until it is dark, or null when it is dark already or still before noon. */
+  get light() { const a = this.air; if (this.dark.day !== a.day) this.dark = { day: a.day, at: sunAt(a.day, -4, true) }; const m = (this.dark.at - a.hour) * 60; return a.hour < 12 || m <= 0 ? null : m; }
+  private dark = { day: 0, at: 0 };
   time(hour: number) { this.air.hour = ((hour % 24) + 24) % 24; this.step(0); }
   private get month() { return Math.min(11, Math.floor((this.air.day - 1) / 30.42)); }
   /** What may come after the present weather, by month and hour. */
@@ -96,9 +102,9 @@ export class Weather {
     const a = this.air; this.t += dt; if (!held) a.hour += dt * this.rate / 60;
     // Each night turns the calendar on ten days, so a long game sees the year go round.
     if (a.hour >= 24) { a.hour -= 24; a.day = (a.day + 9) % 365 + 1; } a.season = seasonOf(a.day);
-    if (this.rolling) { a.front -= dt * 38 / this.roll; if (a.front <= -18) this.pass(); } else if (this.auto && !held) { this.left -= dt; if (this.left <= 0) this.bring(this.pick(), 42 + Math.random() * 22); }
+    if (this.rolling) { a.front -= dt * 38 / this.roll * (this.clearing && a.front < 5 && a.front > -11 ? 0.45 : 1); if (a.front <= -18) this.pass(); } else if (this.auto && !held) { this.left -= dt; if (this.left <= 0) this.bring(this.pick(), 42 + Math.random() * 22); }
     const w = this.was, n = this.next, here = this.rolling ? 1 - ease(-2.5, 2.5, a.front) : 0, late = this.rolling ? 1 - ease(-7, -0.5, a.front) : 0, to = (k: 'sight' | 'smoke' | 'blow' | 'gusty' | 'cool') => mix(w[k], n[k], here);
-    a.kind = here > 0.5 ? this.then : a.kind; a.cover = w.cover; a.dark = w.dark; a.coverIn = this.rolling ? n.cover : w.cover; a.darkIn = this.rolling ? n.dark : w.dark;
+    a.clearing = this.rolling && w.rain > 0 && n.cover < 0.7 ? 1 : 0; a.kind = here > 0.5 ? this.then : a.kind; a.cover = w.cover; a.dark = w.dark; a.coverIn = this.rolling ? n.cover : w.cover; a.darkIn = this.rolling ? n.dark : w.dark;
     // Showers come and go a little within the hour.
     const lull = 0.82 + 0.18 * wander(this.t * 0.11); a.rain = mix(w.rain, n.rain, late) * lull; a.snow = mix(w.snow, n.snow, late) * lull; a.smoke = to('smoke');
     // Thick fog and blowing snow take the whole change to close in or lift. As they lift, sight grows slowly at first.
@@ -132,8 +138,11 @@ export class Weather {
     }
     const e = this.age, pulse = Math.exp(-e / 0.09) + (e > 0.36 ? 0.75 * Math.exp(-(e - 0.36) / 0.16) : 0); a.flash = e < 1.3 ? pulse * this.power * (this.soft ? 0.22 : 1) : 0;
   }
-  save(): Kept { const a = this.air; return { day: a.day, hour: a.hour, kind: this.then, rate: this.rate, auto: this.auto, wet: a.wet, land: a.snowLand, ramp: a.snowRamp, ice: a.ice }; }
+  /** The player's own weather, put by for as long as the training wants a dry morning. */ private aside: Kept | null = null;
+  /** Hold a fine October morning, or bring the real weather back as it was. */
+  still(on: boolean) { if (on) { this.aside ??= this.save(); this.load({ ...this.aside, day: SEASONS.autumn, hour: 10, kind: 'fair', rate: 0, auto: false, wet: 0, land: 0, ramp: 0, ice: 0 }); this.step(0); } else if (this.aside) { const k = this.aside; this.aside = null; this.load(k); this.step(0); } }
+  save(): Kept { if (this.aside) return this.aside; const a = this.air; return { v: 2, day: a.day, hour: a.hour, kind: this.then, rate: this.rate, auto: this.auto, wet: a.wet, land: a.snowLand, ramp: a.snowRamp, ice: a.ice }; }
   load(k: Kept) {
-    if (![k.day, k.hour, k.rate, k.wet, k.land, k.ramp, k.ice].every(Number.isFinite) || !SKIES[k.kind]) return; const a = this.air; a.day = clamp(Math.round(k.day), 1, 365); a.hour = clamp(k.hour, 0, 23.99); this.rate = clamp(k.rate, 0, 10); this.auto = !!k.auto; this.settle(k.kind); this.left = this.hold(k.kind); a.wet = clamp(k.wet); a.snowLand = clamp(k.land); a.snowRamp = clamp(k.ramp); a.ice = clamp(k.ice);
+    if (![k.day, k.hour, k.rate, k.wet, k.land, k.ramp, k.ice].every(Number.isFinite) || !SKIES[k.kind]) return; const a = this.air; a.day = clamp(Math.round(k.day), 1, 365); a.hour = clamp(k.hour, 0, 23.99); this.rate = (k.v ?? 1) < 2 && k.rate === 1 ? 0.4 : clamp(k.rate, 0, 10); this.auto = !!k.auto; this.settle(k.kind); this.left = this.hold(k.kind); a.wet = clamp(k.wet); a.snowLand = clamp(k.land); a.snowRamp = clamp(k.ramp); a.ice = clamp(k.ice);
   }
 }

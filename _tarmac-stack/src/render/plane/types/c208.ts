@@ -3,7 +3,7 @@ import type { Door } from '../skin.ts';
 
 const hatch = (d0: number, d1: number, y0: number, y1: number, side?: 1 | -1): Door => ({ d: 0, y: 0, w: 0, h: 0, round: 0.07, side, at: [[d0, y0], [d0, y1], [d1, y1], [d1, y0]] });
 export const c208: Look = {
-  source: 'Body, windows, doors, wing, tail and gear position measured from the Wikimedia three-view of the 208B (Caravan three views.png), scaled to the published length, height, wheelbase, span and track. Nose leg details, exhaust and intake depth estimated from photos.',
+  source: 'Body, windows, doors, wing, tail and gear position measured from the Wikimedia three-view of the 208B (Caravan three views.png), scaled to the published length, height, wheelbase, span and track. Body and wing height checked against a flight simulator model. Nose leg details, exhaust and intake depth estimated from photos.',
   base: '#f6f4ee', belly: '#1f3f6e', stripe: '#d9822b', tail: '#1f3f6e', wingColor: '#f6f4ee',
   bellyLine: { y: 1.2, from: 0.7, full: 2.2 }, stripes: [{ color: '#d9822b', from: 0.9, to: 12.4, y: [1.3, 2.05], h: [0.09, 0.14], ease: 3 }],
   panes: [
@@ -22,4 +22,5 @@ export const c208: Look = {
   prop: { chord: 0.075, belly: 0.6, tip: 0.8, spinner: [0.25, 0.62], feathered: true, color: '#1f2226', tips: '#eeeee8' },
   dorsal: { from: 9.05, up: 0.37 }, flaps: { cuts: [0.68] }, edges: { wing: 'boot', tail: 'boot', depth: 0.05 },
   fairings: [{ at: [5.3, 1, 0.74], size: [1.05, 0.34, 0.42], both: true }, { at: [1.6, 0.92, 0], size: [1.35, 0.4, 0.36] }, { at: [4.6, 1.18, 0.86], size: [0.42, 0.22, 0.12], both: true }],
+  schemes: [{ '#1f3f6e': '#7a2430', '#d9822b': '#c8a65a' }, { '#1f3f6e': '#2a5b43', '#d9822b': '#e4c33f' }, { '#1f3f6e': '#2c2f34', '#d9822b': '#c23a2c' }],
 };

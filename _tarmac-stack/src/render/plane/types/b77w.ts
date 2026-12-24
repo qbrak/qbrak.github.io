@@ -17,4 +17,5 @@ export const b77w: Look = {
   fan: { blades: 22, carbon: true, cowl: [[0.94, 0.955], [0.8, 0.985], [0.6, 1.01], [0.4, 1.02], [0.12, 1.015], [-0.15, 0.97], [-0.4, 0.89], [-0.586, 0.8]], nozzle: [[-0.5, 0.6], [-0.75, 0.52], [-1, 0.4], [-0.98, 0.37], [-0.8, 0.38]], plug: [[-0.8, 0.3], [-1, 0.27], [-1.375, 0.005]], pylon: { l: 8.5, t: 0.75, x: -2.6 } },
   edges: { wing: 'metal' }, dorsal: { from: 58.5, up: 0.27, color: '#7a1f3d' }, flaps: { cuts: [0.45] }, stabColor: wing,
   fairings: [{ at: [35.2, 3.75, 0], size: [20, 3.05, 6.5], square: 3.2, color: belly }, { at: [41.6, 5.85, 19.2], size: [4.6, 0.75, 0.62], seg: 14, color: wing, both: true }, { at: [39.9, 5.2, 13.8], size: [4.6, 0.75, 0.62], seg: 14, color: wing, both: true }, { at: [38.4, 4.4, 8.4], size: [4.7, 0.75, 0.62], seg: 14, color: wing, both: true }],
+  schemes: [{ '#7a1f3d': '#1c3a63', '#c9a24b': '#a9b8c4' }, { '#7a1f3d': '#1d5c4a', '#c9a24b': '#d8a93a' }],
 };

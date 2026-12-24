@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import type { Aircraft, AircraftSpec } from '../engine/index.ts';
 import { AircraftMesh } from '../render/aircraft-mesh.ts';
+import { AIR } from '../render/air.ts';
 import { DUSK } from '../render/billings.ts';
 import { drawEmblem, drawName } from '../render/sign.ts';
-import type { Mat } from './build.ts';
+import type { Build, Mat } from './build.ts';
+import { INNER, OUTER, leafParts, type Leaf } from './leaves.ts';
 import { LIGHT, POINTS } from './light.ts';
 import { unpack } from './pack.ts';
-import { BOARD, CABINET, E, LAMPS, LINE, LOW, N, RAMP_WINDOWS, S1, W, room } from './room.ts';
+import { Radar } from './radar.ts';
+import { BOARD, CABINET, CLOCKS, E, LAMPS, LINE, LOW, N, RADAR, RAMP_WINDOWS, S1, W, room } from './room.ts';
 
 /** Things on this layer show in the polished floor. */ const SHINE = 4;
 /** One line on the job board. */ export interface Job { name: string; state: 'done' | 'next' | 'open' }
@@ -19,6 +22,10 @@ const speckle = (count: number, r0: number, r1: number, a: number): Draw => (g, 
 /** Detail for each surface: picture size, metres it covers, how to draw it. */
 const DETAIL: Partial<Record<Mat, [number, number, Draw]>> = {
   wall: [256, 1.1, speckle(2600, 0.6, 1.8, 0.10)], ceiling: [256, 0.8, speckle(5200, 0.7, 2.3, 0.2)], leather: [256, 0.6, speckle(1700, 1, 4, 0.09)], lino: [256, 1.2, speckle(3000, 0.6, 2.6, 0.13)], carpet: [256, 0.7, speckle(9000, 0.6, 1.5, 0.34)],
+  // Cheap vinyl tiles, a foot square, laid with the streaks one way and then the other.
+  vinyl: [512, 1.22, (g, n, rnd) => { const s = n / 4; for (let i = 0; i < 16; i++) { const x = (i % 4) * s, y = Math.floor(i / 4) * s, turn = (i + Math.floor(i / 4)) % 2; g.save(); g.beginPath(); g.rect(x, y, s, s); g.clip(); g.fillStyle = grey(119 + rnd() * 16); g.fillRect(x, y, s, s); for (let k = 0; k < 90; k++) { const a = x + rnd() * s, b = y + rnd() * s, l = 5 + rnd() * 16, w = 0.8 + rnd() * 2.2; g.fillStyle = grey(rnd() < 0.55 ? 62 : 196, 0.08 + rnd() * 0.2); g.beginPath(); g.ellipse(a, b, turn ? w : l, turn ? l : w, (rnd() - 0.5) * 0.5, 0, 7); g.fill(); } g.restore(); } g.fillStyle = grey(52, 0.75); for (let i = 0; i < 4; i++) { g.fillRect(i * s - 0.75, 0, 1.5, n); g.fillRect(0, i * s - 0.75, n, 1.5); } }],
+  // Cloth with holes, for chairs. Far off the holes blend into a thin grey, so nothing shimmers.
+  mesh: [128, 0.028, (g, n) => { g.clearRect(0, 0, n, n); g.fillStyle = grey(128); g.fillRect(0, 0, n, n); g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.beginPath(); g.roundRect(i * 32 + (j % 2 ? 16 : 0) + 5, j * 32 + 7, 22, 18, 8); g.fill(); if (j % 2 && i === 3) { g.beginPath(); g.roundRect(-16 + 5, j * 32 + 7, 22, 18, 8); g.fill(); } } g.globalCompositeOperation = 'source-over'; }],
   runner: [128, 0.24, (g, n, rnd) => { for (let x = 0; x < n; x += 8) { g.fillStyle = grey(70, 0.75); g.fillRect(x, 0, 3, n); g.fillStyle = grey(190, 0.35); g.fillRect(x + 4, 0, 2, n); } speckle(900, 0.5, 1.2, 0.25)(g, n, rnd); }],
   tile: [512, 1.8, (g, n, rnd) => { const s = n / 3; for (let i = 0; i < 9; i++) { g.fillStyle = grey(116 + rnd() * 24); g.fillRect((i % 3) * s, Math.floor(i / 3) * s, s, s); } speckle(700, 3, 16, 0.045)(g, n, rnd); g.fillStyle = grey(66, 0.8); for (let i = 0; i < 3; i++) { g.fillRect(i * s - 1, 0, 2, n); g.fillRect(0, i * s - 1, n, 2); } }],
   wood: [256, 0.9, (g, n, rnd) => { for (let i = 0; i < 190; i++) { const y = rnd() * n, a = rnd() * 0.22, v = rnd() < 0.6 ? 50 : 205; g.strokeStyle = grey(v, a); g.lineWidth = 0.6 + rnd() * 2.4; const k = 1 + rnd() * 4, p = rnd() * 6; for (const dy of [0, -n, n]) { g.beginPath(); for (let x = 0; x <= n; x += 8) g.lineTo(x, y + dy + Math.sin(x / n * 6.2832 + p) * k); g.stroke(); } } }],
@@ -39,7 +46,7 @@ function art() {
   // An old-style chart of the field, not to scale.
   at(512, 256, 256, 256, () => { g.fillStyle = '#e9e2c9'; g.fillRect(0, 0, 256, 256); g.strokeStyle = 'rgba(120,96,60,.4)'; g.lineWidth = 1; for (let i = 0; i < 9; i++) { g.beginPath(); for (let x = 0; x <= 256; x += 8) g.lineTo(x, 176 + i * 9 + Math.sin(x * 0.03 + i * 0.3) * 9); g.stroke(); } g.strokeStyle = '#4a5560'; g.lineWidth = 9; g.lineCap = 'butt'; for (const [x0, y0, x1, y1] of [[22, 92, 232, 64], [70, 40, 176, 128]]) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } g.strokeStyle = '#8b98a2'; g.lineWidth = 3; g.beginPath(); g.moveTo(26, 112); g.lineTo(236, 84); g.stroke(); g.fillStyle = '#2c6a50'; g.fillRect(150, 114, 30, 12); g.fillStyle = '#8a4b3a'; g.fillRect(64, 122, 34, 10); g.fillStyle = '#3a3a34'; g.font = 'bold 15px Georgia, serif'; g.fillText('BILLINGS', 14, 26); g.font = '11px Georgia, serif'; g.fillText('The Rims', 100, 206); g.strokeStyle = '#a8432f'; g.lineWidth = 2; g.beginPath(); g.arc(165, 120, 22, 0, 7); g.stroke(); });
   at(768, 256, 128, 256, () => { g.fillStyle = '#f3efe4'; g.fillRect(0, 0, 128, 256); g.fillStyle = '#6d8fae'; g.fillRect(0, 0, 128, 110); jet(64, 60, 0.85, '#f7f4ea'); g.fillStyle = '#26302c'; g.font = 'bold 14px sans-serif'; g.fillText(new Date().toLocaleString('en-US', { month: 'long' }), 8, 130); const now = new Date(), first = new Date(now.getFullYear(), now.getMonth(), 1).getDay(), days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(); g.font = '9px sans-serif'; for (let d = 1; d <= days; d++) { const k = first + d - 1, x = 8 + (k % 7) * 16.5, y = 150 + Math.floor(k / 7) * 17; g.fillStyle = '#26302c'; g.fillText(String(d), x, y); if (d < now.getDate()) { g.strokeStyle = '#b3302a'; g.beginPath(); g.moveTo(x - 1, y + 1); g.lineTo(x + 10, y - 8); g.stroke(); } } });
-  at(896, 256, 128, 128, () => { g.fillStyle = '#1a1c1b'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f4f2ea'; g.beginPath(); g.arc(64, 64, 57, 0, 7); g.fill(); g.strokeStyle = '#1a1c1b'; g.lineCap = 'round'; const hand = (a: number, l0: number, l1: number, w: number) => { g.lineWidth = w; g.beginPath(); g.moveTo(64 + Math.sin(a) * l0, 64 - Math.cos(a) * l0); g.lineTo(64 + Math.sin(a) * l1, 64 - Math.cos(a) * l1); g.stroke(); }, d = new Date(); for (let i = 0; i < 12; i++) hand(i * Math.PI / 6, 47, 52, i % 3 ? 2 : 5); hand((d.getHours() % 12 + d.getMinutes() / 60) * Math.PI / 6, -6, 28, 6); hand(d.getMinutes() * Math.PI / 30, -8, 43, 4); });
+  at(896, 256, 128, 128, () => { g.fillStyle = '#1a1c1b'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#f4f2ea'; g.beginPath(); g.arc(64, 64, 57, 0, 7); g.fill(); g.strokeStyle = '#1a1c1b'; g.lineCap = 'round'; const hand = (a: number, l0: number, l1: number, w: number) => { g.lineWidth = w; g.beginPath(); g.moveTo(64 + Math.sin(a) * l0, 64 - Math.cos(a) * l0); g.lineTo(64 + Math.sin(a) * l1, 64 - Math.cos(a) * l1); g.stroke(); }; for (let i = 0; i < 12; i++) hand(i * Math.PI / 6, 47, 52, i % 3 ? 2 : 5); });
   // For the carpets: only the emblem, the rest is clear.
   at(0, 512, 256, 256, () => drawEmblem(g, 128, 128, 122));
   // The big chart on the wall: made-up country round Billings, not for finding your way.
@@ -76,10 +83,18 @@ function planner(jobs: Job[]) {
 /** Colours of lamps, daylight and fire at each time of day, linear. */
 const MOOD = { day: { lamp: 0.75, sky: [1.5, 1.62, 1.75] }, late: { lamp: 0.95, sky: [1.35, 1.12, 0.84] }, sunset: { lamp: 1.5, sky: [0.42, 0.22, 0.2] } } as const;
 const light = { lamp: { value: 1 }, sky: { value: new THREE.Color() }, fire: { value: 1 }, /** Lamps are far brighter than the picture can show; the floor sees more of that. */ boost: { value: 3.2 }, out: { value: new THREE.Color() } };
-const VERT = `attribute vec3 light; varying vec3 vL, vC, vN, vP; varying vec2 vU; void main(){ vL = light * light * 4.; vC = color; vN = normal; vU = uv; vec4 p = modelMatrix * vec4(position, 1.); vP = position; gl_Position = projectionMatrix * viewMatrix * p; }`;
+const VERT = `attribute vec3 light;
+#ifdef LEAF
+uniform mat4 pose;
+#endif
+varying vec3 vL, vC, vN, vP; varying vec2 vU; void main(){ vL = light * light * 4.; vC = color; vN = normal; vU = uv; vec4 p = modelMatrix * vec4(position, 1.); vP = position;
+#ifdef LEAF
+vP = (pose * vec4(position, 1.)).xyz; vN = mat3(pose) * normal;
+#endif
+gl_Position = projectionMatrix * viewMatrix * p; }`;
 /**
- * Black stone with a night sky in it: small white and golden flecks, each with its own tilt, so they flash one after another as you move. A fleck smaller
- * than a pixel is drawn a pixel wide and fainter, and stops flashing, so nothing shimmers. The polish shows the ceiling lamps and the ramp windows, worked out from where they are.
+ * The desk's stone, colours from a photo of the real one: near black, full of fine grains in brown, bronze and grey-green, with a few that catch the light.
+ * Grains smaller than a pixel turn into their average, so nothing shimmers. The polish shows the ceiling lamps and the ramp windows, worked out from where they are.
  */
 const f3 = (v: number) => v.toFixed(3), OVER = LAMPS.filter(l => l.kind === 0 && Math.abs(l.at[1] - LOW) < 0.5 && l.at[2] > S1 && l.at[0] > -17);
 const GRANITE = `
@@ -90,6 +105,11 @@ vec3 flecks(vec2 p, float cell, float some, vec3 v){
   vec4 k = rnd(i.yx + 91.); vec2 D = q - i - .5 - (h.yz - .5) * .5; float r = mix(.07, .2, k.x * k.x), det = qx.x * qy.y - qx.y * qy.x, area = abs(det), d = length(D), s = length(vec2(D.x * qy.y - D.y * qy.x, D.y * qx.x - D.x * qx.y)) / max(area, 1e-9);
   float cover = (1. - smoothstep(.55, 1., d / (r + .7 * d / max(s, 1e-4)))) * min(1., r * r * 5. / (r * r * 3.14 + area)) * (1. - smoothstep(.5, 1.6, w));
   float flash = pow(.5 + .5 * sin(dot(v, k.yzw - .5) * 46. + h.w * 6.283), 9.); return mix(vec3(.86, .92, 1.), vec3(1., .70, .34), step(.62, h.w)) * cover * (.22 + 2.6 * flash * (1. - smoothstep(.12, .5, w)));
+}
+vec3 grains(vec2 p, float cell, float some){
+  vec2 q = p / cell, i = floor(q), qx = dFdx(q), qy = dFdy(q); float w = max(length(qx), length(qy)); vec4 h = rnd(i + 137.), k = rnd(i.yx + 53.); vec2 D = q - i - .5 - (h.yz - .5) * .55; float c = cos(k.x * 6.283), s = sin(k.x * 6.283); D = mat2(c, s, -s, c) * D * vec2(1., 1. + k.y * 1.1); float r = mix(.16, .44, k.z);
+  vec3 tint = h.w < .45 ? vec3(.150, .092, .044) : h.w < .72 ? vec3(.235, .160, .078) : h.w < .93 ? vec3(.105, .112, .078) : vec3(.27, .27, .23); float on = step(h.x, some) * (1. - smoothstep(r - .10 - w, r + .04 + w, length(D)));
+  return mix(tint * on, vec3(.148, .108, .060) * some * .27, smoothstep(.5, 1.3, w));
 }
 vec3 polish(vec3 p, vec3 e, vec3 sky, float lamp){
   vec3 lo = vec3(${f3(E)}, .04, ${f3(S1)}), hi = vec3(${f3(W)}, ${f3(LOW)}, ${f3(N)}), far = (mix(lo, hi, step(0., e)) - p) / (e + vec3(equal(e, vec3(0.))) * 1e-5); float t = min(far.x, min(far.y, far.z)); vec3 h = p + e * t; vec3 c = vec3(.30, .23, .14) * lamp * .55;
@@ -106,7 +126,10 @@ void main(){
   vec3 warm = mix(vec3(1.24, 1.32, 1.34), vec3(1.2, .86, .53), smoothstep(${LINE.x1.toFixed(2)}, ${(LINE.x1 + 0.22).toFixed(2)}, vP.x)); vec3 lit = (l.x + .055) * lamp * warm + l.y * sky + l.z * fire * vec3(1.5, .62, .2);
   vec3 v = normalize(eye - vP); float f = pow(1. - max(dot(n, v), 0.), 5.);
   #ifdef DETAIL
-    vec3 d = texture2D(map, vU / scale).rgb; c *= d.r * 1.992;
+    vec4 e = texture2D(map, vU / scale); vec3 d = e.rgb; c *= d.r * 1.992;
+    #ifdef MESH
+      c = vC; a = .12 + .88 * e.a; if (a < .2) discard;
+    #endif
   #endif
   #ifdef ART
     vec4 t = texture2D(map, vU); if (t.a < .5) discard; c = t.rgb; lit = lit * .9 + .02; if (SIGN > .5 && vU.y < .75 && vU.y > .688 && vU.x > .25 && vU.x < .5 && c.r > .3 && c.g < .3) lit = vec3(2.2);
@@ -121,39 +144,70 @@ void main(){
       o += lit * (.025 + .30 * f) * GLOSS;
     #endif
     #ifdef GRANITE
-      vec3 a0 = abs(n); vec2 g = a0.y > .5 ? vP.xz : a0.x > a0.z ? vP.zy : vP.xy; vec3 star = flecks(g, .021, .30, v) + flecks(g + 3.7, .0095, .34, v) * .8 + flecks(g.yx + 1.3, .0052, .30, v) * .5;
-      o += star * lit * (1. - f); o = mix(o, polish(vP, reflect(-v, n), sky * .7, lamp), .045 + .62 * f);
+      vec3 a0 = abs(n); vec2 g = a0.y > .5 ? vP.xz : a0.x > a0.z ? vP.zy : vP.xy; vec3 star = grains(g, .0062, .62) + grains(g.yx + 3.7, .0036, .66) * .8 + grains(g + 9.1, .0115, .20) * .8 + flecks(g, .034, .16, v) * .55;
+      o += star * lit * (1. - f); o = mix(o, polish(vP, reflect(-v, n), sky * .7, lamp), .055 + .66 * f);
     #endif
     #ifdef MIRROR
       // The room again, upside down, softer with distance as real polish is.
       vec4 q = mirror * vec4(vP, 1.); vec2 u = q.xy / q.w + (d.g - .5) * .012; float far = clamp(length(eye - vP) * .16, 0., 1.6);
       vec3 r = vec3(0.); for (int i = -1; i <= 1; i++) r += textureLod(shine, u + vec2(0., float(i) * px.y * 5.), 1.2 + far).rgb; o = o * (1. - .5 * f) + min(r / 3., vec3(5.)) * (.12 + .70 * f);
     #endif
-    gl_FragColor = vec4(o, 1.);
+    gl_FragColor = vec4(o, a);
   #endif
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-const GLOSS: Partial<Record<Mat, number>> = { wood: 0.7, leather: 0.8, plain: 0.5, lino: 0.5, board: 0.5 };
+/** Before anything of the airport. */ const FIRST = -100;
+const GLOSS: Partial<Record<Mat, number>> = { wood: 0.7, leather: 0.8, plain: 0.5, lino: 0.5, vinyl: 1.1, board: 0.5 };
 
 /** The inside of the building as meshes: one draw for each kind of surface, with light baked in. Built when somebody walks in, and let go when they leave. */
 export class LobbyMesh {
-  readonly root = new THREE.Group(); private eye = { value: new THREE.Vector3() }; private mirrorAt = { value: new THREE.Matrix4() }; private px = { value: new THREE.Vector2(1, 1) }; private target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private shine = new THREE.PerspectiveCamera(); private trash: { dispose(): void }[] = [this.target]; private flames: THREE.Mesh; private time = 0;
-  constructor(jobs: Job[], models: AircraftSpec[]) {
+  readonly root = new THREE.Group(); private eye = { value: new THREE.Vector3() }; private mirrorAt = { value: new THREE.Matrix4() }; private px = { value: new THREE.Vector2(1, 1) }; /** The reflection in the polished floor, as a second picture that the room is drawn into. */ get mirror() { this.shine.layers.set(SHINE); return { target: this.target, camera: this.shine }; } private target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private shine = new THREE.PerspectiveCamera(); private trash: { dispose(): void }[] = [this.target]; private flames: THREE.Mesh; private radar = new Radar(); private pointers: THREE.Mesh[]; private time = 0; private leaves = new Map<string, THREE.Group>(); private ranges: THREE.Mesh[]; /** What nobody can see through. */ private solid: THREE.Mesh[] = []; private floor: THREE.Mesh | null = null; private gates = new Map<string, THREE.Group>(); private windows: THREE.Group | null = null; private outside = false;
+  constructor(jobs: Job[], models: AircraftSpec[], panes?: THREE.BufferGeometry) {
     const b = room(), l = unpack(LIGHT), count = [...b.parts.values()].reduce((s, p) => s + p.pos.length / 3, 0); if (count !== POINTS) console.warn('The lobby has changed since its light was baked: run tools/lobby/bake.ts'); let from = 0;
     for (const [m, p] of b.parts) {
       const g = new THREE.BufferGeometry(), n = p.pos.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(p.col, 3)); g.setAttribute('light', new THREE.BufferAttribute(l.slice(from * 3, (from + n) * 3), 3, true)); g.setIndex(p.idx); from += n;
-      const q = new THREE.Mesh(g, this.material(m, m === 'board' ? planner(jobs) : m === 'art' ? art() : null)); q.name = m; q.renderOrder = 9; this.root.add(q); this.trash.push(g); if (m !== 'tile' && m !== 'carpet' && m !== 'runner' && m !== 'glass' && m !== 'lino') q.layers.enable(SHINE); if (m === 'tile') q.onBeforeRender = (r, s, c) => this.reflect(r, s, c as THREE.PerspectiveCamera, q);
+      const q = new THREE.Mesh(g, this.material(m, m === 'board' ? planner(jobs) : m === 'radar' ? this.radar.texture : m === 'art' ? art() : null)); q.name = m; q.renderOrder = 9; if (!q.material.transparent) this.solid.push(q); this.root.add(q); this.trash.push(g); if (m !== 'tile' && m !== 'carpet' && m !== 'runner' && m !== 'glass' && m !== 'lino' && m !== 'vinyl') q.layers.enable(SHINE); if (m === 'tile') this.floor = q;
     }
-    this.root.add(this.front()); this.flames = this.fire(); this.root.add(this.flames); const shelf = this.models(models); if (shelf) this.root.add(shelf);
+    this.ranges = [this.depth(FIRST, 0, 0.5), this.depth(FIRST + 2, 0.5, 1), this.depth(8, 0, 0.5, true), this.depth(11, 0, 1, true)]; this.root.add(...this.ranges); for (const q of [...INNER, ...Object.values(OUTER)]) this.leaf(q, b, l); for (const q of Object.values(OUTER)) this.gate(q); if (panes) this.windows = this.opening(panes, THREE.FrontSide); this.pointers = this.hands(); this.flames = this.fire(); this.root.add(this.flames); const shelf = this.models(models); if (shelf) this.root.add(shelf);
   }
+  /** A door leaf on its hinge. It moves, so its light is not baked: each side takes that of the walls round it. */
+  private leaf(q: Leaf, b: Build, l: Uint8Array) {
+    const g = new THREE.Group(), outer = Object.values(OUTER).some(o => o.id === q.id), c = Math.cos(q.yaw), s = Math.sin(q.yaw), mid = [q.x + c * q.w / 2, q.z - s * q.w / 2], side = [1, -1].map(k => {
+      const at = [mid[0] + s * k * 0.55, mid[1] + c * k * 0.55]; if (outer && k === -(q.only ?? 0)) return [0, 88, 0]; const sum = [0, 0, 0]; let n = 0, from = 0; for (const p of b.parts.values()) { for (let i = 0; i < p.pos.length / 3; i++) { const x = p.pos[i * 3] - at[0], y = p.pos[i * 3 + 1] - 1.2, z = p.pos[i * 3 + 2] - at[1]; if (Math.abs(y) > 1.1 || ((x - s * k * -0.55) * s + (z - c * k * -0.55) * c) * k < 0.03) continue; const w = 1 / (0.15 + x * x + z * z) ** 2; if (w < 0.08) continue; for (let e = 0; e < 3; e++) sum[e] += l[(from + i) * 3 + e] * w; n += w; } from += p.pos.length / 3; } return n ? sum.map(v => v / n) : [90, 30, 0];
+    });
+    g.position.set(q.x, 0, q.z); g.rotation.y = q.yaw; g.updateMatrix(); g.name = `leaf ${q.id}`; for (const [m, p] of leafParts(q).parts) {
+      const e = new THREE.BufferGeometry(), n = p.pos.length / 3, lit = new Uint8Array(n * 3); for (let i = 0; i < n; i++) { const z = p.nor[i * 3 + 2], [f, h] = side, a = (z + 1) / 2; for (let j = 0; j < 3; j++) lit[i * 3 + j] = f[j] * a + h[j] * (1 - a); }
+      e.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3)); e.setAttribute('normal', new THREE.Float32BufferAttribute(p.nor, 3)); e.setAttribute('uv', new THREE.Float32BufferAttribute(p.uv, 2)); e.setAttribute('color', new THREE.Float32BufferAttribute(p.col, 3)); e.setAttribute('light', new THREE.BufferAttribute(lit, 3, true)); e.setIndex(p.idx); this.trash.push(e);
+      const like = this.root.children.find(o => o.name === m) as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, k = like.material, w = new THREE.ShaderMaterial({ defines: { ...k.defines, LEAF: '' }, vertexColors: true, vertexShader: VERT, fragmentShader: FRAG, transparent: k.transparent, depthWrite: k.depthWrite, side: k.side }); w.uniforms = { ...k.uniforms, pose: { value: g.matrix } }; this.trash.push(w); const o = new THREE.Mesh(e, w); o.name = m; o.renderOrder = 9; if (!w.transparent) this.solid.push(o); if (m !== 'glass') o.layers.enable(SHINE); g.add(o);
+    } this.leaves.set(q.id, g); this.root.add(g);
+  }
+  /**
+   * Looking in from outside. `panes` are the windows: where one of them can be seen, the depth is wiped behind it, so the room shows there and nowhere else, and
+   * whatever stands in front of it stays in front. An open door is one more pane.
+   */
+  private opening(g: THREE.BufferGeometry, side: THREE.Side) {
+    const o = new THREE.Group(), vertexShader = (z: string) => `void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); ${z} }`, fragmentShader = 'void main(){ gl_FragColor = vec4(0.); }', base = { colorWrite: false, side, stencilWrite: true, stencilRef: 1 };
+    const mark = new THREE.ShaderMaterial({ ...base, vertexShader: vertexShader(''), fragmentShader, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }), wipe = new THREE.ShaderMaterial({ ...base, vertexShader: vertexShader('gl_Position.z = gl_Position.w * .999999;'), fragmentShader, depthFunc: THREE.AlwaysDepth, stencilFunc: THREE.EqualStencilFunc });
+    for (const [i, m] of [mark, wipe].entries()) { const q = new THREE.Mesh(g, m); q.renderOrder = 8 + i * 0.5; q.frustumCulled = false; o.add(q); this.trash.push(m); } o.visible = false; this.root.add(o); return o;
+  }
+  private gate(q: Leaf) { const g = new THREE.PlaneGeometry(q.w, q.h - 0.04); g.rotateY(q.yaw); g.translate(q.x + Math.cos(q.yaw) * q.w / 2, q.h / 2 + 0.02, q.z - Math.sin(q.yaw) * q.w / 2); this.trash.push(g); this.gates.set(q.id, this.opening(g, THREE.DoubleSide)); }
+  /** Turn a leaf `a` from shut. */ turn(q: Leaf, a: number) { const g = this.leaves.get(q.id)!; g.rotation.y = q.yaw + a; g.updateMatrix(); }
+  /** Lift the inside against the airport by `y`. The leaf `q` hangs higher outside than the floor behind it, and only from inside does it stand on that floor. */
+  raise(y: number, q: Leaf, inside: boolean) { this.root.position.y = y; const up = inside ? 0 : q.up! - y; this.leaves.get(q.id)!.position.y = this.gates.get(q.id)!.position.y = up; this.leaves.get(q.id)!.updateMatrix(); }
+  /** Show it to somebody inside, or through the windows and the doors in `open` to somebody outside, or not at all. */
+  show(from: 'inside' | 'outside' | 'nowhere', open: readonly string[] = []) { this.root.visible = from !== 'nowhere'; this.outside = from === 'outside'; for (const q of this.ranges) q.visible = !this.outside; for (const q of this.solid) q.renderOrder = this.outside ? 9 : FIRST + 1; if (this.windows) this.windows.visible = this.outside; for (const [k, g] of this.gates) g.visible = this.outside && open.includes(k); }
   private material(m: Mat, map: THREE.Texture | null) {
-    const d = DETAIL[m], t = map ?? (d ? detail(d[0], d[2]) : null), defines: Record<string, string | number> = {}; if (t) this.trash.push(t); if (d) defines.DETAIL = ''; if (map) { defines.ART = ''; defines.SIGN = m === 'art' ? '1.' : '0.'; } if (m === 'glow') defines.GLOW = ''; if (m === 'granite') defines.GRANITE = ''; if (m === 'glass') defines.GLASS = ''; if (m === 'tile') defines.MIRROR = ''; const k = GLOSS[m]; if (k) defines.GLOSS = k.toFixed(2);
-    const q = new THREE.ShaderMaterial({ defines, vertexColors: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: { map: { value: t }, scale: { value: d?.[1] ?? 1 }, lamp: light.lamp, sky: light.sky, fire: light.fire, boost: light.boost, out0: light.out, eye: this.eye, shine: { value: this.target.texture }, mirror: this.mirrorAt, px: this.px }, transparent: m === 'glass', depthWrite: m !== 'glass', side: m === 'leaf' || m === 'glass' ? THREE.DoubleSide : THREE.FrontSide }); this.trash.push(q); return q;
+    const d = DETAIL[m], t = map ?? (d ? detail(d[0], d[2]) : null), defines: Record<string, string | number> = {}; if (t) this.trash.push(t); if (d) defines.DETAIL = ''; if (map) { defines.ART = ''; defines.SIGN = m === 'art' ? '1.' : '0.'; } if (m === 'glow') defines.GLOW = ''; if (m === 'granite') defines.GRANITE = ''; if (m === 'glass') defines.GLASS = ''; if (m === 'mesh') defines.MESH = ''; if (m === 'tile') defines.MIRROR = ''; const k = GLOSS[m]; if (k) defines.GLOSS = k.toFixed(2);
+    const q = new THREE.ShaderMaterial({ defines, vertexColors: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: { map: { value: t }, scale: { value: d?.[1] ?? 1 }, lamp: light.lamp, sky: light.sky, fire: light.fire, boost: light.boost, out0: light.out, eye: this.eye, shine: { value: this.target.texture }, mirror: this.mirrorAt, px: this.px }, transparent: m === 'glass' || m === 'mesh', depthWrite: m !== 'glass', side: m === 'leaf' || m === 'glass' || m === 'mesh' ? THREE.DoubleSide : THREE.FrontSide }); this.trash.push(q); return q;
   }
-  /** Drawn after everything outside and before the room: from in here nothing outside is ever nearer than the walls, so the building's own outer walls can't show in a doorway. */
-  private front() {
-    const g = new THREE.PlaneGeometry(0.01, 0.01), m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), q = new THREE.Mesh(g, m); q.renderOrder = 8; q.frustumCulled = false; q.onAfterRender = r => r.clearDepth(); this.trash.push(g, m); return q;
+  /**
+   * To somebody inside, the room is drawn first and takes the near half of the depth range, and everything outside the far half. So nothing outside is ever nearer
+   * than the walls, and the building's own outer walls can't show in a doorway. What the walls hide is then not painted at all, which is most of the airport.
+   * Each of these draws nothing and only moves the range, from its place in the drawing order on.
+   */
+  private depth(order: number, near: number, far: number, late = false) {
+    const g = new THREE.PlaneGeometry(0.01, 0.01), m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: late }), q = new THREE.Mesh(g, m); q.renderOrder = order; q.frustumCulled = false; q.onAfterRender = r => r.getContext().depthRange(near, far); this.trash.push(g, m); return q;
   }
   /** Three flickering sheets of flame, made in the shader. */
   private fire() {
@@ -162,6 +216,10 @@ export class LobbyMesh {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }), q = new THREE.Mesh(g, m); q.position.set(W - 0.42, 0.72, -18.05); q.rotation.y = -Math.PI / 2; q.layers.enable(SHINE); q.renderOrder = 10; this.trash.push(g, m); return q;
+  }
+  /** Hands of the wall clocks: hour and minute, from the middle, drawn upright. */
+  private hands() {
+    const m = new THREE.MeshBasicMaterial({ color: '#0c0d0c' }), made: THREE.Mesh[] = []; this.trash.push(m); for (const c of CLOCKS) { const o = new THREE.Group(); o.position.set(c.x, c.y, c.z); o.rotation.y = c.yaw; for (const [i, [l, w]] of [[0.5, 0.075], [0.76, 0.05]].entries()) { const g = new THREE.PlaneGeometry(w * c.r, l * c.r * 1.12); g.translate(0, l * c.r * 0.44, 0.042 + i * 0.004); const q = new THREE.Mesh(g, m); q.renderOrder = 9; this.solid.push(q); q.layers.enable(SHINE); this.trash.push(g); o.add(q); made.push(q); } this.root.add(o); } return made;
   }
   /** A small model of every aircraft the player has parked, in the cabinet. */
   private models(list: AircraftSpec[]) {
@@ -172,19 +230,25 @@ export class LobbyMesh {
         for (let t = 0; t + 2 < p.count; t += 3) for (const j of flip ? [0, 2, 1] : [0, 1, 2]) { const e = t + j; v.fromBufferAttribute(p, e).applyMatrix4(X); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, e).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); const z = 0.15 + 0.2 * Math.max(0, v.y * 0.75 + v.z * 0.65); lit.push(z, z * 0.6, 0); c.copy(s.color ?? c.set('#999999')); if (s.vertexColors && k) c.multiply(new THREE.Color(k.getX(e), k.getY(e), k.getZ(e))); if (s.map) c.set('#dcdcd6'); col.push(c.r, c.g, c.b); } });
       m.root.traverse(o => { const q = o as THREE.Mesh; if (q.isMesh) { q.geometry.dispose(); (q.material as THREE.MeshStandardMaterial).map?.dispose(); } });
     });
-    const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', pos], ['normal', nor], ['color', col], ['light', lit]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); const q = new THREE.Mesh(g, this.material('plain', null)); q.name = 'models'; q.renderOrder = 9; this.trash.push(g); return q;
+    const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', pos], ['normal', nor], ['color', col], ['light', lit]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); const q = new THREE.Mesh(g, this.material('plain', null)); q.name = 'models'; q.renderOrder = 9; this.solid.push(q); this.trash.push(g); return q;
   }
-  private busy = false; private p = new THREE.Vector3(); private f = new THREE.Vector3(); private size = new THREE.Vector2();
+  private seen = new THREE.Frustum(); private view = new THREE.Matrix4(); private scene: THREE.Scene | null = null;
+  /** Put the room into the airport's picture, under `into`, which must already be in the scene. */
+  join(into: THREE.Object3D) { into.add(this.root); let top = into; while (top.parent) top = top.parent; this.scene = top as THREE.Scene; this.scene.onBeforeRender = (r, s, c) => this.before(r, s as THREE.Scene, c); }
+  /** Before the picture is begun: turning to another target halfway makes a phone put its whole picture away and fetch it back. */
+  private before(r: THREE.WebGLRenderer, scene: THREE.Scene, from: THREE.Camera) { const f = this.floor; if (!f || !this.root.visible || this.busy) return; this.seen.setFromProjectionMatrix(this.view.multiplyMatrices(from.projectionMatrix, from.matrixWorldInverse)); if (this.first || this.seen.intersectsObject(f)) this.reflect(r, scene, from as THREE.PerspectiveCamera, f); }
+  /** Once in any case, and before anybody is at the door, so that the reflection's own shaders are there. */ private first = true;
+  private busy = false; private dull = false; private p = new THREE.Vector3(); private f = new THREE.Vector3(); private size = new THREE.Vector2();
   /** Draw the room as the polished floor sees it. Only when some of that floor is in the picture. */
   private reflect(r: THREE.WebGLRenderer, scene: THREE.Scene, from: THREE.PerspectiveCamera, floor: THREE.Mesh) {
-    if (this.busy) return; this.busy = true; r.getDrawingBufferSize(this.size); const k = Math.min(0.5, 720 / Math.max(this.size.x, this.size.y)), w = Math.max(16, Math.round(this.size.x * k)), h = Math.max(16, Math.round(this.size.y * k)); if (w !== this.target.width || h !== this.target.height) this.target.setSize(w, h); this.px.value.set(1 / w, 1 / h);
+    if (this.busy) return; this.busy = true; /* From outside the floor is too far off for that. */ if (this.outside && !this.first) { const old = r.getRenderTarget(), c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); if (!this.dull) { this.dull = true; r.setClearColor(0x2a241a, 1); r.setRenderTarget(this.target); r.clear(); r.setRenderTarget(old); r.setClearColor(c, a); } this.busy = false; return; } this.dull = this.first = false; r.getDrawingBufferSize(this.size); const k = Math.min(0.5, 720 / Math.max(this.size.x, this.size.y)), w = Math.max(16, Math.round(this.size.x * k)), h = Math.max(16, Math.round(this.size.y * k)); if (w !== this.target.width || h !== this.target.height) this.target.setSize(w, h); this.px.value.set(1 / w, 1 / h);
     const y = this.root.getWorldPosition(this.p).y + 0.04, c = this.shine, e = from.matrixWorld.elements; c.up.set(e[4], -e[5], e[6]); c.position.set(e[12], 2 * y - e[13], e[14]); this.f.set(-e[8], e[9], -e[10]).add(c.position); c.lookAt(this.f); c.near = from.near; c.far = 60; c.updateMatrixWorld(); c.projectionMatrix.copy(from.projectionMatrix); c.projectionMatrixInverse.copy(from.projectionMatrixInverse); c.layers.set(SHINE);
     this.mirrorAt.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse).multiply(floor.matrixWorld);
     const old = r.getRenderTarget(), auto = r.shadowMap.autoUpdate, clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(), back = scene.background; r.shadowMap.autoUpdate = false; scene.background = null; r.setClearColor(light.out.value, 1); r.setRenderTarget(this.target); r.clear(); light.boost.value = 26; r.render(scene, c); light.boost.value = 3.2; r.setRenderTarget(old); r.setClearColor(clear, alpha); scene.background = back; r.shadowMap.autoUpdate = auto; this.busy = false;
   }
   /** `eye` in the airport's frame. */
   update(dt: number, eye: THREE.Vector3) {
-    this.time += dt; this.eye.value.copy(eye); const t = this.time, m = DUSK.value > 0.5 ? MOOD.sunset : DUSK.value > 0.1 ? MOOD.late : MOOD.day; light.lamp.value = m.lamp; light.sky.value.setRGB(...(m.sky as unknown as [number, number, number])); light.out.value.setRGB(m.sky[0] * 0.5, m.sky[1] * 0.5, m.sky[2] * 0.55); light.fire.value = 0.85 + 0.12 * Math.sin(t * 7.3) + 0.09 * Math.sin(t * 12.7 + 1) + 0.06 * Math.sin(t * 23.1); (this.flames.material as THREE.ShaderMaterial).uniforms.t.value = t;
+    this.time += dt; this.eye.value.copy(eye); this.eye.value.y -= this.root.position.y; if (!this.outside && Math.hypot(eye.x - RADAR.x, eye.z - RADAR.z) < 5) this.radar.update(dt); this.pointers.forEach((q, i) => { q.rotation.z = -(i % 2 ? AIR.hour % 1 : (AIR.hour % 12) / 12) * Math.PI * 2; }); const t = this.time, m = DUSK.value > 0.5 ? MOOD.sunset : DUSK.value > 0.1 ? MOOD.late : MOOD.day; light.lamp.value = m.lamp; light.sky.value.setRGB(...(m.sky as unknown as [number, number, number])); light.out.value.setRGB(m.sky[0] * 0.5, m.sky[1] * 0.5, m.sky[2] * 0.55); light.fire.value = 0.85 + 0.12 * Math.sin(t * 7.3) + 0.09 * Math.sin(t * 12.7 + 1) + 0.06 * Math.sin(t * 23.1); (this.flames.material as THREE.ShaderMaterial).uniforms.t.value = t;
   }
-  dispose() { this.root.removeFromParent(); for (const t of this.trash) t.dispose(); }
+  dispose() { if (this.scene) this.scene.onBeforeRender = () => {}; this.root.removeFromParent(); for (const t of this.trash) t.dispose(); }
 }

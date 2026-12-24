@@ -11,7 +11,7 @@ type P2 = [number, number];
 /** Which row a plane belongs to, so that a job can clear one. */ export type Line = 'king' | 'small' | 'back' | 'west' | 'east' | 'gates';
 interface Dress {
   /** Red plugs and sleeves on intakes and exhausts, with their streamers, and a strap that keeps the propeller still. */ covers?: boolean;
-  /** Ropes from the wings and tail to the holes in the ground: half the distance between the wing holes, and the tail hole's distance aft. */ ropes?: P2;
+  /** Ropes from the wings and tail to the holes in the ground: half the distance between the wing holes, and the tail hole's distance aft. */ ropes?: P2; /** Wide straps in this colour in place of the wing ropes. */ straps?: string;
   /** Fitted cloth over the windscreen and cabin. */ cloth?: string;
   /** Silver screens inside the windscreen. */ shades?: boolean; /** A cone off each wingtip. */ cones?: boolean;
 }
@@ -26,8 +26,10 @@ export const PARKED: Parked[] = [
   { type: 'p28a', paint: 'maple', line: 'small', x: 4, z: 50, yaw: -0.02, ropes: NARROW, cloth: '#8f9aa3' },
   { type: 'c172', paint: 'sky', line: 'small', x: 4, z: 62.6, yaw: 0.03, ropes: NARROW, covers: true },
   { type: 'v35', paint: 'plum', line: 'small', x: 4, z: 87.8, yaw: 0, ropes: NARROW, shades: true },
-  { type: 'g58', paint: 'forest', line: 'back', x: -98, z: -100.2, yaw: 0.04, ropes: NARROW, covers: true },
-  { type: 'c172', paint: 'rust', line: 'back', x: -98, z: -75, yaw: -0.02, ropes: NARROW, cloth: '#b9ad95' },
+  { type: 'v35', paint: 'maple', line: 'back', x: -98, z: -125.4, yaw: 0.04, ropes: NARROW, covers: true },
+  { type: 'c172', paint: 'forest', line: 'back', x: -98, z: -112.8, yaw: -0.03, ropes: NARROW },
+  { type: 'c172', paint: 'sky', line: 'back', x: -98, z: -100.2, yaw: 0.02, ropes: NARROW, straps: '#d8b52c' },
+  { type: 'p28a', paint: 'plum', line: 'back', x: -98, z: -87.6, yaw: -0.02, ropes: NARROW, covers: true },
   { type: 'ttx', paint: 'slate', line: 'back', x: -98, z: -49.8, yaw: 0.03, ropes: NARROW, shades: true },
   { type: 'c208', paint: 'canyon', line: 'west', x: 100, z: -4, yaw: 0.05, covers: true },
   { type: 'pc12', paint: 'glacier', line: 'west', x: 98, z: 17, yaw: -0.02, covers: true },
@@ -257,7 +259,7 @@ function build(k: Kit, s: AircraftSpec, c: Scheme, row: number, dress: Dress) {
   const tiny = clamp(s.span / 14, 1, 3); for (const p of flat) if (p.name.endsWith(s.wing.winglet ? 'wingtip' : ' wing')) { const o = p.tip.le; k.turned(V(o.x - 0.03, o.y, o.z), [[0.05, 0.01], [0.02, 0.025], [-0.07, 0.02]].map(([a, b]): P2 => [a * tiny, b * tiny]), p.name.startsWith('left') ? '#c22a22' : '#1f9a55', 6); }
   if (dress.cloth) { const [f, r] = GLASS[s.id].screen, sides = GLASS[s.id].side, a = f - 0.12, b = sides[sides.length - 1][1] + 0.2, n = 14, low = s.wing.y > s.fuselage.centreY ? 4 : -2, rows = Array.from({ length: n + 1 }, (_, i) => { const d = mix(a, b, i / n); return Array.from({ length: 15 }, (_, j) => { const q = mix(low, 180 - low, j / 14), v = h.point(d, q > 90 ? 180 - q : q, q > 90 ? -1 : 1, 0.028 + (i % 2) * 0.012); if (s.wing.y > s.fuselage.centreY && d > r) v.y = Math.min(v.y, s.wing.y + 0.13); return v; }); }); k.skin(rows, dress.cloth); for (const d of [mix(a, b, 0.3), mix(a, b, 0.75)]) for (const q of [-1, 1]) k.rod(h.point(d, low + 2, q, 0.03), h.point(d, -70, q, 0.02), 0.02, '#3a3f44', 4); }
   const w = s.gear.mainR * 1.5; if (!big) { chocks(k, s.wheelbase, 0, s.gear.noseR, s.gear.noseR * 1.6); for (const side of [-1, 1]) chocks(k, 0, side * s.track / 2, s.gear.mainR, w); }
-  if (dress.ropes) { const [half, aft] = dress.ropes, slope = Math.tan(rad(s.wing.dihedral)), hole = (x: number, z: number) => { k.box(V(x, 0.03, z), 0.1, 0.05, 0.1, '#6d7276'); return V(x, 0.05, z); }; for (const side of [-1, 1]) { const z = s.wing.strut ? s.span * 0.24 : Math.min(half + 0.25, s.span * 0.36); k.rod(hole(0.3, side * half), V(s.wing.rootLeX - s.wing.rootChord * 0.4, s.wing.y + z * slope - 0.06, side * z), 0.014, ROPE, 4); } k.rod(hole(-aft, 0), V(h.nx - L * 0.93, h.at(L * 0.93).y - h.at(L * 0.93).ry, 0), 0.014, ROPE, 4); }
+  if (dress.ropes) { const [half, aft] = dress.ropes, slope = Math.tan(rad(s.wing.dihedral)), hole = (x: number, z: number) => { k.box(V(x, 0.03, z), 0.1, 0.05, 0.1, '#6d7276'); return V(x, 0.05, z); }; for (const side of [-1, 1]) { const z = s.wing.strut ? s.span * 0.24 : Math.min(half + 0.25, s.span * 0.36); k.rod(hole(0.3, side * half), V(s.wing.rootLeX - s.wing.rootChord * 0.4, s.wing.y + z * slope - 0.06, side * z), dress.straps ? 0.035 : 0.014, dress.straps ?? ROPE, 4); } k.rod(hole(-aft, 0), V(h.nx - L * 0.93, h.at(L * 0.93).y - h.at(L * 0.93).ry, 0), 0.014, ROPE, 4); }
   if (dress.cones) for (const side of [-1, 1]) { const x = s.wing.rootLeX - 0.4, z = side * (s.span / 2 + 0.9); k.rod(V(x, 0.03, z), V(x, 0.7, z), 0.17, '#e8622a', 9, 0.03); k.rod(V(x, 0.34, z), V(x, 0.48, z), 0.108, '#f1efe9', 9, 0.08); k.box(V(x, 0.02, z), 0.4, 0.04, 0.4, '#e8622a'); }
 }
 

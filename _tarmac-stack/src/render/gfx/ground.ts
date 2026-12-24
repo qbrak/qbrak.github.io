@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { FRAME, FRAME_GLSL } from './frame.ts';
 import { onQuality } from './quality.ts';
 import { SKY_MAP, SKY_MAP_GLSL } from './sky-map.ts';
+import { GROUND, HEAD, ON_GROUND } from '../headlights.ts';
+import { RUNWAY_GLSL } from '../runways.ts';
 import { LAND, YEAR } from '../sky.ts';
 /** Most lamps that can draw a streak on the wet ramp when there is no mirrored picture. */ export const STREAKS = 8; /** Buildings that phones mirror in wet ground, as plain boxes. */ export const BOXES = 5;
 /** Smooth tiling noise added into `to`: an `m` by `m` lattice stretched over the picture. Row and column weights are worked out once, which makes it quick. */
@@ -44,7 +46,7 @@ function stoneTexture() {
 export interface GroundInputs { /** Those buildings: x0, z0, x1, z1, and how high they are. */ boxes: THREE.IUniform; boxTop: THREE.IUniform; sat: THREE.Texture; pic: THREE.Texture; detail: THREE.Texture; area: { x: number; z: number; size: number; px: number }; /** How far the lamps are lit. */ dusk: THREE.IUniform; /** Mirrored lamps as the camera sees them: direction, and how narrow the streak is. */ lampDir: THREE.IUniform; lampCol: THREE.IUniform; /** Strength of the light from the sky, as scene.environmentIntensity. */ env: THREE.IUniform; /** Shadows of the buildings over the same square as `pic`, and how clear they are. */ shade: THREE.Texture; shadeK: THREE.IUniform }
 /** Small helpers of the ground shader. */
 const PAVE = /* glsl */`
-vec3 hash3(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+${RUNWAY_GLSL}vec3 hash3(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
 /** Share of the pixel covered by a line of half width \`w\` that is \`d\` away, when the pixel is \`f\` across. All in metres. */ float ln(float d, float w, float f) { return clamp(.5 + (w - d) / f, 0., 1.) * min(1., 2. * w / f); }
 /** The mirrored picture smeared as rough wet ground smears it: hardly to the sides, long towards the eye, but never past the horizon. All in screen heights: \`to\` the way to the true mirrored direction, \`len\` the smear, \`room\` the way left to the horizon. */
 vec3 smear(vec2 bend, float to, float len, float room) { vec2 u = gl_FragCoord.xy * px; u.x = 1. - u.x; u += bend; u.y += to; float z = min(len, room), a = -.22 * z - .02 * len; float l = max(1.5, log2((z - a) * float(textureSize(tMirror, 0).y) * (TAPS < 5 ? .36 : .22))); vec3 c = vec3(0.); float w = 0.;
@@ -66,13 +68,13 @@ export class Ground {
   private hook(mat: THREE.Material, q: GroundInputs, stone: THREE.Texture) {
   const lean = mat === this.plain, O = `vec2(${q.area.x.toFixed(1)},${q.area.z.toFixed(1)})`; mat.customProgramCacheKey = () => `ground ${lean ? 'lean' : this.level}`;
   mat.onBeforeCompile = p => {
-    Object.assign(p.uniforms, FRAME, SKY_MAP, YEAR, { tSat: { value: q.sat }, tPic: { value: q.pic }, tDet: { value: q.detail }, tStone: { value: stone }, tShade: { value: q.shade }, shadeK: q.shadeK, dusk: q.dusk, boxes: q.boxes, boxTop: q.boxTop, lampDir: q.lampDir, lampCol: q.lampCol });
-    p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gUv; varying vec3 gP, gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv = uv; gP = position; gW = (modelMatrix * vec4(position, 1.)).xyz;');
+    Object.assign(p.uniforms, FRAME, SKY_MAP, YEAR, HEAD, { tSat: { value: q.sat }, tPic: { value: q.pic }, tDet: { value: q.detail }, tStone: { value: stone }, tShade: { value: q.shade }, shadeK: q.shadeK, dusk: q.dusk, boxes: q.boxes, boxTop: q.boxTop, lampDir: q.lampDir, lampCol: q.lampCol });
+    p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 turf; varying vec2 gUv, gTurf; varying vec3 gP, gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv = uv; gTurf = turf; gP = position; gW = (modelMatrix * vec4(position, 1.)).xyz;');
     p.fragmentShader = `#define TAPS ${this.level > 1 ? 5 : 3}\n#define SHORE ${lean ? '.08\n#define PLAIN' : '.02'}\n` + p.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 gUv; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LAND}${PAVE}
+      varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LAND}${PAVE}${GROUND}
       /** x: how much of the surface is water film, y: standing water, zw: slope of the surface. */ vec4 gWet = vec4(0.); float gRough = .95;`)
     .replace('#include <color_fragment>', `{
-        vec2 P = gP.xz, q = (P - ${O}) / ${q.area.size.toFixed(1)}; vec2 e = min(q, 1. - q); float inside = smoothstep(0., .04, min(e.x, e.y)); vec4 pic = texture2D(tPic, q); float pave = pic.a * inside, r = length(P);
+        vec2 P = gP.xz, q = (P - ${O}) / ${q.area.size.toFixed(1)}; vec2 e = min(q, 1. - q); float inside = smoothstep(0., .04, min(e.x, e.y)); vec4 pic = texture2D(tPic, q); vec2 rwy = runway(P); float strip = rwy.x; pic.rgb = mix(pic.rgb, vec3(.170,.165,.155) * (1. - .72 * rwy.y), strip); float pave = max(pic.a * inside, strip), r = length(P);
         vec2 fw = abs(dFdx(P)) + abs(dFdy(P)) + 1e-4; float fm = max(fw.x, fw.y);
         // Two slow waves stand for age and wear over tens of metres, so that no tile of the pictures looks like the next.
         float wear = .5 + .25 * (sin(P.x * .091 + 1.7 * sin(P.y * .061)) + sin(P.y * .083 + 2.1 * sin(P.x * .047 + 1.))), use = .5 + .5 * sin(P.x * .057 - P.y * .113 + 2.3 * sin(P.y * .039 + P.x * .028));
@@ -82,13 +84,19 @@ export class Ground {
         #else
         vec4 m = texture2D(tStone, vec2(P.x * .8 - P.y * .6, P.y * .8 + P.x * .6) / 13.7);
         #endif
-        vec2 dx = dFdx(gUv), dy = dFdy(gUv); vec3 land = vec3(.17,.13,.09); if (r >= 60. && pave < .996) land = textureGrad(tSat, gUv, dx, dy).rgb; land = landColour(land, 0., b.b * .6 + m.b * .4); land *= .45 + .46 * f.b + .52 * m.b + .60 * (b.b - .5); vec3 c = pic.a > .004 ? pic.rgb : vec3(.3);
+        vec2 dx = dFdx(gUv), dy = dFdy(gUv); vec3 land = vec3(.17,.13,.09); if (r >= 60. && pave < .996) { land = textureGrad(tSat, gUv, dx, dy).rgb;
+          // The airfield's prairie: cured straw in stands, worn dun between them, and greener where the ditches keep the rain. The satellite's own tones still show through.
+          float wide = textureGrad(tDet, P.yx / 613. + .23, dFdx(P.yx) / 613., dFdy(P.yx) / 613.).b, stand = smoothstep(.34, .66, wide * .62 + b.b * .22 + m.b * .16), damp = smoothstep(.35, .95, gTurf.y + (b.b - .5) * .4); vec3 dry = mix(vec3(.205,.158,.088), vec3(.345,.262,.140), stand); land = mix(land, mix(dry, vec3(.105,.112,.044), damp * .85) * (.80 + .4 * smoothstep(.02, .22, land.g)), gTurf.x * .9); } land = landColour(land, 0., b.b * .6 + m.b * .4); land *= .45 + .46 * mix(f.b, .5, gTurf.x * .65) + .52 * m.b + .60 * (b.b - .5); vec3 c = max(pic.a, strip) > .004 ? pic.rgb : vec3(.3);
         // Light grey is old concrete, dark is asphalt. A painted building shadow is dark and blue, and must not turn one into the other.
-        float shade = smoothstep(1.2, 1.45, c.b / max(c.r, .002)), old = smoothstep(mix(.20, .041, shade), mix(.26, .049, shade), c.g), grain = f.b + m.b * .7 - .85;
+        float shade = smoothstep(1.2, 1.45, c.b / max(c.r, .002)), old = smoothstep(mix(.20, .041, shade), mix(.26, .049, shade), c.g), grain = f.b + m.b * .35 - .675;
         vec2 cell = floor(P / ${CELL}), in_ = P - cell * ${CELL}; vec3 h = hash3(cell + 71.), k = hash3(cell + 19.); float mark = 0., tone = 1., seal = 0., slab = 9., bare = 0.; vec2 wob = P + (m.rg - .5) * .02;
-        #ifndef PLAIN
-        { vec2 t = h.x > .5 ? vec2(-in_.y, in_.x) : in_; if (h.y > .5) t.x = -t.x; /* Where two squares meet the card picks a blurred copy, in which no crack is left, under the seam. */ vec4 a = texture2D(tDet, t / 36.6 + h.zx * 7.); mark = a.g + (m.b - .5) * .10 - .22 * smoothstep(.45, .9, k.x); }
+        #ifdef PLAIN
+        // On phones rain leaves little to spare, and cracks hardly show on black ground: they fade as it gets wet, and then the lookup is saved.
+        float seen = 1. - smoothstep(.45, .75, wet); if (seen > 0.)
+        #else
+        const float seen = 1.;
         #endif
+        { vec2 t = h.x > .5 ? vec2(-in_.y, in_.x) : in_; if (h.y > .5) t.x = -t.x; /* Where two squares meet the card picks a blurred copy, in which no crack is left, under the seam. */ vec4 a = texture2D(tDet, t / 36.6 + h.zx * 7.); mark = a.g + (m.b - .5) * .10 - .22 * smoothstep(.45, .9, k.x) - .6 * (1. - seen); }
         if (old < .99) { // Asphalt: paver widths with their seams, some sealed; cut-out patches; sealed cracks.
           float w = wob.x / ${(CELL / 4).toFixed(3)}, id = floor(w + .5), d = abs(w - id) * ${(CELL / 4).toFixed(3)}; vec3 s1 = hash3(vec2(id, 5.)); float seam = ln(d, s1.x > .6 ? .032 : .006, fw.x); seal = seam * (s1.x > .6 ? 1. : .55); tone = .955 + .09 * hash3(vec2(floor(w), 11.)).y;
           float cut = .85 + .04 * k.x, soft = clamp(fm * 28. * .16, .05, .5); seal = max(seal, smoothstep(cut - soft, cut + soft, mark + soft * .5) * (1. - .6 * smoothstep(.1, .5, soft)));
@@ -101,15 +109,12 @@ export class Ground {
           if (s1.y > .80) { vec2 o = vec2(s1.z > .5 ? at.x : 6.1 - at.x, s2.x > .5 ? at.y : 6.1 - at.y); float far = o.x * (.7 + s2.y * .6) + o.y - (.5 + 1.3 * s2.z) + (b.b - .5) * 1.1 + (m.g - .5) * .12; crack = ln(abs(far), .005, fm) * .9; tone = mix(tone, tone * .95, old * step(far, 0.)); }
           float hair = smoothstep(.93 - clamp(fm * 3., .02, .4), .97, mark) * step(.45, k.z) * (1. - clamp(fm * 4., 0., .8)); joint = max(joint, max(crack, hair) * .75); float own = .86 + .22 * s1.x; own = mix(own, .97, smoothstep(2., 9., fm)); tone = mix(tone, own * (.95 + .10 * wear), old); joint *= old; bare *= old; }
         // Tone: stones, blotches, then marks left by use. Each kind has its own places, so the ramp is not dirty all over.
-        c *= tone * (1. + grain * mix(.95, .60, old)) * (.80 + .40 * b.b); c *= mix(vec3(1.), vec3(1.05,1.,.93), old * (b.b - .3));
-        #ifndef PLAIN
+        // Asphalt that has lain in the sun for years is a warm light grey, not blue: the binder has worn off the stones.
+        c *= mix(vec3(1.30, 1.25, 1.17), vec3(1.), old); c *= tone * (1. + grain * mix(.82, .55, old)) * (.93 + .14 * b.b); c *= mix(vec3(1.), vec3(1.05,1.,.93), old * (b.b - .3));
         float rub = b.r * smoothstep(.35, .75, use) * (.55 + .9 * f.a), oil = b.a * smoothstep(.62, .25, use + (wear - .5) * .5); c *= 1. - min(rub * .85, .62) * mix(.62, 1., old); vec3 spill = mix(vec3(.30,.27,.24), vec3(.74,.46,.27), step(.86, k.x) * old); c *= mix(vec3(1.), spill, smoothstep(.04, .75, oil));
-        #else
-        float rub = 0., oil = 0.;
-        #endif
         c = mix(c, vec3(.026,.026,.028), dark * .74); c = mix(c, vec3(.030,.029,.028), joint * .80); c *= 1. + bare * .28;
         gRough = mix(.93, .88, old) - .12 * rub - .10 * smoothstep(.1, .8, oil) - .10 * dark; gRough = mix(.96, gRough, pave);
-        f.rg = vec2(f.r * .951 - f.g * .309, f.g * .951 + f.r * .309) - vec2(.321, .630); vec2 slope = f.rg * mix(1.05, .45, old) + (m.rg - .5) * mix(.16, .10, old); slope = mix((f.rg + (m.rg - .5) * .6) * 1.2, slope, pave); slope *= 1. - .75 * dark;
+        f.rg = vec2(f.r * .951 - f.g * .309, f.g * .951 + f.r * .309) - vec2(.321, .630); vec2 slope = f.rg * mix(1.05, .45, old) + (m.rg - .5) * mix(.16, .10, old); slope = mix((f.rg * (1. - .75 * gTurf.x) + (m.rg - .5) * .6) * 1.2, slope, pave); slope *= 1. - .75 * dark;
         float film = 0., pool = 0.;
         if (wet > .004) { // One height for the whole surface decides where water goes: long hollows and joints hold it, stones and sealant stand proud.
         float hollow = clamp((b.b - .5) * 1.9 + .5 + (wear - .5) * .55 + (m.a - .45) * .10 + .16 * old * smoothstep(.30, .02, slab), 0., 1.), dry = 1. - hollow;
@@ -119,7 +124,7 @@ export class Ground {
         float brim = trail + (hollow - .5) * .10 - (f.a - .5) * .05 - mix(.80, .575, smoothstep(.45, 1., wet)); pool = smoothstep(-.012, max(SHORE, fm * .5), brim) * step(.5, pave);
         film = max(damp * smoothstep(.30, .75, wet) * (.25 + .75 * smoothstep(-.16, .02, brim)), pool); damp = max(damp, pool);
         c *= mix(vec3(1.), mix(vec3(.50,.50,.53), vec3(.56,.54,.53), old), damp); gRough = mix(gRough, mix(.85, .70, film), damp); }
-        if (lieV.y + lieV.z > .002) { vec2 n = vec2(texture2D(tDet, round_(P * vec2(.021, .0062) + .11)).b, texture2D(tDet, round_(P / 7.3)).b); lying(c, gRough, film, n.x, b.b * .5 + n.y * .5, pave); slope *= 1. - .8 * smoothstep(0., .5, lieV.y); }
+        if (lieV.y + lieV.z > .002) { vec2 n = vec2(texture2D(tDet, round_(P * vec2(.021, .0062) + .11)).b, texture2D(tDet, round_(P / 7.3)).b); lying(c, gRough, film, n.x, b.b * .5 + n.y * .5, f.a, pave); slope *= 1. - .8 * smoothstep(0., .5, lieV.y); }
         pool = min(pool, film);
         diffuseColor.rgb = mix(land, c, pave) * mix(vec3(1.), vec3(.40, .43, .50), texture2D(tShade, q).r * shadeK * inside); gWet = vec4(film, pool, slope * (1. - .92 * pool) * (1. - .25 * film)); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
@@ -128,7 +133,7 @@ export class Ground {
         radiance *= 1. - gWet.x; // The mirrored picture stands for the sky here.
         #endif
         #include <lights_fragment_end>`)
-    .replace('#include <opaque_fragment>', `
+    .replace('#include <opaque_fragment>', `${ON_GROUND}
         if (gWet.x > .01) { vec3 off = gW - cameraPosition, e = normalize(off), N = inverseTransformDirection(normalize(vNormal), viewMatrix); float up = max(-dot(e, N), .002), pool = gWet.y, film = gWet.x * (1. - pool), low = pow(1. - up, 5.), F = mix(.012 + .34 * low * film, .02 + .80 * low, pool); vec2 rip = gWet.zw; vec3 m = vec3(0.);
           #ifdef PLAIN
           { // No mirrored picture. Damp ground only takes on the mean light of the sky at low angles; it draws no image.

@@ -10,11 +10,11 @@ scene.add(new THREE.HemisphereLight('#cfe0ee', '#8a7c66', 1)); const sun = new T
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#9a9b97', roughness: 0.95 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 let mesh: AircraftMesh | null = null, cur = '';
 /**
- * Views: pov (tug driver's seat), nose (close, front quarter), gear (nose gear), quarter, tail, and the flat ones side, front, top.
+ * Views: pov (tug driver's seat), nose (close, front quarter), gear (nose gear), main (main gear), walk (standing by the cabin), quarter, tail, and the flat ones side, front, top.
  * Flat views have no perspective: `scale` pixels per metre, nose to the left in side and top, nose tip `pad` metres from the left edge, ground `pad` metres from the bottom.
  */
-async function show(id: string, view: string, w = 1000, h = 640, opt: { scale?: number; pad?: number; at?: [number, number, number]; steer?: number } = {}) {
-  const s = AIRCRAFT[id]; if (cur !== id) { if (mesh) scene.remove(mesh.root); const world = await TowWorld.create(); const a = world.addAircraft(id, id, { x: 0, z: 0, yaw: 0 }); a.parkingBrake = false; mesh = new AircraftMesh(a); mesh.update(0); mesh.root.position.set(0, 0, 0); scene.add(mesh.root); cur = id; }
+async function show(id: string, view: string, w = 1000, h = 640, opt: { scale?: number; pad?: number; at?: [number, number, number]; steer?: number; paint?: string } = {}) {
+  const s = AIRCRAFT[id], paintName = opt.paint ?? id; if (cur !== id + paintName) { if (mesh) scene.remove(mesh.root); const world = await TowWorld.create(); const a = world.addAircraft(id, id, { x: 0, z: 0, yaw: 0 }); a.parkingBrake = false; a.paint = opt.paint; mesh = new AircraftMesh(a); mesh.update(0); mesh.root.position.set(0, 0, 0); scene.add(mesh.root); cur = id + paintName; }
   r.setPixelRatio(1); r.setSize(w, h, false); const nx = noseX(s), cy = s.fuselage.centreY, P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), R = s.fuselage.height; let cam: THREE.Camera; const flat = ['side', 'front', 'top'].includes(view);
   ground.visible = !flat; scene.background = new THREE.Color(flat ? '#7f97a8' : '#b9cbd8');
   if (flat) {
@@ -25,7 +25,10 @@ async function show(id: string, view: string, w = 1000, h = 640, opt: { scale?: 
     cam = o;
   } else {
     const p = new THREE.PerspectiveCamera(46, w / h, 0.05, 900), t = tugFor(s), tp = tugPoseFor(s, t, { x: 0, z: 0, yaw: 0 }); let from: THREE.Vector3, to: THREE.Vector3;
-    if (view === 'pov') { from = P(tp.x + t.length * 0.16, t.height * 0.56 + 1.07, 0); to = P(nx, Math.max(1.2, cy * 0.8), 0); p.fov = 62; }
+    if (view === 'walk') { const w = s.fuselage.width / 2, k = s.engines.z > 0 && s.engines.z < 6 && s.engines.prop ? 1.0 : 2.6; from = P(nx - s.length * 0.3, Math.max(1.7, cy + R * 0.2), -w - k); to = P(nx - s.length * 0.22, Math.max(1.5, cy + R * 0.2), 0); }
+    else if (view === 'well') { from = P(1.3, 0.25, -s.track / 2 - 0.9); to = P(0, s.wing.y, -s.track / 2 + 0.55); }
+    else if (view === 'main') { from = P(1.9, 0.75, -s.track / 2 - 1.5); to = P(0, Math.min(1, s.gear.mainR * 2), -s.track / 2 + 0.3); }
+    else if (view === 'pov') { from = P(tp.x + t.length * 0.16, t.height * 0.56 + 1.07, 0); to = P(nx, Math.max(1.2, cy * 0.8), 0); p.fov = 62; }
     else if (view === 'nose') { from = P(nx + R * 2.2, cy + R * 0.35, -R * 1.7); to = P(nx - R * 0.7, cy + R * 0.05, 0); }
     else if (view === 'gear') { const q = Math.max(1.1, cy - R / 2); from = P(s.wheelbase * (s.taildragger ? 0 : 1) + q * 1.5, q * 0.75, -q * 1.35); to = P(s.taildragger ? 0 : s.wheelbase, q * 0.55, 0); }
     else if (view === 'tail') { from = P(nx - s.length * 1.35, cy * 2.2, -s.length * 0.55); to = P(nx - s.length * 0.62, cy * 1.1, 0); }

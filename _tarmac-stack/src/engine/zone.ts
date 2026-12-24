@@ -1,6 +1,6 @@
 import { heading, type V3 } from './math.ts';
 import type { AircraftSpec } from './specs.ts';
-import { collisionParts } from './airframe.ts';
+import { collisionParts, noseX } from './airframe.ts';
 import type { Pose } from './vehicles.ts';
 
 export interface Zone { x: number; z: number; w: number; d: number }
@@ -19,6 +19,12 @@ export function overhang(spec: AircraftSpec, pose: Pose, zone: Zone) {
   let worst = -Infinity;
   for (const p of planHull(spec)) { const q = toWorld(p, pose); worst = Math.max(worst, Math.abs(q.x - zone.x) - zone.w / 2, Math.abs(q.z - zone.z) - zone.d / 2); }
   return worst;
+}
+/** The part of an aircraft that is furthest outside a zone, and by how much in metres. Zero or less means that all of it is inside. */
+export function furthestOut(spec: AircraftSpec, pose: Pose, zone: Zone) {
+  let out = -Infinity, at = { x: 0, z: 0 };
+  for (const p of planHull(spec)) { const q = toWorld(p, pose), o = Math.max(Math.abs(q.x - zone.x) - zone.w / 2, Math.abs(q.z - zone.z) - zone.d / 2); if (o > out) { out = o; at = p; } }
+  const side = Math.abs(at.z) > spec.span * 0.3; return { out, part: side ? (at.z > 0 ? 'right wing' : 'left wing') : at.x > noseX(spec) - spec.length / 2 ? 'nose' : 'tail' };
 }
 /** True when two convex outlines overlap (separating axis test). */
 export function overlaps(a: { x: number; z: number }[], b: { x: number; z: number }[]) {

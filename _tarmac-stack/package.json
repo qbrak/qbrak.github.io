@@ -6,10 +6,10 @@
   "main": "src/engine/index.ts",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "site": "npm run build && node scripts/site.mjs",
-    "check-site": "node scripts/check-site.mjs",
     "dev": "node scripts/build.mjs --serve",
     "test": "vitest run",
+    "site": "npm run build && node scripts/site.mjs",
+    "check-site": "node scripts/check-site.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": { "@dimforge/rapier3d-compat": "0.21.0", "three": "0.184.0" },

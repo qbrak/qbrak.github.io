@@ -11,7 +11,7 @@ export class Above {
   private up = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter }); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   // Points spread evenly over a disc are, seen from below, spread over the sky as level ground feels it. Lightning lights the ground by itself.
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { ...HEAVEN, ...PICTURE }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: `${COLOURS}${LOOKUP}void main(){vec3 c=vec3(0.);for(int i=0;i<256;i++){float f=float(i)+.5,r=sqrt(f/256.),a=f*2.39996;c+=skyPic(vec3(cos(a)*r,sqrt(1.-r*r),sin(a)*r)).rgb;}gl_FragColor=vec4(mix(c/256.,hazeC,mist.x),1.);}` }));
+    fragmentShader: `${COLOURS}${LOOKUP}void main(){vec3 c=vec3(0.);for(int i=0;i<256;i++){float f=float(i)+.5,r=sqrt(f/256.),a=f*2.39996;c+=skyPic(vec3(cos(a)*r,sqrt(1.-r*r),sin(a)*r)).rgb;}c=mix(c/256.,hazeC,mist.x);/* Buildings, dust and the ground itself take the edge off the colour of the sky. */gl_FragColor=vec4(mix(c,vec3(dot(c,vec3(.2126,.7152,.0722))),.32),1.);}` }));
   constructor() { this.quad.frustumCulled = false; SKY_MAP.tUp.value = this.up.texture; }
   draw(r: THREE.WebGLRenderer) { const was = r.getRenderTarget(); r.setRenderTarget(this.up); r.render(this.quad, this.cam); r.setRenderTarget(was); }
 }

@@ -4,6 +4,7 @@ import { add, cross, len, quatFromYaw, sub, v3, type V3 } from './math.ts';
 import { AIRCRAFT, SURFACES, TUGS, styledTug, type AircraftSpec, type Surface, type TugSpec, type TugStyle } from './specs.ts';
 import { Towbar, type HitchEvent } from './towbar.ts';
 import { Aircraft, Tug, type Gear, type Pose } from './vehicles.ts';
+import { Door, type DoorSpec, type DoorState } from './door.ts';
 
 export interface Obstacle { x: number; z: number; yaw?: number; w: number; d: number; h: number; name: string }
 export type WorldEvent =
@@ -11,7 +12,7 @@ export type WorldEvent =
   | { type: 'tail-tip'; aircraft: string }
   | (HitchEvent & { aircraft: string });
 export interface Clearance { distance: number; from: V3; to: V3; a: string; b: string; partA: string; partB: string }
-export interface SavedState { aircraft: { id: string; type: string; mass: number; pose: Pose; steer: number; brake: boolean }[]; tug: { type: string; style?: TugStyle; ballast: number; gear?: Gear; pose: Pose }; hooked: string | null; surface: string; extraPlay: number }
+export interface SavedState { aircraft: { id: string; type: string; mass: number; pose: Pose; steer: number; brake: boolean; paint?: string }[]; tug: { type: string; style?: TugStyle; ballast: number; gear?: Gear; pose: Pose }; hooked: string | null; surface: string; extraPlay: number; door?: DoorState }
 
 export const STEP = 1 / 240;
 let ready: Promise<void> | null = null;
@@ -57,6 +58,10 @@ export class TowWorld {
     const c = this.physics.createCollider(RAPIER.ColliderDesc.cuboid(o.w / 2, o.h / 2, o.d / 2).setTranslation(o.x, o.h / 2, o.z).setRotation(quatFromYaw(o.yaw ?? 0)));
     this.owner.set(c.handle, { id: o.name, part: o.name }); this.obstacles.push(o);
   }
+  /** The hangar door, where the job has one. */ door: Door | null = null;
+  addDoor(spec: DoorSpec, s?: DoorState) { return this.door = new Door(this, spec, s); }
+  /** Something solid that is moved from outside, such as a door. */
+  adopt(shape: RAPIER.ColliderDesc, name: string) { const c = this.physics.createCollider(shape); this.owner.set(c.handle, { id: name, part: name }); return c; }
   /** Extra hook play for every bar, in metres of radius. */
   set extraPlay(m: number) { this.play = m; for (const b of this.bars.values()) b.extraPlay = m; }
   get extraPlay() { return this.play; }
@@ -125,15 +130,16 @@ export class TowWorld {
   }
   save(): SavedState {
     return {
-      aircraft: this.aircraft.map(a => ({ id: a.id, type: a.spec.id, mass: a.mass, pose: a.pose, steer: a.steer, brake: a.parkingBrake })),
+      aircraft: this.aircraft.map(a => ({ id: a.id, type: a.spec.id, mass: a.mass, pose: a.pose, steer: a.steer, brake: a.parkingBrake, ...(a.paint ? { paint: a.paint } : {}) })),
       tug: { type: this.tug.spec.id, style: this.tug.spec.style, ballast: this.tug.spec.ballast, gear: this.tug.gear, pose: { x: this.tug.body.pos.x, z: this.tug.body.pos.z, yaw: this.tug.body.yaw } },
-      hooked: this.hooked?.aircraft.id ?? null, surface: this.surface.id, extraPlay: this.play,
+      hooked: this.hooked?.aircraft.id ?? null, surface: this.surface.id, extraPlay: this.play, ...(this.door ? { door: this.door.save() } : {}),
     };
   }
-  static async restore(s: SavedState, obstacles: Obstacle[] = []) {
+  /** A place saved before hangars had doors comes back with the door open. */
+  static async restore(s: SavedState, obstacles: Obstacle[] = [], door?: DoorSpec) {
     const w = await TowWorld.create(); w.surface = SURFACES[s.surface]; w.setTug({ ...styledTug(TUGS[s.tug.type], s.tug.style), ballast: s.tug.ballast }, s.tug.pose); w.tug.gear = s.tug.gear ?? 1;
-    for (const a of s.aircraft) { const n = w.addAircraft(a.id, a.type, a.pose, a.mass); n.steer = a.steer; n.parkingBrake = a.brake; }
-    obstacles.forEach(o => w.addObstacle(o)); w.extraPlay = s.extraPlay;
+    for (const a of s.aircraft) { const n = w.addAircraft(a.id, a.type, a.pose, a.mass); n.steer = a.steer; n.parkingBrake = a.brake; n.paint = a.paint; }
+    obstacles.forEach(o => w.addObstacle(o)); if (door) w.addDoor(door, s.door ?? { open: 1, run: 0 }); w.extraPlay = s.extraPlay;
     w.physics.step(); if (s.hooked) w.bars.get(s.hooked)?.hook(true);
     return w;
   }

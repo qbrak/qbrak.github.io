@@ -1,21 +1,24 @@
 import type { Look } from '../looks.ts';
 
 export const v35: Look = {
-  source: 'No V35B drawing could be measured. Windshield, side windows, cabin, rear body and wing panels come from the owner\'s manual three-view of the Baron D55, which grew out of the Bonanza and has the same cabin section. Length, span, height, track, tail span and propeller are published; cowling, nose gear position and tail chords are estimates.',
+  source: 'Body, windows, one-piece windshield, wing, V-tail, wheels, intakes and exhausts traced from a V35B three-view (Wikimedia Commons). Length, span, height, track, tail span, cabin door and propeller are published. Body height on its wheels is set so that the tail meets the published height. Baggage door, gear doors and paint are estimates.',
   base: '#f5f2ea', belly: '#20486b', stripe: '#c99a3b', tail: '#f5f2ea', rim: '#3a3d41',
-  bellyLine: { y: 0.98, from: 0.55, full: 2.2 },
-  stripes: [{ color: '#c99a3b', from: 0.62, to: 7.7, y: [1.06, 1.27], h: [0.025, 0.035], ease: 2.4 }, { color: '#20486b', from: 0.62, to: 7.7, y: [1, 1.215], h: [0.06, 0.05], ease: 2.4 }],
+  bellyLine: { y: 0.84, from: 0.5, full: 2.2 },
+  stripes: [{ color: '#c99a3b', from: 0.6, to: 7.7, y: [0.985, 1.09], h: [0.025, 0.03], ease: 2.4 }, { color: '#20486b', from: 0.6, to: 7.7, y: [0.92, 1.035], h: [0.06, 0.05], ease: 2.4 }],
   panes: [
-    { at: [[2.04, 0.022, 'top'], [2.06, 0.25, 'top'], [2.12, 0.46, 'top'], [2.21, 0.53, 'top'], [2.41, 0.48, 'top'], [2.61, 0.35, 'top'], [2.63, 0.022, 'top']], round: 0.05, rim: 0.015 },
-    { at: [[2.27, 1.48], [2.29, 1.57], [2.36, 1.64], [2.55, 1.63], [2.57, 1.47]], round: 0.05, rim: 0.015 },
-    { at: [[2.4, 1.69], [2.55, 1.84], [2.7, 1.93], [2.9, 1.95], [3.18, 1.92], [3.15, 1.44], [2.63, 1.46], [2.62, 1.66]], round: 0.06 },
-    { at: [[3.26, 1.9], [3.81, 1.85], [3.8, 1.41], [3.24, 1.43]], round: 0.09 },
-    { at: [[3.93, 1.8], [4.72, 1.61], [4.81, 1.55], [4.7, 1.39], [3.92, 1.41]], round: 0.07 },
+    { at: [[1.55, 0, 'top'], [1.57, 0.26, 'top'], [1.68, 0.44, 'top'], [1.88, 0.53, 'top'], [2.31, 0.39, 'top'], [2.34, 0, 'top'], [2.31, -0.39, 'top'], [1.88, -0.53, 'top'], [1.68, -0.44, 'top'], [1.57, -0.26, 'top']], one: true, round: 0.05 },
+    { at: [[1.97, 1.4], [2.1, 1.54], [2.35, 1.54], [2.35, 1.375]], round: 0.03, rim: 0.015 },
+    { at: [[2.12, 1.58], [2.42, 1.82], [2.92, 1.79], [2.92, 1.33], [2.39, 1.36], [2.39, 1.58]], round: 0.06 },
+    { at: [[3.0, 1.775], [3.6, 1.71], [3.6, 1.3], [3.0, 1.32]], round: 0.07 },
+    { at: [[3.68, 1.7], [4.25, 1.61], [4.66, 1.43], [4.56, 1.26], [3.68, 1.29]], round: 0.07 },
   ],
-  doors: [{ d: 3.0, y: 1.38, w: 0.95, h: 1.06, side: 1 }, { d: 4.35, y: 1.12, w: 0.6, h: 0.5, side: 1 }],
-  nose: { type: 'fork', rake: 0.07, r: 0.033, chrome: 0.4, brace: 'aft', links: 'aft', bay: [0.64, 1.6, 0.24], doors: [{ from: 0.67, to: 1.58, drop: 0.14, lean: 8 }], lights: { n: 1, y: 0.53, r: 0.055 } },
-  main: { top: [0.02, 0.82, 1.6], r: 0.038, outboard: true, brace: [0, 0.78, 1.2], door: { l: 0.56, top: 0.76, bottom: 0.3, out: 0.15 } },
-  prop: { chord: 0.075, belly: 0.5, tip: 0.6, color: '#23262a', tips: '#f0efe8', spinner: [0.175, 0.4], pointed: true, park: 64 },
+  doors: [{ d: 2.5, y: 1.39, w: 0.94, h: 0.92, side: 1 }, { d: 3.95, y: 0.98, w: 0.6, h: 0.48, side: 1 }, { d: 0.98, y: 1.25, w: 0.96, h: 0.36, round: 0.02 }, { d: 0.81, y: 0.87, w: 0.46, h: 0.22, round: 0.05 }],
+  nose: { type: 'fork', rake: 0.07, r: 0.033, chrome: 0.4, brace: 'aft', links: 'aft', bay: [0.54, 1.4, 0.26], doors: [{ from: 0.58, to: 1.38, drop: 0.12, lean: 8 }], lights: { n: 1, y: 0.47, r: 0.055 } },
+  main: { top: [0.02, 0.8, 1.6], r: 0.038, outboard: true, brace: [0, 0.78, 1.2], door: { l: 0.56, top: 0.76, bottom: 0.3, out: 0.15 } },
+  prop: { chord: 0.075, belly: 0.5, tip: 0.6, color: '#23262a', tips: '#f0efe8', spinner: [0.155, 0.4], pointed: true, park: 64 },
   flaps: { u: 0.76, from: 0.12, cuts: [0.42, 0.95] },
-  fairings: [{ at: [3.35, 2.02, 0], size: [0.24, 0.09, 0.1], color: '#c33a2e' }],
+  // Wing root fillets, the beacon on the roof and the cabin air scoop ahead of the tail.
+  fairings: [{ at: [3.6, 0.66, 0.5], size: [1.15, 0.2, 0.26], color: '#20486b', both: true }, { at: [3.18, 1.86, 0], size: [0.16, 0.1, 0.12], color: '#c33a2e' }, { at: [6.3, 1.4, 0], size: [0.26, 0.1, 0.13] }],
+  details: { beacon: { belly: 4.6 }, roof: [4.4], belly: [4.1] },
+  schemes: [{ '#20486b': '#7a2a2a', '#c99a3b': '#c8b38a' }, { '#20486b': '#35583f', '#c99a3b': '#d3a63c' }, { '#20486b': '#8a5a2b', '#c99a3b': '#2f3b45' }],
 };

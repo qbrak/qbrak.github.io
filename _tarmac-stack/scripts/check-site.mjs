@@ -74,7 +74,9 @@ try {
     await page.screenshot({ path: join(shots, `game-${name}.png`), timeout: 120000 });
     await page.locator('#getup').click({ timeout: 60000 });
     await page.waitForFunction(() => window.tow.game.foot.active, null, { timeout: 60000 });
-    check(await page.locator('#walk').isVisible(), `Get up loads the walk on ${name}`);
+    // The driver climbs off first. Without a graphics card that takes a minute, so tap to skip it, as a player can.
+    const walking = page.waitForFunction(() => { document.getElementById('climb')?.dispatchEvent(new PointerEvent('pointerdown')); return document.getElementById('walk')?.checkVisibility(); }, null, { timeout: 120000 });
+    check(await walking.then(() => true, () => false), `Get up loads the walk on ${name}`);
     check(errors.length === 0, `no page errors on ${name} ${errors.join('; ')}`);
     await context.close();
   }

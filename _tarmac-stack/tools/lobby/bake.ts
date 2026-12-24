@@ -8,7 +8,7 @@ import { DAY, LAMPS, room } from '../../src/lobby/room.ts';
 import { pack } from '../../src/lobby/pack.ts';
 
 const RAYS = 128, b = room(), pos: number[] = [], nor: number[] = [], alb: number[] = [], tri: number[] = [];
-for (const [m, p] of b.parts) { const o = pos.length / 3; pos.push(...p.pos); nor.push(...p.nor); for (let i = 0; i < p.col.length; i += 3) alb.push(m === 'art' || m === 'board' ? 0.5 : p.col[i] * 0.5 + p.col[i + 1] * 0.4 + p.col[i + 2] * 0.1); if (m !== 'glass' && m !== 'glow' && m !== 'leaf') for (const i of p.idx) tri.push(o + i); }
+for (const [m, p] of b.parts) { const o = pos.length / 3; pos.push(...p.pos); nor.push(...p.nor); for (let i = 0; i < p.col.length; i += 3) alb.push(m === 'art' || m === 'board' || m === 'radar' ? 0.5 : p.col[i] * 0.5 + p.col[i + 1] * 0.4 + p.col[i + 2] * 0.1); if (m !== 'glass' && m !== 'glow' && m !== 'leaf' && m !== 'mesh') for (const i of p.idx) tri.push(o + i); }
 const n = pos.length / 3, T = tri.length / 3, order = Uint32Array.from({ length: T }, (_, i) => i), P = Float64Array.from(pos);
 // Tree of boxes over the triangles.
 const mid = new Float64Array(T * 3), lo = new Float64Array(T * 3), hi = new Float64Array(T * 3); for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) { const v = [0, 1, 2].map(j => P[tri[t * 3 + j] * 3 + k]); lo[t * 3 + k] = Math.min(...v); hi[t * 3 + k] = Math.max(...v); mid[t * 3 + k] = (lo[t * 3 + k] + hi[t * 3 + k]) / 2; }

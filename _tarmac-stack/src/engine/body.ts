@@ -59,6 +59,11 @@ export function supportTyre(b: BodyState, t: Tyre, dt: number) {
   const hub = b.world(t.at); t.load = Math.max(0, t.stiffness * (t.rest - hub.y) - t.damping * b.velAt(hub).y);
   if (t.load > 0) b.impulse(v3(0, t.load * dt, 0), hub);
 }
+/** Winds up the standing tyre. Once per step for every tyre, before any impulse, so that all of them see the motion the vehicle really made. */
+export function windTyre(b: BodyState, t: Tyre, dt: number) {
+  if (t.load <= 0) { t.stick = 0; return; }
+  const hub = b.world(t.at); t.stick += dot(b.velAt(v3(hub.x, 0, hub.z)), heading(b.yaw + t.steer)) * dt;
+}
 /**
  * One tyre on flat ground: slip-angle side force, rolling drag with extra
  * breakaway drag at rest, brakes and drive, all limited by a friction circle.
@@ -72,7 +77,7 @@ export function solveTyre(b: BodyState, t: Tyre, mu: number, rolling: number, dt
   const mf = 0.4 / b.invMassAt(p, f), ms = 0.4 / b.invMassAt(p, s);
   const side = -vs * Math.min((CORNERING * N * dt) / Math.max(Math.abs(vf), V_LOW), ms);
   const drag = rolling * N * (1 + 1.2 * Math.exp(-Math.abs(vf) / 0.04)) + t.brake;
-  const give = drag * dt / (mf * HOLD); t.stick = clamp(t.stick + vf * dt, -give, give);
+  const give = drag * dt / (mf * HOLD); t.stick = clamp(t.stick, -give, give);
   let fore = t.drive * dt + clamp(-(vf + t.stick * HOLD) * mf, -drag * dt, drag * dt);
   let lat = side;
   const cap = mu * N * dt, mag = Math.hypot(fore, lat);

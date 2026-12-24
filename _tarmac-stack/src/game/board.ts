@@ -50,8 +50,8 @@ export class Board {
     s.planes.forEach((_, i) => { const b = list.children[i]; b.setAttribute('aria-pressed', String(i === this.pick)); b.classList.toggle('out', !s.poses[i]); });
     this.draw(); $('bstat').textContent = this.words(); const locked = this.fixed.has(this.pick) || !s.poses[this.pick]; for (const id of ['bleft', 'bright', 'bout']) $<HTMLButtonElement>(id).disabled = locked;
   }
-  /** Drop a new aircraft just inside the door, nose out. */
-  private enter(i: number) { const a = AIRCRAFT[this.job.aircraft[i].type], z = this.job.zone, nose = a.noseOverhang + (a.taildragger ? 0 : a.wheelbase); this.s!.place(i, { x: z.x, z: z.z + z.d / 2 - nose - 0.3, yaw: -Math.PI / 2 }); }
+  /** Drop a new aircraft just inside the door, nose out, beside the ones that are there if there is room. */
+  private enter(i: number) { const a = AIRCRAFT[this.job.aircraft[i].type], z = this.job.zone, nose = a.noseOverhang + (a.taildragger ? 0 : a.wheelbase); const side = Math.max(0, (z.w - a.span) / 2 - 0.2), at = (k: number) => this.s!.place(i, { x: z.x + k * side, z: z.z + z.d / 2 - nose - 0.3, yaw: -Math.PI / 2 }); for (const k of [0, -1, 1, -0.5, 0.5]) { at(k); if (this.s!.fits(i)) return; } at(0); }
   private words() {
     const s = this.s!, i = this.pick, left = s.poses.filter(p => !p).length, bad = s.poses.findIndex((p, j) => p && !s.fits(j)); if (!s.poses[i]) return 'Tap an aircraft to bring it in. Drag it, and turn it by the dot at its nose.';
     if (this.fixed.has(i)) return `${this.name(i)} is already parked. To move it, hook it up again.`;
@@ -71,7 +71,8 @@ export class Board {
     g.font = `14px ${FONT}`; g.fillStyle = '#a9aca6'; g.textAlign = 'center'; g.fillText('Door', X(z.x), Y(z.z + z.d / 2) + 18);
     // Low pieces first, so a high wing is drawn over what it covers.
     const all = s.planes.flatMap((a, i) => (s.poses[i] ? patches(a.spec).filter(p => !/gear|propeller/.test(p.name)).map(p => ({ i, p, pts: p.pts.map(q => toWorld(q, s.poses[i]!)) })) : [])).sort((a, b) => a.p.hi - b.p.hi);
-    for (const { i, p, pts } of all) { const touch = !s.fits(i), c = TINT[i % TINT.length]; g.beginPath(); pts.forEach((q, j) => (j ? g.lineTo(X(q.x), Y(q.z)) : g.moveTo(X(q.x), Y(q.z)))); g.closePath(); g.globalAlpha = p.lo > 2.2 ? 0.62 : 0.88; g.fillStyle = touch ? STOP : c; g.fill(); g.globalAlpha = 1; if (i === this.pick) { g.strokeStyle = '#fff'; g.lineWidth = 1; g.stroke(); } }
+    const bad = s.planes.map((_, i) => !!s.poses[i] && !s.fits(i));
+    for (const { i, p, pts } of all) { const touch = bad[i], c = TINT[i % TINT.length]; g.beginPath(); pts.forEach((q, j) => (j ? g.lineTo(X(q.x), Y(q.z)) : g.moveTo(X(q.x), Y(q.z)))); g.closePath(); g.globalAlpha = p.lo > 2.2 ? 0.62 : 0.88; g.fillStyle = touch ? STOP : c; g.fill(); g.globalAlpha = 1; if (i === this.pick) { g.strokeStyle = '#fff'; g.lineWidth = 1; g.stroke(); } }
     s.planes.forEach((a, i) => { const p = s.poses[i]; if (!p) return; const c = toWorld({ x: a.spec.wing.rootLeX - a.spec.wing.rootChord / 2, z: 0 }, p); g.font = `700 14px ${FONT}`; g.lineWidth = 4; g.strokeStyle = '#1b1d1c'; g.strokeText(this.name(i), X(c.x), Y(c.z) + 5); g.fillStyle = '#fff'; g.fillText(this.name(i), X(c.x), Y(c.z) + 5); });
     if (s.poses[this.pick] && !this.fixed.has(this.pick)) { const q = this.knob(this.pick); g.fillStyle = '#fff'; g.beginPath(); g.arc(X(q.x), Y(q.z), 9, 0, 7); g.fill(); g.fillStyle = '#1b1d1c'; g.beginPath(); g.arc(X(q.x), Y(q.z), 4, 0, 7); g.fill(); }
     const m = this.gaps[this.pick]; if (m && s.poses[this.pick]) { g.strokeStyle = m.distance < 0.4 ? STOP : m.distance < 1 ? WARN : '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(m.from.x), Y(m.from.z)); g.lineTo(X(m.to.x), Y(m.to.z)); g.stroke(); }

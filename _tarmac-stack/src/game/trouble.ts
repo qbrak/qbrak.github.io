@@ -28,7 +28,7 @@ export class Trouble<S> {
 
   /** `broken`: the game loop itself failed, so go back to the last good moment. `reload`: only a fresh page will do. */
   caught(what: string, err: unknown, { broken = false, reload = false } = {}) {
-    if (this.showing) return; const e = err instanceof Error ? err : new Error(String(err)); this.broken = broken; this.reload = reload; console.warn('caught', e);
+    if (this.showing) { this.reload ||= reload; this.broken ||= broken; return; } const e = err instanceof Error ? err : new Error(String(err)); this.broken = broken; this.reload = reload; console.warn('caught', e);
     this.show(what, 'Copy the details and send them, then carry on.', `${e.name}: ${e.message}\n${(e.stack ?? '').split('\n').filter(l => !l.includes(e.message)).slice(0, 5).map(l => l.trim()).join('\n')}`, this.run.steps);
   }
   /** After a page that ended without warning: say what it was doing. */

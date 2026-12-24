@@ -1,0 +1,33 @@
+import { describe, expect, test } from 'vitest';
+import { AIRCRAFT, TUGS, TowWorld, overhang, predictPath, rad, styledTug, tugPoseFor, type RigState } from '../src/engine/index.ts';
+import { LEVELS, SHIFT } from '../src/game/levels.ts';
+import { Coach, LESSONS, Lessons, say } from '../src/game/coach.ts';
+
+const pushes = [...SHIFT, ...LEVELS.filter(l => ['slot', 'laststand'].includes(l.id))].filter(l => Coach.off(l.aircraft[0].pose, l.plan[0]).front > 0 && !/at8t/.test(l.id));
+describe('wheel hint', () => {
+  test('covers every shift job that is a push', () => { expect(pushes.length).toBe(13); });
+  test.each(pushes.map(l => [l.id, l] as const))('%s: a driver who follows it late still parks inside the box', async (_, L) => {
+    const a = L.aircraft[0], s = AIRCRAFT[a.type], w = await TowWorld.create(), spec = styledTug(TUGS[L.tug], 'burgundy'); w.setTug(spec, tugPoseFor(s, spec, a.pose, 0, 1)); w.addAircraft('p', a.type, a.pose); for (let i = 0; i < 60; i++) w.step(); w.hook();
+    const bar = w.bars.get('p')!; let q: RigState = { aircraft: a.pose, steer: 0, tugYaw: w.tug.body.yaw }, act = 0, top = 0; const asked: number[] = [];
+    // The wheel turns no faster than a hand does, and follows the hint half a metre late.
+    for (let m = 0; m < 130 && Coach.off(q.aircraft, L.plan[0]).front > 0.05; m += 0.1) {
+      asked.push(Coach.wheel(bar, predictPath(bar, rad(spec.maxSteer) * act, 1, 0.3, 0.1, true, q).at(-1)!, L.plan[0])); const ask = asked[Math.max(0, asked.length - 6)];
+      act += Math.max(-0.3, Math.min(0.3, ask - act)); q = predictPath(bar, rad(spec.maxSteer) * act, 1, 0.1, 0.1, true, q).at(-1)!; top = Math.max(top, Math.abs(q.steer));
+    }
+    expect(top).toBeLessThan(bar.limit.max); expect(overhang(s, q.aircraft, L.zone)).toBeLessThanOrEqual(0); expect(Math.abs(Coach.off(q.aircraft, L.plan[0]).turn)).toBeLessThan(rad(8)); w.dispose();
+  });
+  test('words', () => { expect([0.01, 0.1, -0.5, 1].map(say)).toEqual(['Wheel straight', 'Wheel a little left', 'Wheel right', 'Wheel hard left']); });
+});
+
+describe('when the hint is on', () => {
+  const box = (v: Record<string, string> = {}) => ({ v, getItem: (k: string) => v[k] ?? null, setItem: (k: string, x: string) => { v[k] = x; } });
+  test('for the first pushes, over several visits, and then off', () => {
+    const b = box(); for (let i = 0; i < LESSONS; i++) { const q = new Lessons(() => b); expect(q.on).toBe(true); q.parked(); expect(q.on).toBe(i < LESSONS - 1); }
+    const later = new Lessons(() => b); expect([later.on, later.over]).toEqual([false, true]);
+  });
+  test('the driver has the last word', () => {
+    const b = box({ 'tarmac-coach-pushes': '3' }), q = new Lessons(() => b); q.choose(true); for (let i = 0; i < 5; i++) q.parked(); expect([q.on, new Lessons(() => b).on]).toEqual([true, true]);
+    q.choose(false); expect([q.on, q.over, new Lessons(() => b).on]).toEqual([false, false, false]);
+  });
+  test('without storage it still counts', () => { const q = new Lessons(() => { throw new Error('refused'); }); expect(q.on).toBe(true); for (let i = 0; i < LESSONS; i++) q.parked(); expect(q.on).toBe(false); });
+});
