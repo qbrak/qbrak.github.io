@@ -134,7 +134,7 @@ export class TowWorld {
     const w = await TowWorld.create(); w.surface = SURFACES[s.surface]; w.setTug({ ...styledTug(TUGS[s.tug.type], s.tug.style), ballast: s.tug.ballast }, s.tug.pose); w.tug.gear = s.tug.gear ?? 1;
     for (const a of s.aircraft) { const n = w.addAircraft(a.id, a.type, a.pose, a.mass); n.steer = a.steer; n.parkingBrake = a.brake; }
     obstacles.forEach(o => w.addObstacle(o)); w.extraPlay = s.extraPlay;
-    w.physics.step(); if (s.hooked) w.bars.get(s.hooked)?.hook();
+    w.physics.step(); if (s.hooked) w.bars.get(s.hooked)?.hook(true);
     return w;
   }
   dispose() { this.queue.free(); this.physics.free(); }

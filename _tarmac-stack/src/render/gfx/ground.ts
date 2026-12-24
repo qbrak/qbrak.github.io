@@ -1,0 +1,158 @@
+import * as THREE from 'three';
+import { FRAME, FRAME_GLSL } from './frame.ts';
+import { onQuality } from './quality.ts';
+import { SKY_MAP, SKY_MAP_GLSL } from './sky-map.ts';
+import { LAND, YEAR } from '../sky.ts';
+/** Most lamps that can draw a streak on the wet ramp when there is no mirrored picture. */ export const STREAKS = 8; /** Buildings that phones mirror in wet ground, as plain boxes. */ export const BOXES = 5;
+/** Smooth tiling noise added into `to`: an `m` by `m` lattice stretched over the picture. Row and column weights are worked out once, which makes it quick. */
+function noise(to: Float32Array, n: number, m: number, gain: number, r: () => number) {
+  const v = Float32Array.from({ length: m * m }, r), at = new Int32Array(n), w = new Float32Array(n), row = new Float32Array(m + 1); for (let i = 0; i < n; i++) { const f = i / n * m, k = Math.floor(f), u = f - k; at[i] = k; w[i] = u * u * (3 - 2 * u); }
+  for (let y = 0, o = 0; y < n; y++) { const a = at[y] * m, b = (at[y] + 1) % m * m, q = w[y]; for (let i = 0; i <= m; i++) row[i] = (v[a + i % m] * (1 - q) + v[b + i % m] * q) * gain; for (let x = 0; x < n; x++, o++) { const k = at[x], p = w[x]; to[o] += row[k] + (row[k + 1] - row[k]) * p; } }
+}
+const random = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+const tiled = (d: Uint8Array<ArrayBuffer>, n: number, sharp: number) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = sharp; t.needsUpdate = true; return t; };
+/** Large marks, one tile some 40 m: red tyre scuffs, green cracks as a ramp that falls to nothing 5 pixels away (so the shader can cut a clean edge), blue soft blotches (the clouds use them too), alpha drips. */
+export function detailTexture() {
+  const n = 1024, d = new Uint8Array(n * n * 4), r = random(77), c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true })!; for (let i = 0; i < 468; i++) r(); /* Keeps the clouds in their old places. */
+  const soft = new Float32Array(n * n); noise(soft, n, 8, 127.5, r); noise(soft, n, 21, 76.5, r); noise(soft, n, 55, 51, r);
+  g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighten';
+  /* Draws a path wherever it shows on the tile, wrapped round the edges. */ const wrap = (p: number[], draw: () => void) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); } for (let ox = -n; ox <= n; ox += n) for (let oy = -n; oy <= n; oy += n) { if (x1 + ox < -30 || x0 + ox > n + 30 || y1 + oy < -30 || y0 + oy > n + 30) continue; g.setTransform(1, 0, 0, 1, ox, oy); g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); draw(); } };
+  // Cracks wander about a heading, mostly along or across the paving, and fork now and then.
+  const crack = (x: number, y: number, way: number, len: number, wide: number) => { const p = [x, y]; let a = way; for (let i = 0; i < len; i++) { a += (way - a) * 0.22 + (r() - 0.5) * 1.15; x += Math.cos(a) * 7; y += Math.sin(a) * 7; p.push(x, y); if (len > 16 && r() < 0.035) crack(x, y, way + (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.8), 6 + r() * 14, wide * 0.8); } wrap(p, () => { for (let k = 1; k <= 6; k++) { g.lineWidth = (6.5 - k) * 2 * wide; g.strokeStyle = `rgb(0,${Math.round(k / 6 * 255)},0)`; g.stroke(); } }); };
+  for (let k = 0; k < 15; k++) crack(r() * n, r() * n, Math.floor(r() * 4) * Math.PI / 2 + (r() - 0.5) * 0.7, 18 + r() * 60, 0.75 + r() * 0.4);
+  // Tyres turning: two marks side by side, uneven along their length.
+  for (let k = 0; k < 9; k++) { const x = r() * n, y = r() * n, R = 90 + r() * r() * 420, a0 = r() * 7, sweep = 0.5 + r() * 1.1, gap = 34 + r() * 14, w = 2.2 + r() * 2.6, v = 90 + r() * 130; for (const q of [R, R + gap]) for (let i = 0; i < 24; i++) { const p: number[] = [], e = Math.sin((i + 0.5) / 24 * Math.PI) * (0.55 + 0.45 * r()); for (let j = 0; j < 5; j++) { const a = a0 + sweep * (i + j / 4) / 24; p.push(x + Math.cos(a) * q, y + Math.sin(a) * q); } wrap(p, () => { for (const [f, l] of [[1.5, 0.4], [1, 0.8], [0.6, 1]]) { g.lineWidth = w * f; g.strokeStyle = `rgb(${Math.round(v * e * l)},0,0)`; g.stroke(); } }); } }
+  // Drips gather under where engines stood: a faint wide stain, a few heavy spots, and small ones strewn round them.
+  const spot = (x: number, y: number, R: number, v: number) => wrap([x, y], () => { const q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, `rgb(0,0,${v})`); q.addColorStop(0.55, `rgb(0,0,${Math.round(v * 0.8)})`); q.addColorStop(1, 'rgb(0,0,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2); });
+  for (let k = 0; k < 15; k++) { const x = r() * n, y = r() * n, big = r(), a = r() * 7; spot(x, y, 8 + big * 16, 60 + big * 40); for (let i = 0; i < 5 + big * 26; i++) { const l = (r() + r() - 1) * (14 + big * 26), t = (r() - 0.5) * 12; spot(x + Math.cos(a) * l - Math.sin(a) * t, y + Math.sin(a) * l + Math.cos(a) * t, 1.4 + r() * r() * 5, 110 + r() * 140); } }
+  const p = g.getImageData(0, 0, n, n).data; for (let i = 0, k = 0; i < d.length; i += 4, k++) { d[i] = p[i]; d[i + 1] = p[i + 1]; d[i + 2] = soft[k]; d[i + 3] = p[i + 2]; }
+  return tiled(d, n, 4);
+}
+/** Stones in their binder, one tile 2.4 m: red and green slope, blue how light each stone is, alpha height. Far off, the smaller copies of it average to flat by themselves. */
+function stoneTexture() {
+  const n = 1024, r = random(4242), h = new Float32Array(n * n), tone = new Float32Array(n * n).fill(0.40), d = new Uint8Array(n * n * 4), rough = new Float32Array(n * n); noise(rough, n, 256, 0.16, r); noise(rough, n, 512, 0.16, r);
+  for (let k = 0; k < 42000; k++) { const x = r() * n, y = r() * n, big = r(), R = 1.5 + big * big * 3.6, top = 0.45 + r() * 0.55, t = 0.5 + (r() - 0.5) * (r() < 0.2 ? 0.9 : 0.4), e = 0.7 + r() * 0.6, tx = (r() - 0.5) * 0.12, ty = (r() - 0.5) * 0.12, i0 = Math.ceil(x - R * 1.3), i1 = x + R * 1.3, j0 = Math.ceil(y - R * 1.3), j1 = y + R * 1.3;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const u = (i - x) / e, v = (j - y) * e, q = (u * u + v * v) / (R * R); if (q > 1) continue; const z = top * (1 - q * q) + tx * u + ty * v, o = ((j + n) % n) * n + (i + n) % n; if (z > h[o]) { h[o] = z; tone[o] = t; } } }
+  for (let i = 0; i < h.length; i++) h[i] = h[i] * 0.72 + rough[i];
+  // Take out what is lighter or higher over a hand's breadth and more, or its repeats would show as rows from the chase camera.
+  for (let i = 0; i < h.length; i++) tone[i] = tone[i] * 0.8 + h[i] * 0.22; for (const a of [tone, h]) { const m = 32, k = n / m, low = new Float32Array(m * m); let all = 0; for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o++) low[Math.floor(y / k) * m + Math.floor(x / k)] += a[o]; for (let i = 0; i < low.length; i++) { low[i] /= k * k; all += low[i] / low.length; }
+    for (let y = 0, o = 0; y < n; y++) { const f = (y + 0.5) / k - 0.5 + m, j = Math.floor(f), q = f - j, A = j % m * m, B = (j + 1) % m * m; for (let x = 0; x < n; x++, o++) { const g = (x + 0.5) / k - 0.5 + m, i = Math.floor(g), p = g - i, u = i % m, v = (i + 1) % m; a[o] += all - ((low[A + u] * (1 - p) + low[A + v] * p) * (1 - q) + (low[B + u] * (1 - p) + low[B + v] * p) * q); } } }
+  const byte = (v: number) => v < 0 ? 0 : v > 255 ? 255 : v; for (let y = 0, o = 0; y < n; y++) { const up = ((y + n - 1) % n) * n, dn = ((y + 1) % n) * n, me = y * n; for (let x = 0; x < n; x++, o++) { const i = o * 4; d[i] = byte(127.5 + (h[me + (x + 1) % n] - h[me + (x + n - 1) % n]) * 110); d[i + 1] = byte(127.5 + (h[dn + x] - h[up + x]) * 110); d[i + 2] = byte(255 * tone[o]); d[i + 3] = byte(255 * h[o]); } }
+  return tiled(d, n, 2);
+}
+
+export interface GroundInputs { /** Those buildings: x0, z0, x1, z1, and how high they are. */ boxes: THREE.IUniform; boxTop: THREE.IUniform; sat: THREE.Texture; pic: THREE.Texture; detail: THREE.Texture; area: { x: number; z: number; size: number; px: number }; /** How far the lamps are lit. */ dusk: THREE.IUniform; /** Mirrored lamps as the camera sees them: direction, and how narrow the streak is. */ lampDir: THREE.IUniform; lampCol: THREE.IUniform; /** Strength of the light from the sky, as scene.environmentIntensity. */ env: THREE.IUniform; /** Shadows of the buildings over the same square as `pic`, and how clear they are. */ shade: THREE.Texture; shadeK: THREE.IUniform }
+/** Small helpers of the ground shader. */
+const PAVE = /* glsl */`
+vec3 hash3(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+/** Share of the pixel covered by a line of half width \`w\` that is \`d\` away, when the pixel is \`f\` across. All in metres. */ float ln(float d, float w, float f) { return clamp(.5 + (w - d) / f, 0., 1.) * min(1., 2. * w / f); }
+/** The mirrored picture smeared as rough wet ground smears it: hardly to the sides, long towards the eye, but never past the horizon. All in screen heights: \`to\` the way to the true mirrored direction, \`len\` the smear, \`room\` the way left to the horizon. */
+vec3 smear(vec2 bend, float to, float len, float room) { vec2 u = gl_FragCoord.xy * px; u.x = 1. - u.x; u += bend; u.y += to; float z = min(len, room), a = -.22 * z - .02 * len; float l = max(1.5, log2((z - a) * float(textureSize(tMirror, 0).y) * (TAPS < 5 ? .36 : .22))); vec3 c = vec3(0.); float w = 0.;
+  for (int i = 0; i < TAPS; i++) { float t = float(i) / float(TAPS - 1), k = exp(-t * 2.); c += textureLod(tMirror, vec2(u.x, u.y + mix(a, z, t)), l).rgb * k; w += k; } return c / w; }
+`;
+/** Side of the squares that each take their own piece of the crack picture. Their edges fall on a joint or a paving seam, where cracks do stop in life. Three slabs, or four paver widths. */ const CELL = 18.3;
+/**
+ * Open land, tarmac and concrete, dry or wet. The painted picture says where pavement is and how light it is; everything finer is added here.
+ * Joints, slabs, seams and patches are worked out rather than looked up, so they are sharp from the seat and never shimmer. Dry it takes 5 lookups, on phones 4.
+ */
+export class Ground {
+  private lean = false; private level = 1; private full = new THREE.MeshStandardMaterial({ roughness: 0.96 }); private plain = new THREE.MeshLambertMaterial();
+  constructor(private mesh: THREE.Mesh, q: GroundInputs) {
+    const stone = stoneTexture(); for (const m of [this.full, this.plain]) { m.userData.bare = true; this.hook(m, q, stone); }
+    onQuality((l, s) => { this.lean = s.lean; if (!s.lean && l !== this.level) { this.level = l; this.full.needsUpdate = true; } this.mesh.material = this.material; });
+  }
+  /** Phones and the lowest level use the lean one: matte light worked out once for the whole ground, the sky from a small picture. */
+  get material(): THREE.Material { return this.lean ? this.plain : this.full; }
+  private hook(mat: THREE.Material, q: GroundInputs, stone: THREE.Texture) {
+  const lean = mat === this.plain, O = `vec2(${q.area.x.toFixed(1)},${q.area.z.toFixed(1)})`; mat.customProgramCacheKey = () => `ground ${lean ? 'lean' : this.level}`;
+  mat.onBeforeCompile = p => {
+    Object.assign(p.uniforms, FRAME, SKY_MAP, YEAR, { tSat: { value: q.sat }, tPic: { value: q.pic }, tDet: { value: q.detail }, tStone: { value: stone }, tShade: { value: q.shade }, shadeK: q.shadeK, dusk: q.dusk, boxes: q.boxes, boxTop: q.boxTop, lampDir: q.lampDir, lampCol: q.lampCol });
+    p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gUv; varying vec3 gP, gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv = uv; gP = position; gW = (modelMatrix * vec4(position, 1.)).xyz;');
+    p.fragmentShader = `#define TAPS ${this.level > 1 ? 5 : 3}\n#define SHORE ${lean ? '.08\n#define PLAIN' : '.02'}\n` + p.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec2 gUv; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LAND}${PAVE}
+      /** x: how much of the surface is water film, y: standing water, zw: slope of the surface. */ vec4 gWet = vec4(0.); float gRough = .95;`)
+    .replace('#include <color_fragment>', `{
+        vec2 P = gP.xz, q = (P - ${O}) / ${q.area.size.toFixed(1)}; vec2 e = min(q, 1. - q); float inside = smoothstep(0., .04, min(e.x, e.y)); vec4 pic = texture2D(tPic, q); float pave = pic.a * inside, r = length(P);
+        vec2 fw = abs(dFdx(P)) + abs(dFdy(P)) + 1e-4; float fm = max(fw.x, fw.y);
+        // Two slow waves stand for age and wear over tens of metres, so that no tile of the pictures looks like the next.
+        float wear = .5 + .25 * (sin(P.x * .091 + 1.7 * sin(P.y * .061)) + sin(P.y * .083 + 2.1 * sin(P.x * .047 + 1.))), use = .5 + .5 * sin(P.x * .057 - P.y * .113 + 2.3 * sin(P.y * .039 + P.x * .028));
+        vec4 b = texture2D(tDet, vec2(P.x * .879 + P.y * .477, P.y * .879 - P.x * .477) / 47.3 + .37), f = texture2D(tStone, vec2(P.x * .951 + P.y * .309, P.y * .951 - P.x * .309) / 2.4);
+        #ifdef PLAIN
+        vec4 m = vec4(.5, .5, mix(f.b, b.b, .5), .5);
+        #else
+        vec4 m = texture2D(tStone, vec2(P.x * .8 - P.y * .6, P.y * .8 + P.x * .6) / 13.7);
+        #endif
+        vec2 dx = dFdx(gUv), dy = dFdy(gUv); vec3 land = vec3(.17,.13,.09); if (r >= 60. && pave < .996) land = textureGrad(tSat, gUv, dx, dy).rgb; land = landColour(land, 0., b.b * .6 + m.b * .4); land *= .45 + .46 * f.b + .52 * m.b + .60 * (b.b - .5); vec3 c = pic.a > .004 ? pic.rgb : vec3(.3);
+        // Light grey is old concrete, dark is asphalt. A painted building shadow is dark and blue, and must not turn one into the other.
+        float shade = smoothstep(1.2, 1.45, c.b / max(c.r, .002)), old = smoothstep(mix(.20, .041, shade), mix(.26, .049, shade), c.g), grain = f.b + m.b * .7 - .85;
+        vec2 cell = floor(P / ${CELL}), in_ = P - cell * ${CELL}; vec3 h = hash3(cell + 71.), k = hash3(cell + 19.); float mark = 0., tone = 1., seal = 0., slab = 9., bare = 0.; vec2 wob = P + (m.rg - .5) * .02;
+        #ifndef PLAIN
+        { vec2 t = h.x > .5 ? vec2(-in_.y, in_.x) : in_; if (h.y > .5) t.x = -t.x; /* Where two squares meet the card picks a blurred copy, in which no crack is left, under the seam. */ vec4 a = texture2D(tDet, t / 36.6 + h.zx * 7.); mark = a.g + (m.b - .5) * .10 - .22 * smoothstep(.45, .9, k.x); }
+        #endif
+        if (old < .99) { // Asphalt: paver widths with their seams, some sealed; cut-out patches; sealed cracks.
+          float w = wob.x / ${(CELL / 4).toFixed(3)}, id = floor(w + .5), d = abs(w - id) * ${(CELL / 4).toFixed(3)}; vec3 s1 = hash3(vec2(id, 5.)); float seam = ln(d, s1.x > .6 ? .032 : .006, fw.x); seal = seam * (s1.x > .6 ? 1. : .55); tone = .955 + .09 * hash3(vec2(floor(w), 11.)).y;
+          float cut = .85 + .04 * k.x, soft = clamp(fm * 28. * .16, .05, .5); seal = max(seal, smoothstep(cut - soft, cut + soft, mark + soft * .5) * (1. - .6 * smoothstep(.1, .5, soft)));
+          if (k.y > .45) { vec2 half_ = vec2(.8 + 1.5 * h.z, .6 + 3. * k.z * k.z), o = abs(in_ - ${CELL} * (.25 + .5 * vec2(h.y, k.x)) + (m.rg - .5) * .03) - half_; float far = max(o.x, o.y), on = clamp(.5 - far / fm, 0., 1.); tone *= mix(1., k.y > .72 ? .80 : 1.10, on); seal = max(seal * (1. - on), ln(abs(far), .028, fm)); }
+          tone *= .90 + .20 * wear; }
+        float dark = seal * (1. - old), joint = 0.;
+        if (old > .01) { // Concrete: slabs of 6.1 m, each its own shade, sawn joints with sealant, a few broken corners and chipped edges.
+          vec2 g = wob / 6.1, id = floor(g), at = (g - id) * 6.1, d = min(at, 6.1 - at); vec3 s1 = hash3(id + 3.), s2 = hash3(id + 57.); slab = min(d.x, d.y); float near_ = slab == d.x ? fw.x : fw.y; joint = max(ln(d.x, .011, fw.x), ln(d.y, .011, fw.y));
+          bare = max(ln(slab, .011 + .05 * smoothstep(.60, .78, b.b * .4 + m.b * .7) * step(.4, s2.z), near_) - joint, 0.); float crack = 0.;
+          if (s1.y > .80) { vec2 o = vec2(s1.z > .5 ? at.x : 6.1 - at.x, s2.x > .5 ? at.y : 6.1 - at.y); float far = o.x * (.7 + s2.y * .6) + o.y - (.5 + 1.3 * s2.z) + (b.b - .5) * 1.1 + (m.g - .5) * .12; crack = ln(abs(far), .005, fm) * .9; tone = mix(tone, tone * .95, old * step(far, 0.)); }
+          float hair = smoothstep(.93 - clamp(fm * 3., .02, .4), .97, mark) * step(.45, k.z) * (1. - clamp(fm * 4., 0., .8)); joint = max(joint, max(crack, hair) * .75); float own = .86 + .22 * s1.x; own = mix(own, .97, smoothstep(2., 9., fm)); tone = mix(tone, own * (.95 + .10 * wear), old); joint *= old; bare *= old; }
+        // Tone: stones, blotches, then marks left by use. Each kind has its own places, so the ramp is not dirty all over.
+        c *= tone * (1. + grain * mix(.95, .60, old)) * (.80 + .40 * b.b); c *= mix(vec3(1.), vec3(1.05,1.,.93), old * (b.b - .3));
+        #ifndef PLAIN
+        float rub = b.r * smoothstep(.35, .75, use) * (.55 + .9 * f.a), oil = b.a * smoothstep(.62, .25, use + (wear - .5) * .5); c *= 1. - min(rub * .85, .62) * mix(.62, 1., old); vec3 spill = mix(vec3(.30,.27,.24), vec3(.74,.46,.27), step(.86, k.x) * old); c *= mix(vec3(1.), spill, smoothstep(.04, .75, oil));
+        #else
+        float rub = 0., oil = 0.;
+        #endif
+        c = mix(c, vec3(.026,.026,.028), dark * .74); c = mix(c, vec3(.030,.029,.028), joint * .80); c *= 1. + bare * .28;
+        gRough = mix(.93, .88, old) - .12 * rub - .10 * smoothstep(.1, .8, oil) - .10 * dark; gRough = mix(.96, gRough, pave);
+        f.rg = vec2(f.r * .951 - f.g * .309, f.g * .951 + f.r * .309) - vec2(.321, .630); vec2 slope = f.rg * mix(1.05, .45, old) + (m.rg - .5) * mix(.16, .10, old); slope = mix((f.rg + (m.rg - .5) * .6) * 1.2, slope, pave); slope *= 1. - .75 * dark;
+        float film = 0., pool = 0.;
+        if (wet > .004) { // One height for the whole surface decides where water goes: long hollows and joints hold it, stones and sealant stand proud.
+        float hollow = clamp((b.b - .5) * 1.9 + .5 + (wear - .5) * .55 + (m.a - .45) * .10 + .16 * old * smoothstep(.30, .02, slab), 0., 1.), dry = 1. - hollow;
+        float damp = smoothstep(0., .55, wet * 1.9 - dry - (f.a - .5) * .25) * pave;
+        // Water stands only in shallow trails along the paving and in a few hollows, broken up by the stones. All the rest is dark, damp and dull.
+        vec2 T = vec2(P.x * .951 + P.y * .309, P.y * .951 - P.x * .309); float trail = texture2D(tDet, T * vec2(.0067, .034) + .61).b * .72 + b.b * .28;
+        float brim = trail + (hollow - .5) * .10 - (f.a - .5) * .05 - mix(.80, .575, smoothstep(.45, 1., wet)); pool = smoothstep(-.012, max(SHORE, fm * .5), brim) * step(.5, pave);
+        film = max(damp * smoothstep(.30, .75, wet) * (.25 + .75 * smoothstep(-.16, .02, brim)), pool); damp = max(damp, pool);
+        c *= mix(vec3(1.), mix(vec3(.50,.50,.53), vec3(.56,.54,.53), old), damp); gRough = mix(gRough, mix(.85, .70, film), damp); }
+        if (lieV.y + lieV.z > .002) { vec2 n = vec2(texture2D(tDet, round_(P * vec2(.021, .0062) + .11)).b, texture2D(tDet, round_(P / 7.3)).b); lying(c, gRough, film, n.x, b.b * .5 + n.y * .5, pave); slope *= 1. - .8 * smoothstep(0., .5, lieV.y); }
+        pool = min(pool, film);
+        diffuseColor.rgb = mix(land, c, pave) * mix(vec3(1.), vec3(.40, .43, .50), texture2D(tShade, q).r * shadeK * inside); gWet = vec4(film, pool, slope * (1. - .92 * pool) * (1. - .25 * film)); }`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
+    .replace('#include <normal_fragment_maps>', '#ifndef PLAIN\nnormal = normalize(normal - (viewMatrix * vec4(gWet.z, 0., gWet.w, 0.)).xyz * 1.3);\n#endif')
+    .replace('#include <lights_fragment_end>', `#if defined(USE_ENVMAP) && !defined(PLAIN)
+        radiance *= 1. - gWet.x; // The mirrored picture stands for the sky here.
+        #endif
+        #include <lights_fragment_end>`)
+    .replace('#include <opaque_fragment>', `
+        if (gWet.x > .01) { vec3 off = gW - cameraPosition, e = normalize(off), N = inverseTransformDirection(normalize(vNormal), viewMatrix); float up = max(-dot(e, N), .002), pool = gWet.y, film = gWet.x * (1. - pool), low = pow(1. - up, 5.), F = mix(.012 + .34 * low * film, .02 + .80 * low, pool); vec2 rip = gWet.zw; vec3 m = vec3(0.);
+          #ifdef PLAIN
+          { // No mirrored picture. Damp ground only takes on the mean light of the sky at low angles; it draws no image.
+            m = vUp * upLight; float t = (hall.w - gW.z) / min(e.z, -1e-4), front = e.z < 0. && gW.z > hall.w ? 1. : 0.;
+            if (pool > .01) { // Standing water: the sky from its small copy, the buildings that stand in front of it, the lit doorway as a soft box.
+              rip *= .10 + .25 * up; vec3 v = normalize(vec3(e.x + rip.x, up + .02 + abs(rip.y), e.z + rip.y)), s = skyMap(v); float wall = 0.;
+              { vec2 d = v.xz + vec2(v.x < 0. ? -1e-5 : 1e-5, v.z < 0. ? -1e-5 : 1e-5); for (int i = 0; i < ${BOXES}; i++) { vec2 a = (boxes[i].xy - gW.xz) / d, b = (boxes[i].zw - gW.xz) / d, lo = min(a, b), hi = max(a, b); float n = max(lo.x, lo.y), f = min(hi.x, hi.y); if (f > max(n, 0.) && n > -.2) { float h = boxTop[i]; wall = max(wall, (1. - smoothstep(h * .8, h * 1.15 + .04 * n, up * n)) * smoothstep(0., .5 + .05 * n, f - n)); } } s = mix(s, vUp * upLight * .45, wall); }
+              m = mix(m, s, pool); }
+            if (front > 0. && t < 60. && (dusk > .01 || pool > .01)) { float x = gW.x + e.x * t, y = up * t, bx = .3 + .10 * t, by = .4 + .22 * t; m = mix(m, vec3(.80,.77,.70), (.35 + .5 * pool) * (.4 + .6 * dusk) * smoothstep(60., 25., t) * smoothstep(-bx, bx, x - hall.x) * smoothstep(-bx, bx, hall.z - x) * (1. - smoothstep(-by, by, y - hallTop.y * .7))); }
+            if (dusk > .01) for (int i = 0; i < 4; i++) { vec3 l = lampDir[i].xyz; float u = (e.x * l.z - e.z * l.x) * lampDir[i].w * .7, k = e.y - l.y; if (dot(e.xz, l.xz) > 0.) m += lampCol[i] * (.30 + .55 * pool) * dusk * exp(-u * u - abs(k) * (k < 0. ? 6.2 : 20.)); } }
+          #else
+          // Where the ground tilts or lies above the ramp the picture is off by twice the tilt; \`deg\` turns an angle into screen heights at any zoom.
+          float deg = px.y / max(length(dFdy(e)), 1e-6), rise = max(reflect(e, N).y, .006), to = (-e.y - rise) * deg;
+          if (mirrorOn > .5) { if (pool < .99) m = smear(vec2(rip.x * .030, -abs(rip.y) * .05) * (1. - .6 * up), to, (.16 + .30 * (1. - up)) * deg, max(rise - .012, 0.) * deg); if (pool > .01) m = mix(m, textureLod(tMirror, vec2(1. - gl_FragCoord.x * px.x, gl_FragCoord.y * px.y) + rip * .02 * (1. + rain * 6.) + vec2(0., to), .8).rgb, pool); }
+          else { float still = 1. - .8 * pool; rip *= (.10 + .25 * up) * still; vec3 v = normalize(vec3(e.x + rip.x, up + (.07 * still + abs(rip.y)) , e.z + rip.y)); m = skyMap(v);
+            for (int i = 0; i < ${STREAKS}; i++) { vec3 l = lampDir[i].xyz; float u = (e.x * l.z - e.z * l.x) * lampDir[i].w + rip.x * 6.; if (abs(u) < 2.6 && dot(e.xz, l.xz) > 0.) { float k = e.y - l.y; m += lampCol[i] * dusk * exp(-u * u - abs(k) / (k < 0. ? .16 : .05)) * .5; } } }
+          #endif
+          outgoingLight = mix(outgoingLight, outgoingLight * (1. - F) + m * F, gWet.x); }
+        #include <opaque_fragment>`);
+    if (!lean) return;
+    // Level ground takes the same light from the whole sky everywhere, so it is worked out once per corner and the sky picture is never read for it.
+    p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D tUp; varying vec3 vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = texture2D(tUp, vec2(.5)).rgb;'); p.uniforms.upLight = q.env;
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vUp; uniform float upLight;').replace('#include <cube_uv_reflection_fragment>', '').replace('#include <envmap_pars_fragment>', '').replace('#include <envmap_physical_pars_fragment>', '').replace('#include <envmap_fragment>', '')
+      .replace('#include <lights_fragment_maps>', 'irradiance += vUp * upLight * PI;').replace('#include <opaque_fragment>', 'outgoingLight += vUp * upLight * .03 * (1. - gWet.x);\n#include <opaque_fragment>');
+  };
+  }
+}

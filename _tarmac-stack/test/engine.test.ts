@@ -190,6 +190,20 @@ describe('towing', () => {
   });
 });
 
+describe('hooking up near the tow limit', () => {
+  test.each([['v35', 9.8], ['v35', 10.3], ['c560', 88]])('the pin goes back in with the %s bar left at %d degrees', async (type, angle) => {
+    const { w, a, bar } = await rig(type as string, { steer: rad(angle as number), hook: false }); expect(w.seated).toBe(bar); expect(bar.hook()).toBe(true); expect(Math.abs(deg(a.steer) - (angle as number))).toBeLessThan(0.6);
+  });
+  test('the crew still does not swing a straight bar out to the limit', async () => {
+    const { w, a, bar } = await rig('v35', { steer: rad(9.8), hook: false }); a.steer = 0; expect(bar.check(1).ok).toBe(false); expect(w.hookable).toBe(null);
+  });
+  test.each([['v35', 9.8, 0], ['v35', 10.2, 0], ['c560', 20, 80], ['at8t', 0, 80]])('a saved %s tow comes back hooked up with the bar at %d and the tug folded %d degrees', async (type, angle, fold) => {
+    const { w, bar, tug } = await rig(type as string, { steer: rad(angle as number), hook: false }), e = bar.eye, y = bar.yaw + Math.PI + rad(fold as number), r = tug.spec.length / 2 + 0.12;
+    const s = w.save(); s.hooked = 'p'; s.tug.pose = { x: e.x - Math.cos(y) * r, z: e.z + Math.sin(y) * r, yaw: y };
+    const n = await TowWorld.restore(JSON.parse(JSON.stringify(s))); expect(n.hooked?.aircraft.id).toBe('p'); run(n, 1); expect(n.hooked?.aircraft.id).toBe('p'); expect(n.drainEvents().filter(q => q.type === 'oversteer' || q.type.startsWith('pin'))).toEqual([]);
+  });
+});
+
 describe('levels', () => {
   test.each([['v35', 1], ['v35', -1], ['pc12', 1], ['at8t', -1]] as const)('the drawn path matches where the %s really goes (direction %i)', async (type, dir) => {
     const { w, a, tug, bar } = await rig(type); tug.speedLimit = 0.7; tug.pickUp = 0.3; tug.steer = 0.05; run(w, 1); const far = type === 'v35' && dir === 1 ? 1.6 : 4;

@@ -178,6 +178,8 @@ When the slack runs out, the engine reports a `clunk` with the speed at which th
 - `src/lobby` holds the rooms of the main building, loaded at the first door. `light.ts` is baked for one exact version of `room.ts`: after a change there, run `scripts/run-ts.sh tools/lobby/bake.ts`.
 - The build now splits: `dist/` has `game.js` and several `part-*.js` with a hash in the name. All of them have to be published together.
 
+`render/angle-dial.ts` shows the same angle upright around the nose wheel, in the driver view while hooked. It is a trial: it has a switch in the menu, and to remove it take out that file, `dial` in `scene.ts`, and the `dial` switch in `index.html` and `main.ts`.
+
 ## On the website
 
 This folder is the source. Jekyll skips folders that start with an underscore, so nothing here is published. The game people play is in

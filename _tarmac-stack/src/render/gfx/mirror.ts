@@ -1,0 +1,19 @@
+import * as THREE from 'three';
+import { FRAME, MIRROR } from './frame.ts';
+/** Draws what is on the MIRROR layer as seen in a level mirror at y = 0, into a small picture that ground shaders look up by screen position. */
+export class Mirror {
+  readonly target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+  private cam = new THREE.PerspectiveCamera(); private flip = new THREE.Matrix4().makeScale(1, -1, 1); private turn = new THREE.Matrix4().makeScale(-1, 1, 1); private plane = new THREE.Plane(); private q = new THREE.Vector4(); private c = new THREE.Vector4(); private n = new THREE.Matrix3();
+  constructor() { this.cam.matrixAutoUpdate = false; this.cam.matrixWorldAutoUpdate = false; this.cam.layers.set(MIRROR); }
+  size(w: number, h: number) { this.target.setSize(Math.max(4, Math.round(w)), Math.max(4, Math.round(h))); }
+  draw(r: THREE.WebGLRenderer, scene: THREE.Scene, from: THREE.PerspectiveCamera) {
+    const c = this.cam; from.updateMatrixWorld(); c.near = from.near; c.far = from.far;
+    // The view turned upside down through the ground. A second flip, left to right on the screen, keeps the front of every face in front.
+    c.matrixWorld.multiplyMatrices(this.flip, from.matrixWorld); c.matrixWorldInverse.copy(c.matrixWorld).invert(); c.projectionMatrix.multiplyMatrices(this.turn, from.projectionMatrix);
+    // Tilt the near plane onto the ground, so that nothing below it shows.
+    this.plane.set(new THREE.Vector3(0, 1, 0), 0.01).applyMatrix4(c.matrixWorldInverse, this.n.getNormalMatrix(c.matrixWorldInverse)); const p = c.projectionMatrix.elements, k = this.c.set(this.plane.normal.x, this.plane.normal.y, this.plane.normal.z, this.plane.constant), q = this.q;
+    q.set((Math.sign(k.x) * Math.sign(p[0]) * 1 + p[8]) / p[0], (Math.sign(k.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]); k.multiplyScalar(2 / k.dot(q)); p[2] = k.x; p[6] = k.y; p[10] = k.z + 1; p[14] = k.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const was = r.getRenderTarget(); FRAME.mirrorOn.value = 0; r.setRenderTarget(this.target); r.clear(); r.render(scene, c); r.setRenderTarget(was); FRAME.tMirror.value = this.target.texture; FRAME.mirrorOn.value = 1;
+  }
+  dispose() { this.target.dispose(); }
+}

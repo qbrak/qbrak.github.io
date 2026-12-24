@@ -66,7 +66,9 @@ export class Towbar {
     const gap = tri ? miss : Math.hypot(d.x, d.z) - this.spec.length, yaw = yawOf(d), angle = wrap(yaw - this.aircraft.body.yaw);
     const facing = Math.abs(wrap(yaw - this.tug.body.yaw - (end === 1 ? Math.PI : 0)));
     const rel = Math.hypot(this.tug.body.vel.x - this.aircraft.body.vel.x, this.tug.body.vel.z - this.aircraft.body.vel.z);
-    return { gap, angle: tri ? 0 : angle, ok: Math.abs(gap) < 0.35 && Math.abs(angle) < rad(this.aircraft.spec.maxTowAngle) * 0.95 && facing < rad(75) && rel < 0.5 };
+    // A bar left standing near the limit, as after a broken pin, can be hooked up where it is: nobody has to swing it.
+    const reach = Math.max(rad(this.aircraft.spec.maxTowAngle) * 0.95, Math.abs(this.aircraft.steer) + rad(0.5));
+    return { gap, angle: tri ? 0 : angle, ok: Math.abs(gap) < 0.35 && Math.abs(angle) < reach && facing < rad(75) && rel < 0.5 };
   }
   /**
    * Where the tug's ring sits relative to the bar's rings, as the driver sees it: `ahead` is how far there is still to
@@ -94,13 +96,14 @@ export class Towbar {
     if (!this.bumping) { this.bumping = true; this.closing = Math.max(0, vn); this.events.push({ type: 'bar-bump', value: this.closing }); }
     T.impulse(scale(n, -j), Q); A.impulse(scale(n, j), P); if (!tri) this.rate += (b * L * j) / I;
   }
-  hook(): boolean {
+  /** `again` puts a saved rig back together: it was hooked, so the angles are not asked about. */
+  hook(again = false): boolean {
     for (const end of [1, -1] as const) {
-      const c = this.check(end); if (!c.ok) continue;
+      const c = this.check(end); if (!c.ok && !(again && Math.abs(c.gap) < 0.35 && end === this.closestRing.end)) continue;
       const off = this.ring(end).off; this.end = end; this.rate = 0; this.hooked = true;
       // Close enough for the pin: it drops in where things stand and nothing is pulled about. The offset is just extra slack at first.
       this.aligning = off > 0.06; if (this.aligning) this.aircraft.steer = c.angle;
-      this.reach = this.aligning ? Math.abs(c.gap) : off; this.peak = 0; this.over = this.jack = false; return true;
+      this.reach = this.aligning ? Math.abs(c.gap) : off; this.peak = 0; this.jack = false; this.over = again && Math.abs(this.limit.angle) > this.limit.max; return true;
     }
     return false;
   }
@@ -157,7 +160,8 @@ export class Towbar {
     const k = this.spec.pinAxial / 0.025, c = 2 * 0.3 * Math.sqrt(k / w);
     const soft = 1 / (dt * (c + dt * k)), bias = pen * dt * k * soft;
     let j = Math.max(0, (vn + bias) / (w + soft));
-    if (this.aligning) j = Math.min(j, this.spec.pinAxial * 0.08 * dt);
+    // Drawn in gently, but always hard enough to roll the tug: on a light bar 8% of the pin alone would leave it standing there.
+    if (this.aligning) j = Math.min(j, Math.max(this.spec.pinAxial * 0.08, Math.min(this.spec.pinAxial * 0.4, this.tug.mass * 9.81 * 0.04)) * dt);
     if (!this.taut && !this.aligning) { this.sinceClunk = 0; this.closing = Math.abs(vn); }
     if (!this.taut && !this.aligning && Math.abs(vn) > 0.03) this.events.push({ type: 'clunk', value: Math.abs(vn), pull: dot(n, u) > 0 });
     this.taut = true;
