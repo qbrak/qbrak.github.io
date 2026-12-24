@@ -183,7 +183,8 @@ When the slack runs out, the engine reports a `clunk` with the speed at which th
 ## On the website
 
 This folder is the source. Jekyll skips folders that start with an underscore, so nothing here is published. The game people play is in
-`../tarmac-stack/`, served at `/tarmac-stack/`. `npm run site` builds it from this source. Do not edit it by hand. It copies every file of the build and removes the `part-*.js` files of the last one, so commit the whole folder.
+`../tarmac-stack/`, served at `/tarmac-stack/`. `npm run site` builds it from this source. Do not edit it by hand. Every script has its content in its name. The files of the last four builds that went live stay too, listed in `builds.json`, so that a page opened
+before an update still finds its own. Commit the whole folder.
 
 The "Tarmac Stack" job in GitHub Actions runs on every pushed branch. It tests the game, builds the website with the game from that branch,
 opens both in Chrome and keeps screenshots of what it saw. It never deploys.
@@ -192,5 +193,5 @@ Try an idea on its own branch, cut from `main`:
 
 - Change only `_tarmac-stack/`. The job builds the game itself, so leave `../tarmac-stack/` out: two branches that both rebuild it would always conflict.
 - When an idea is chosen for the live game, run `npm run site` and commit `../tarmac-stack/` as the last step before merging.
-  The job warns while the committed game differs from the source.
+  The job warns while the committed game differs from the source, and on `main` it fails.
 - Patches made against the original source zip apply here with `git apply --directory=_tarmac-stack <patch>` (add `-p2` if their paths start with `a/tarmac/`).
