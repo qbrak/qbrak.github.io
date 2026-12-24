@@ -121,6 +121,19 @@ describe('towing', () => {
     run(w, 30, () => { t += 1 / 240; const ask = t % 3 < 2.6 ? 0.8 : 0, c = crew.watch(bar, 1 / 240, ask); tug.steer = 1; tug.throttle = c.stop ? 0 : ask; tug.brake = c.stop ? 0.35 : 0; tug.speedLimit = Math.min(c.cap, tug.spec.maxSpeed); if (c.say) said.push(c.say); });
     expect(said.length).toBeLessThanOrEqual(2); expect(Math.abs(deg(bar.tugAngle))).toBeLessThan(84); expect(w.drainEvents().some(e => e.type === 'pin-turn' || e.type === 'jackknife')).toBe(false);
   });
+  test.each(SHIFT.map(l => l.aircraft[0].type))('there is always a way out once the crew has stopped the %s, whatever the wheel does', async type => {
+    for (const wheel of [1, 0, -1]) {
+      const { w, tug, bar } = await rig(type), crew = new Crew(); tug.pace = 1; tug.pickUp = 0.28; let stopped = -1, way = '', turns = 0, free = -1, t = 0;
+      // Push with the wheel hard over until the crew steps in, then do what the panel says, with the wheel held any way at all.
+      run(w, 40, () => {
+        if (free >= 0) return; t += 1 / 240; const ask = way === 'Reverse' ? -0.8 : 0.8, turn = stopped < 0 ? 1 : wheel, c = crew.watch(bar, 1 / 240, ask, turn);
+        if (c.out && c.out !== way) { if (way) turns++; else stopped = t; way = c.out; } if (stopped >= 0 && !c.out) { free = t - stopped; tug.throttle = 0; tug.brake = 0.35; return; }
+        tug.steer += clamp((c.help ? c.wheel : turn) - tug.steer, -1.5 / 240, 1.5 / 240); tug.throttle = c.stop ? 0 : ask; tug.brake = c.stop ? 0.35 : 0; tug.speedLimit = Math.min(c.cap, tug.spec.maxSpeed);
+      });
+      expect(stopped).toBeGreaterThan(0); expect(turns).toBe(0); expect(free).toBeGreaterThan(0); expect(free).toBeLessThan(10); expect(w.drainEvents().filter(e => e.type === 'pin-turn' || e.type === 'pin-axial' || e.type === 'contact')).toEqual([]);
+    }
+  });
+  test('the ring at the end of the bar stands well clear of the nose on every plane in the shift', () => { for (const s of SHIFT.map(l => AIRCRAFT[l.aircraft[0].type])) if (!s.taildragger) expect(s.towbar.length - s.noseOverhang).toBeGreaterThan(0.4); });
   test.each(Object.keys(AIRCRAFT))('a tug folded as far as the crew allows does not touch %s', async type => {
     for (const side of [-1, 1]) { const { w, a, tug, bar } = await rig(type, { hook: false }), e = bar.eye, y = bar.yaw + Math.PI + side * rad(78), r = tug.spec.length / 2 + 0.12; tug.body.rb.setTranslation({ x: e.x - Math.cos(y) * r, y: tug.body.rb.translation().y, z: e.z + Math.sin(y) * r }, true); tug.body.rb.setRotation({ x: 0, y: Math.sin(y / 2), z: 0, w: Math.cos(y / 2) }, true); run(w, 0.2); expect(w.drainEvents().filter(q => q.type === 'contact')).toEqual([]); void a; }
   });

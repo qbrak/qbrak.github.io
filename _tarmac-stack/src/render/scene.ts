@@ -154,12 +154,13 @@ export class TowScene {
     arc(-max + warn, max - warn, '#39c46f', 0.34); for (const s of [1, -1]) { const q = (a: number, c: number) => s > 0 ? [a, c] : [-c, -a]; const [a, c] = q(max - warn, max), [d, e] = q(max, max + rad(18)); arc(a, c, '#ffc02e', 0.6); arc(d, e, '#e8392b', 0.72); }
     this.needle = new THREE.Mesh(new THREE.PlaneGeometry(R * 1.02, 0.05 + R * 0.012), new THREE.MeshBasicMaterial({ color: '#fff', polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); this.needle.geometry.rotateX(-Math.PI / 2); this.needle.geometry.translate(R * 0.51, 0.07, 0); this.limit.add(this.needle);
   }
+  /** Part of the canvas that no control covers, in CSS pixels, or null for all of it. The shot is centred there. */ free: { x: number; y: number; w: number; h: number } | null = null; private shift = { x: 0, y: 0 }; private size = { w: 1, h: 1 };
   /** Direction to a ground point as seen on screen, clockwise from straight ahead. */
   /** Show the pin landing on the ring instead of going through. */
   /** A hangar to look down into, instead of following the tug. */ admire: Zone | null = null;
   missPin(b: Towbar) { for (const [, m] of this.bars) if (m.b === b) m.miss(); }
   bearing(p: { x: number; z: number }) { return this.cam.az + Math.PI - Math.atan2(-(p.z - this.target.z), p.x - this.target.x); }
-  resize(w: number, h: number) { this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.fov = w < h ? 62 : 46; this.camera.updateProjectionMatrix(); }
+  resize(w: number, h: number) { this.size = { w, h }; this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.fov = w < h ? 62 : 46; this.camera.updateProjectionMatrix(); }
   update(dt: number, time: number, focus: Towbar | null, snap = false) {
     const w = this.world; for (const p of this.planes) p.update(w.bars.get(p.a.id)!.caster); this.lift += ((this.portrait ? 1 : 0) - this.lift) * (snap ? 1 : 1 - Math.exp(-dt * 3)); this.sky.intensity = 1 + this.lift * 1.6; this.scene.environmentIntensity = 0.42 + this.lift * 0.35; this.brief(focus); this.tug.update(dt, time); if (this.marker) { this.marker.visible = !this.admire; this.marker.position.y = this.markerY + Math.sin(time * 2) * 0.35; this.marker.rotation.y = time * 0.8; }
     for (const [, m] of this.bars) { const b = m.b, near = Math.hypot(b.head.x - w.tug.body.pos.x, b.head.z - w.tug.body.pos.z) < b.spec.length + (w.obstacles.length ? 5 : 16); m.root.visible = !b.stowed && (b.hooked || near); if (m.root.visible) m.update(dt); }
@@ -168,11 +169,13 @@ export class TowScene {
     let c = V(t.pos.x, 1, t.pos.z), dist = 11, el = 0.4, az = t.yaw + Math.PI;
     if (a) { const s = a.spec, f = heading(a.body.yaw); c = V(t.pos.x * 0.55 + (a.body.pos.x + f.x * s.wheelbase * 0.4) * 0.45, 1, t.pos.z * 0.55 + (a.body.pos.z + f.z * s.wheelbase * 0.4) * 0.45); dist = 6 + Math.max(s.length, s.span) * 0.95; el = focus!.end === -1 ? 0.72 : 0.56; }
     if (this.view === 'top') { el = 1.5; az = Math.PI * 1.5 + Math.PI; dist = a ? 12 + Math.max(a.spec.length, a.spec.span) * 1.35 : 34; if (this.camera.aspect < 1) dist *= 1.25; }
+    // On a phone the controls take much of the screen: stand further back when little is left, so nothing slides under a button.
+    const free = this.portrait || this.admire ? null : this.free, S = this.size; if (free) dist *= Math.max(1, 0.38 * S.h / Math.max(60, Math.min(free.w, free.h)));
     if (this.view === 'top' && this.spot && (a || !w.obstacles.length || this.planes.length === 1)) {
       // Tight stands: keep the aircraft, the tug and the spot in the part of the screen the controls leave free, spot at the top.
       const z = this.spot, p = (a ?? this.planes[0].a).body.pos, r = (a ?? this.planes[0].a).spec.span / 2, tall = this.camera.aspect < 1, xs = [p.x - r, p.x + r, t.pos.x, z.x - z.w / 2 - 3, z.x + z.w / 2 + 3], zs = [p.z - r, p.z + r, t.pos.z + 2, z.z - z.d / 2 - 1];
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), high = Math.max((z1 - z0) / (tall ? 0.37 : 0.92), (x1 - x0) / this.camera.aspect / (tall ? 0.94 : 0.5));
-      dist = high / 2 / Math.tan(this.camera.fov * Math.PI / 360); az = Math.PI * 1.5; c = V((x0 + x1) / 2 - (tall ? 0 : 0.13 * high * this.camera.aspect), 0, (z0 + z1) / 2 - (tall ? 0.036 * high : 0));
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), high = free ? Math.max((z1 - z0) / (0.94 * free.h / S.h), (x1 - x0) / (0.94 * free.w / S.h)) : Math.max((z1 - z0) / (tall ? 0.37 : 0.92), (x1 - x0) / this.camera.aspect / (tall ? 0.94 : 0.5));
+      dist = high / 2 / Math.tan(this.camera.fov * Math.PI / 360); az = Math.PI * 1.5; c = V((x0 + x1) / 2 - (tall || free ? 0 : 0.13 * high * this.camera.aspect), 0, (z0 + z1) / 2 - (tall && !free ? 0.036 * high : 0));
     }
     if (this.view === 'wing' && focus) { // Steeply down over the driver, as the close view is, so no nose or wing hides the rings.
       const r = focus.closestRing, e = focus.eye, q = w.tug.hitch(focus.hooked ? focus.end : r.end), off = Math.hypot(e.x - q.x, e.z - q.z); c = V((e.x + q.x) / 2, 0.5, (e.z + q.z) / 2); dist = Math.min(9, 3.4 + off * 1.1) * (this.camera.aspect < 1 ? 1.45 : 1); el = 1.12; az = t.yaw + ((focus.hooked ? focus.end : r.end) === 1 ? Math.PI : 0); }
@@ -200,7 +203,7 @@ export class TowScene {
       this.target.set(f.x + (c.x - f.x) * e, f.y + (c.y - f.y) * e, f.z + (c.z - f.z) * e); this.cam.az = f.az + turn * e; this.cam.el = f.el + (el - f.el) * e; this.cam.dist = f.dist * (dist / f.dist) ** e;
     } else { this.target.lerp(c, k); this.cam.el += (el - this.cam.el) * k; this.cam.dist += (dist - this.cam.dist) * k; const d = Math.atan2(Math.sin(az - this.cam.az), Math.cos(az - this.cam.az)); this.cam.az += d * (snap ? 1 : 1 - Math.exp(-dt * 2.5)); }
     const h = heading(this.cam.az), ce = Math.cos(this.cam.el); this.camera.position.set(this.target.x + h.x * ce * this.cam.dist, this.target.y + Math.sin(this.cam.el) * this.cam.dist, this.target.z + h.z * ce * this.cam.dist); this.camera.lookAt(this.target);
-    const pov = this.view === 'pov' && !this.portrait, fov = pov ? (this.camera.aspect < 1 ? 78 : 56) : this.camera.aspect < 1 ? 62 : 46; this.tug.driver.pov = pov;
+    const pov = this.view === 'pov' && !this.portrait, fov = pov ? (this.camera.aspect < 1 ? 78 : 56) : this.camera.aspect < 1 ? 62 : 46; this.tug.driver.pov = pov; this.tug.driver.far = !pov && !this.portrait && this.cam.dist > 9;
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     if (pov) {
       // From the seat. Coming up to the rings the driver half stands and leans out over the nose to see them.
@@ -208,6 +211,7 @@ export class TowScene {
       const eye = this.tug.seat.clone().add(V(0.1, 0.76, 0)).lerp(V(s.length / 2 - 0.42, this.tug.seat.y + 1, 0), this.lean); this.tug.root.localToWorld(eye);
       const yaw = t.yaw + this.look, pitch = -0.14 - this.lean * 0.85 - (o.el), f = heading(yaw), cp = Math.cos(pitch); this.cam.az = yaw + Math.PI; this.camera.position.copy(eye); this.camera.lookAt(eye.x + f.x * cp, eye.y + Math.sin(pitch), eye.z + f.z * cp);
     }
+    { const x = free ? free.x + free.w / 2 - S.w / 2 : 0, y = free ? free.y + free.h / 2 - S.h / 2 : 0, q = snap ? 1 : 1 - Math.exp(-dt * 5); this.shift.x += (x - this.shift.x) * q; this.shift.y += (y - this.shift.y) * q; if (Math.hypot(this.shift.x, this.shift.y) > 0.5) this.camera.setViewOffset(S.w, S.h, -this.shift.x, -this.shift.y, S.w, S.h); else if (this.camera.view?.enabled) this.camera.clearViewOffset(); }
     const e = Math.max(14, Math.min(80, this.cam.dist * 1.1)), sh = this.sun.shadow.camera; this.sun.position.set(this.target.x - 75, 62, this.target.z - 50); this.sun.target.position.copy(this.target); if (Math.abs(sh.right - e) > 2) { sh.left = sh.bottom = -e; sh.right = sh.top = e; sh.near = 1; sh.far = 260; sh.updateProjectionMatrix(); }
   }
   render() { this.renderer.render(this.scene, this.camera); }

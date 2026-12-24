@@ -185,7 +185,7 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     wing: { rootLeX: 3.7, y: 1.3, rootChord: 3.75, tipChord: 1.25, sweep: 29, dihedral: 1, winglet: 0 },
     engines: { x: -2.95, y: 2.97, z: 1.87, r: 0.57, length: 3.15, pylon: 'body', centre: { x: -1.25, y: 4.27, r: 0.49, duct: 5.7 } },
     fin: { rootChord: 3.9, tipChord: 1.25, sweep: 41, tipAt: 18.05 }, stab: { span: 7.72, rootChord: 2.35, tipChord: 1.2, sweep: 36, y: 4.87, dihedral: -6.4, rootAt: 16.25 },
-    gear: { mainR: 0.368, noseR: 0.222, mainAxles: 1, axleGap: 0 }, towbar: bar(20640, 3.5, 58),
+    gear: { mainR: 0.368, noseR: 0.222, mainAxles: 1, axleGap: 0 }, towbar: bar(20640, 4.4, 66),
   },
   glex: {
     id: 'glex', name: 'Bombardier Global Express', group: 'Jets', length: 30.3, span: 28.65, height: 7.57, wheelbase: 12.75, track: 4.06,

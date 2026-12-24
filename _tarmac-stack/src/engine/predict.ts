@@ -7,9 +7,9 @@ import type { Pose } from './vehicles.ts';
 export interface RigState { aircraft: Pose; steer: number; tugYaw: number }
 /**
  * Rolls a hooked rig forward on pure geometry, with the tug's steering held at `wheel` radians.
- * `dir` is the tug's direction of travel. Stops early when the bar reaches its limit or the tug folds.
+ * `dir` is the tug's direction of travel. Stops early when the bar reaches its limit or the tug folds, unless `through`.
  */
-export function predictPath(bar: Towbar, wheel: number, dir: 1 | -1, metres: number, step = 0.2): RigState[] {
+export function predictPath(bar: Towbar, wheel: number, dir: 1 | -1, metres: number, step = 0.2, through = false): RigState[] {
   const s = bar.tug.spec, a = bar.aircraft, L = headX(a.spec), Lb = bar.spec.length, r = bar.end * (s.length / 2 + 0.12) + s.wheelbase / 2, k = Math.tan(wheel) / s.wheelbase;
   let { x, z, yaw: h } = a.pose, d = a.triangle ? 0 : a.steer, t = bar.tug.body.yaw; const out: RigState[] = [{ aircraft: { x, z, yaw: h }, steer: d, tugYaw: t }];
   for (let i = step; i <= metres; i += step) {
@@ -19,7 +19,7 @@ export function predictPath(bar: Towbar, wheel: number, dir: 1 | -1, metres: num
     if (a.triangle) turn = across / (L + Lb); else { roll = along * Math.cos(d); turn = along * Math.sin(d) / L; d += (across / Lb - turn) * step; }
     x += Math.cos(h) * roll * step; z -= Math.sin(h) * roll * step; h += turn * step; t += w * step;
     const fold = Math.abs(wrap(t + (bar.end === 1 ? Math.PI : 0) - h - d));
-    if (Math.abs(d) > bar.limit.max || fold > 1.3) break;
+    if (!through && (Math.abs(d) > bar.limit.max || fold > 1.3)) break;
     out.push({ aircraft: { x, z, yaw: h }, steer: d, tugYaw: t });
   }
   return out;

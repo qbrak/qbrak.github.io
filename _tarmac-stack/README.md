@@ -52,7 +52,7 @@ This is a game. Use the aircraft's own placard and manual for real towing.
 ## Driving feel and guides
 - `Tug.pace` scales gear speeds and `Tug.pickUp` caps how fast the pedal builds speed (m/s²). The game sets both from Throttle strength in the menu.
 - `predictPath` rolls the hooked rig forward on geometry. The game draws wingtip and tail tracks from it, red where they would hit something. It never affects the physics.
-- `game/crew.ts` is the optional ground crew that calls stop before the nose gear limit or a folded tug.
+- `game/crew.ts` is the optional ground crew that calls stop before the nose gear limit or a folded tug (76 degrees, shown on the dial as Fold). When it holds the tug it picks one way out, direction and wheel, and never stops the tug on that way.
 - Jobs can have `parked` aircraft, which stay on stand and must not be touched.
 - Hookup: `Towbar.ring()` says where the tug's ring sits relative to the bar's two rings, and `opening` is the largest pin that would pass the three holes. All rings have 64 mm holes and the pin is 50 mm, so it fits within 14 mm of centre, which is also the joint's free play. Drawn sizes come from the same numbers. `TowWorld.seated` is set once the pin would drop through. Driving past centre raises `bar-bump`.
 - `render/driver.ts` is the driver, an invented person built from code. Views: driver (drag or tap Left, Behind, Right to look around), chase, top and rings. The player's pick is kept between jobs. The face shows only on the start and result cards.
@@ -85,7 +85,11 @@ brycedbell.wordpress.com, which names no sources of its own. The TTx, Caravan, A
 Falcon 900: tyres and weights are from the EASA type certificate data sheet and published figures. The shape, wheelbase and engine and tail
 positions are measured off a dimensioned four-view drawing of the 900DX (getoutlines.com). The kink in the wing's leading edge is left out.
 
-The readout panel folds to two lines with a tap anywhere on it, or the I key. The choice is kept between visits (`tarmac-panel`).
+The readout panel folds to two lines with a tap anywhere on it, or the I key. The choice is kept between visits (`tarmac-panel2`); on a short screen it starts folded. On touch screens `Game.clear()` measures the area no control covers and `TowScene.free` centres every shot in it.
+
+Dropping the bar while the aircraft can still roll takes a one-second hold. Parked more than 10 degrees off the line of the space is not a clean tow.
+
+Sound asks for the `playback` audio session so an iPhone's silent switch does not mute it, and starts on touch release. Not tried on a real iPhone. The Falcon 900 bar length (4.4 m) is an estimate.
 
 The Bonanza is the V-tail V35B. Its size, weights, track and tail span are published figures; the wheelbase, V angle and side profile are estimates. Its job is still stored as `shift-g36`, so finished jobs stay ticked.
 

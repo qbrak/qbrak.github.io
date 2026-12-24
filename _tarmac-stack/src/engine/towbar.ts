@@ -18,8 +18,8 @@ import type { Aircraft, Tug } from './vehicles.ts';
  * The hook is one implicit spring-damper contact solved against the exact effective mass of tug, bar and
  * aircraft, so a 94 kg bar between a 15 t tug and a 168 t aircraft stays stable.
  */
-/** Why a pin broke: aircraft brakes on, slack taken up too fast, tug braked with the aircraft still rolling, forced past an angle limit, or plain overload. */
-export type PinCause = 'aircraft-brakes' | 'snatch' | 'tug-braked' | 'angle' | 'overload';
+/** Why a pin broke: aircraft brakes on, slack taken up too fast, tug braked with the aircraft still rolling, tug swung round at speed, forced past an angle limit, or plain overload. */
+export type PinCause = 'aircraft-brakes' | 'snatch' | 'tug-braked' | 'swing' | 'angle' | 'overload';
 export type HitchEvent = { type: 'pin-axial' | 'pin-turn'; value: number; cause: PinCause; /** Closing speed of the last clunk, m/s. */ closing: number } | { type: 'oversteer' | 'jackknife' | 'clunk' | 'bar-bump'; value: number };
 const TRAIL = 0.07, NOSE_SCRUB = 0.14;
 /** The tug's front ring slides between the two rings on the bar. This far past centre it runs into the bar itself. */
@@ -167,7 +167,7 @@ export class Towbar {
     if (Math.abs(this.axial) > this.spec.pinAxial) this.shear('pin-axial', Math.abs(this.axial));
   }
   private shear(type: 'pin-axial' | 'pin-turn', value: number) {
-    const cause: PinCause = type === 'pin-turn' ? 'angle' : this.aircraft.parkingBrake ? 'aircraft-brakes' : this.tug.brake > 0.3 ? 'tug-braked' : this.sinceClunk < 0.25 && this.closing > 0.15 ? 'snatch' : 'overload';
+    const cause: PinCause = type === 'pin-turn' ? 'angle' : this.aircraft.parkingBrake ? 'aircraft-brakes' : this.tug.brake > 0.3 ? 'tug-braked' : Math.abs(this.tugAngle) > rad(30) && Math.abs(this.tug.body.ang.y) * this.tug.spec.length / 2 > 0.3 ? 'swing' : this.sinceClunk < 0.25 && this.closing > 0.15 ? 'snatch' : 'overload';
     this.unhook(); this.events.push({ type, value, cause, closing: this.closing });
   }
 

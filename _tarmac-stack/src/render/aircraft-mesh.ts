@@ -28,6 +28,7 @@ const LOOKS: Record<string, Look> = {
 const std = (color: THREE.ColorRepresentation, roughness = 0.4, metalness = 0, extra: object = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 const rubber = std('#17181a', 0.9), metal = std('#b9bec4', 0.35, 0.8), dark = std('#0d0f12', 0.7), lip = std('#d7dadd', 0.2, 0.9), blade = std('#23262a', 0.5), blackBoot = std('#24272b', 0.7);
 
+/** Points run front to back along the outside, then forward again along any inside face, or the surface comes out inside out. */
 function lathe(points: [number, number][], seg = 28) {
   const g = new THREE.LatheGeometry(points.map(([x, r]) => new THREE.Vector2(r, -x)), seg); g.rotateZ(Math.PI / 2); return g;
 }
@@ -36,6 +37,10 @@ function loft(rings: THREE.Vector3[][], closed = true, caps = true) {
   for (const r of rings) for (let i = 0; i < m; i++) { const p = r[i % n]; pos.push(p.x, p.y, p.z); }
   for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < m - 1; i++) { const a = j * m + i, b = a + 1, c = a + m, d = c + 1; idx.push(a, c, b, b, c, d); }
   if (caps) for (const j of [rings.length - 1]) for (let i = 1; i < n - 1; i++) idx.push(j * m, j * m + i + 1, j * m + i);
+  // Rings can run either way, left wings being right wings mirrored. Turn the skin right side out: its enclosed volume must be positive.
+  const c = [0, 1, 2].map(k => pos.reduce((a, v, i) => (i % 3 === k ? a + v : a), 0) / (pos.length / 3)), at = (i: number, k: number) => pos[i * 3 + k] - c[k]; let vol = 0;
+  for (let i = 0; i < idx.length; i += 3) { const [p, q, r] = [idx[i], idx[i + 1], idx[i + 2]]; vol += at(p, 0) * (at(q, 1) * at(r, 2) - at(q, 2) * at(r, 1)) + at(p, 1) * (at(q, 2) * at(r, 0) - at(q, 0) * at(r, 2)) + at(p, 2) * (at(q, 0) * at(r, 1) - at(q, 1) * at(r, 0)); }
+  if (vol < 0) idx.reverse();
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 function panelMesh(p: Panel, mat: THREE.Material) {
@@ -105,7 +110,7 @@ export class AircraftMesh {
       const L = e.length / 2, r = e.r, add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const q = new THREE.Mesh(geo, m); q.castShadow = true; g.add(q); return q; };
       if (side && !e.prop) {
         add(lathe([[L, r * 0.86], [L * 0.93, r * 0.98], [L * 0.4, r * 1.0], [-L * 0.35, r * 0.93], [-L * 0.75, r * 0.72]]), s.group === 'Airliners' ? std(look.tail, 0.35, 0.1) : white);
-        add(lathe([[L * 0.93, r * 0.98], [L * 1.0, r * 0.93], [L * 1.0, r * 0.86], [L * 0.9, r * 0.82], [L * 0.55, r * 0.8]]), lip);
+        add(lathe([[L * 0.55, r * 0.8], [L * 0.9, r * 0.82], [L * 1.0, r * 0.86], [L * 1.0, r * 0.93], [L * 0.93, r * 0.98]]), lip);
         add(lathe([[-L * 0.6, r * 0.6], [-L * 0.85, r * 0.5], [-L, r * 0.36]]), metal); add(lathe([[-L * 0.8, r * 0.3], [-L * 1.12, 0.01]]), dark);
         const disc = add(new THREE.CircleGeometry(r * 0.82, 28), dark); disc.rotation.y = Math.PI / 2; disc.position.x = L * 0.6;
         const fan = new THREE.Group(); fan.position.x = L * 0.62; for (let i = 0; i < 18; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.02, r * 0.78, r * 0.11), metal); b.position.y = r * 0.42; const h = new THREE.Group(); b.rotation.y = 0.6; h.add(b); h.rotation.x = (i / 18) * Math.PI * 2; fan.add(h); } g.add(fan);
@@ -129,7 +134,7 @@ export class AircraftMesh {
     const key = centreDuct(s), spine = new THREE.CatmullRomCurve3(key.map(r => new THREE.Vector3(r.x, r.y, 0)), false, 'centripetal'), size = new THREE.CatmullRomCurve3(key.map(r => new THREE.Vector3(r.x, r.ry, r.rz)), false, 'centripetal');
     const rings = Array.from({ length: 31 }, (_, i) => { const p = spine.getPoint(i / 30), z = size.getPoint(i / 30); return Array.from({ length: 32 }, (_, j) => { const a = (j / 32) * Math.PI * 2; return new THREE.Vector3(p.x, p.y + Math.sin(a) * z.y, Math.cos(a) * z.z); }); });
     add(loft(rings), white, 0, 0);
-    add(lathe([[-0.16, c.r * 1.03], [-0.03, c.r * 1.0], [0.02, c.r * 0.94], [-0.02, c.r * 0.87], [-0.3, c.r * 0.82]]), lip, c.x, c.y);
+    add(lathe([[-0.3, c.r * 0.82], [-0.02, c.r * 0.87], [0.02, c.r * 0.94], [-0.03, c.r * 1.0], [-0.16, c.r * 1.03]]), lip, c.x, c.y);
     const hole = add(new THREE.CircleGeometry(c.r * 0.84, 28), dark, c.x - 0.28, c.y); hole.rotation.y = Math.PI / 2;
     // The pedestal the intake stands on, down to the roof.
     const roof = fuselageRings(s).reduce((a, r) => (Math.abs(r.x - c.x) < Math.abs(a.x - c.x) ? r : a)), y0 = roof.y + roof.ry - 0.15, h = c.y - c.r * 0.8 - y0;

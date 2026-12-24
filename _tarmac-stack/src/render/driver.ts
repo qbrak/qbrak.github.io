@@ -61,7 +61,14 @@ export class DriverMesh {
   }
   private i(n: string) { const i = this.at.get(n); if (i === undefined) throw new Error('No bone ' + n); return i; }
   /** Hide the head while the camera sits in it. */
-  set pov(on: boolean) { for (const p of this.headParts) p.visible = !on; }
+  set pov(on: boolean) { if (on === this.inside) return; this.inside = on; this.trim(); }
+  /** Seen from far enough off that teeth, lashes, loose hairs and the shadows of small parts cannot be made out: they are left undrawn. */
+  set far(on: boolean) { if (on === this.distant) return; this.distant = on; this.trim(); }
+  private inside = false; private distant = false;
+  private trim() {
+    const fine = /teeth|tongue|brows|lashes/; for (const p of this.headParts) p.visible = !this.inside && !(this.distant && (fine.test(p.name) || p.renderOrder === 1));
+    for (const p of this.root.children) if (/driver-(face|hands|hair|shoes|vest)/.test(p.name) && p.renderOrder === 0) p.castShadow = !this.distant || /hair/.test(p.name);
+  }
   /** Where he is looking, radians from straight ahead, positive left. */ get gazeYaw() { return this.head.yaw + this.gaze.yaw * 0.5; }
   dispose() { this.faces[0].skeleton.dispose(); }
   /** Thumbs up with the left hand, the one nearest the cards' camera, until told to stop. */
