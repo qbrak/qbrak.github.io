@@ -51,12 +51,12 @@ describe('towing', () => {
     const e = w.drainEvents().find(q => q.type === 'pin-axial'); expect(e).toBeTruthy(); expect((e as { value: number }).value).toBeGreaterThanOrEqual(bar.spec.pinAxial); expect(bar.hooked).toBe(false);
   });
   test('snatching a light aircraft can rock it onto its tail', async () => {
-    const { w, a, tug } = await rig('g36'); tug.throttle = -0.8; let nose = Infinity; run(w, 1, () => { nose = Math.min(nose, a.nose.load); });
+    const { w, a, tug } = await rig('v35'); tug.throttle = -0.8; let nose = Infinity; run(w, 1, () => { nose = Math.min(nose, a.nose.load); });
     expect(nose).toBeLessThan(1148 * 9.81 * 0.15);
   });
   test.each([1, -1])('three gears trade pull for speed (direction %i)', async dir => {
     const drive = async (gear: Gear) => {
-      const free = await rig('g36', { hook: false }); free.w.tug.body.rb.setTranslation({ x: 200, y: 0, z: 50 }, true); free.tug.gear = gear; free.tug.throttle = dir; run(free.w, 12);
+      const free = await rig('v35', { hook: false }); free.w.tug.body.rb.setTranslation({ x: 200, y: 0, z: 50 }, true); free.tug.gear = gear; free.tug.throttle = dir; run(free.w, 12);
       const { w, a, tug, bar } = await rig('b77w'); a.parkingBrake = true; tug.gear = gear; tug.throttle = dir * 0.5; let pull = 0; run(w, 3, t => { if (t > 2) pull = Math.max(pull, bar.force); });
       return { top: Math.abs(free.tug.forwardSpeed), pull };
     };
@@ -71,7 +71,7 @@ describe('towing', () => {
     for (const gear of [1, 2, 3] as Gear[]) { const { w, tug } = await rig(t); tug.gear = gear; run(w, 4, s => { tug.throttle = -Math.min(0.75, s * 0.8); }); expect(w.drainEvents().filter(e => e.type.startsWith('pin'))).toEqual([]); w.dispose(); }
   });
   test('a broken pin says why', async () => {
-    const why = async (go: (r: Awaited<ReturnType<typeof rig>>) => void) => { const r = await rig('g36'); go(r); const e = r.w.drainEvents().find(q => q.type === 'pin-axial'); return e && 'cause' in e ? e.cause : null; };
+    const why = async (go: (r: Awaited<ReturnType<typeof rig>>) => void) => { const r = await rig('v35'); go(r); const e = r.w.drainEvents().find(q => q.type === 'pin-axial'); return e && 'cause' in e ? e.cause : null; };
     expect(await why(({ w, a, tug }) => { a.parkingBrake = true; run(w, 3, s => { tug.throttle = -Math.min(1, s); }); })).toBe('aircraft-brakes');
     expect(await why(({ w, tug }) => { w.extraPlay = 0.15; tug.throttle = 1; run(w, 0.8); tug.throttle = -1; run(w, 3); })).toBe('snatch');
     expect(await why(({ w, tug }) => { tug.gear = 3; tug.throttle = -1; run(w, 6); tug.throttle = 0; tug.brake = 1; run(w, 3); })).toBe('tug-braked');
@@ -103,7 +103,7 @@ describe('towing', () => {
     for (const r of [pull, push]) { r.tug.speedLimit = 1; r.tug.throttle = 0.8; run(r.w, 16); }
     expect(Math.abs(deg(pull.a.steer))).toBeLessThan(5); expect(Math.abs(deg(push.a.steer)) + Math.abs(deg(push.bar.tugAngle))).toBeGreaterThan(9);
   });
-  test.each([['g36', 0.8], ['pc12', 0.8], ['a20n', 0.9]])('a driver can push the %s straight back and correct an offset', async (type, speed) => {
+  test.each([['v35', 0.8], ['pc12', 0.8], ['a20n', 0.9]])('a driver can push the %s straight back and correct an offset', async (type, speed) => {
     const { w, a, tug, bar } = await rig(type as string, { steer: rad(6) }); tug.speedLimit = speed as number; let worst = 0;
     run(w, 40, s => {
       // Steer the way a driver does: heading error asks for bar angle, bar angle error asks for a fold at the ring.
@@ -130,24 +130,24 @@ describe('towing', () => {
     L.order!.forEach((i, k) => { for (const j of L.order!.slice(0, k)) expect(S.blocks(i, j)).toBe(false); }); S.dispose();
   });
   test('a Bonanza wing goes under a Caravan wing, but not through its strut or under a Bonanza', async () => {
-    const at = async (other: string, dx: number, dz = 0) => { const S = await Stacker.create([{ id: 'a', type: 'g36' }, { id: 'b', type: other }], { x: 0, z: 0, w: 90, d: 90 }); S.place(0, { x: 0, z: 0, yaw: -Math.PI / 2 }); S.place(1, { x: dx, z: dz, yaw: -Math.PI / 2 }); const r = S.fits(0); S.dispose(); return r; };
-    expect(await at('c208', 11)).toBe(true); expect(await at('c208', 4.8)).toBe(false); expect(await at('g36', 8)).toBe(false);
+    const at = async (other: string, dx: number, dz = 0) => { const S = await Stacker.create([{ id: 'a', type: 'v35' }, { id: 'b', type: other }], { x: 0, z: 0, w: 90, d: 90 }); S.place(0, { x: 0, z: 0, yaw: -Math.PI / 2 }); S.place(1, { x: dx, z: dz, yaw: -Math.PI / 2 }); const r = S.fits(0); S.dispose(); return r; };
+    expect(await at('c208', 11)).toBe(true); expect(await at('c208', 4.8)).toBe(false); expect(await at('v35', 8)).toBe(false);
   });
   test('ice cuts available traction', async () => {
     const go = async (s: string) => { const { w, a, tug } = await rig('b77w'); w.surface = SURFACES[s]; tug.gear = 2; tug.throttle = 0.8; run(w, 4); return a.speed; };
     expect(await go('ice')).toBeLessThan((await go('dry')) * 0.8);
   });
-  test.each(['g36', 'at8t', 'q400'])('the pin drops only when the rings line up (%s)', async type => {
+  test.each(['v35', 'at8t', 'q400'])('the pin drops only when the rings line up (%s)', async type => {
     for (const [ahead, ok] of [[0, true], [0.012, true], [0.017, false]] as const) { const { w, a, tug } = await rig(type, { hook: false }); void a; const p = tug.body.rb.translation(); tug.body.rb.setTranslation({ x: p.x + ahead, y: p.y, z: p.z }, true); run(w, 0.3); expect(!!w.seated).toBe(ok); expect(w.bars.get('p')!.closestRing.ahead).toBeCloseTo(ahead, 1); }
     const { w, tug } = await rig(type, { hook: false }), p = tug.body.rb.translation(), r = tug.spec.length / 2 + 0.12, y = Math.PI + rad(42); tug.body.rb.setTranslation({ x: p.x - r - Math.cos(y) * r, y: p.y, z: p.z + Math.sin(y) * r }, true); tug.body.rb.setRotation({ x: 0, y: Math.sin(y / 2), z: 0, w: Math.cos(y / 2) }, true); run(w, 0.2); expect(w.bars.get('p')!.closestRing.off).toBeLessThan(0.02); expect(w.seated).toBeNull();
   });
   test('the opening is the widest circle inside both ring holes, and it takes the pin exactly while the joint has play', async () => {
-    const { bar, w } = await rig('g36', { hook: false }), p = bar.tug.spec.pintle;
+    const { bar, w } = await rig('v35', { hook: false }), p = bar.tug.spec.pintle;
     for (const wear of [0, 0.01]) { w.extraPlay = wear; const R = bar.bores.bar / 2, r = bar.bores.tug / 2;
       for (const off of [0, 0.004, 0.013, 0.015, 0.03]) { let best = 0; for (let x = -0.05; x <= 0.05; x += 0.0001) best = Math.max(best, 2 * Math.min(R - Math.abs(x), r - Math.abs(x - off))); expect(bar.opening(off)).toBeCloseTo(best, 3); }
       expect(bar.opening(bar.play - 1e-6) >= p).toBe(true); expect(bar.opening(bar.play + 1e-6) >= p).toBe(false); }
   });
-  test.each(['ttx', 'g36', 'pc12', 'at8t', 'c750', 'b738'])('connecting off centre stores no force: %s stays put when its brakes come off', async type => {
+  test.each(['ttx', 'v35', 'pc12', 'at8t', 'c750', 'b738'])('connecting off centre stores no force: %s stays put when its brakes come off', async type => {
     const { w, a, tug, bar } = await rig(type, { hook: false }), p = tug.body.rb.translation(); tug.body.rb.setTranslation({ x: p.x + 0.009, y: p.y, z: p.z + 0.009 }, true); run(w, 0.5); expect(w.seated).toBeTruthy(); w.hook();
     const x0 = a.pose.x, s0 = a.steer; run(w, 0.5); a.parkingBrake = false; let v = 0; run(w, 4, () => { v = Math.max(v, a.speed); }); expect(bar.hooked).toBe(true); expect(v).toBeLessThan(0.03); expect(Math.abs(a.pose.x - x0)).toBeLessThan(0.02); expect(Math.abs(a.steer - s0)).toBeLessThan(rad(0.3));
   });
@@ -155,7 +155,7 @@ describe('towing', () => {
     for (const brake of [true, false]) { const { w, a, tug } = await rig(type, { hook: false }); tug.body.rb.setTranslation({ x: 80, y: 0, z: 0 }, true); a.parkingBrake = brake; run(w, 1, () => a.body.rb.wakeUp()); const x = a.pose.x, z = a.pose.z, t = tug.body.pos.x; run(w, 5, () => a.body.rb.wakeUp()); expect(Math.hypot(a.pose.x - x, a.pose.z - z)).toBeLessThan(0.002); expect(Math.abs(tug.body.pos.x - t)).toBeLessThan(0.002); }
   });
   test('driving past the rings bumps the bar, harder when faster', async () => {
-    const hit = async (v: number) => { const { w, a, tug } = await rig('g36', { hook: false }); const p = tug.body.rb.translation(); tug.body.rb.setTranslation({ x: p.x + 0.6, y: p.y, z: p.z }, true); tug.pace = 1; tug.pickUp = 0.28; tug.speedLimit = v; let bump = 0; run(w, 12, () => { tug.throttle = bump ? 0 : 1; const e = w.drainEvents().find(q => q.type === 'bar-bump'); if (e && !bump) bump = (e as { value: number }).value; }); expect(w.bars.get('p')!.closestRing.ahead).toBeGreaterThan(-0.15); expect(Math.abs(a.pose.x)).toBeLessThan(0.3); return bump; };
+    const hit = async (v: number) => { const { w, a, tug } = await rig('v35', { hook: false }); const p = tug.body.rb.translation(); tug.body.rb.setTranslation({ x: p.x + 0.6, y: p.y, z: p.z }, true); tug.pace = 1; tug.pickUp = 0.28; tug.speedLimit = v; let bump = 0; run(w, 12, () => { tug.throttle = bump ? 0 : 1; const e = w.drainEvents().find(q => q.type === 'bar-bump'); if (e && !bump) bump = (e as { value: number }).value; }); expect(w.bars.get('p')!.closestRing.ahead).toBeGreaterThan(-0.15); expect(Math.abs(a.pose.x)).toBeLessThan(0.3); return bump; };
     const slow = await hit(0.1), fast = await hit(0.35); expect(slow).toBeGreaterThan(0.03); expect(fast).toBeGreaterThan(slow * 2);
   });
   test('a triangle bar cannot swing: the hook is the only joint', async () => {
@@ -177,8 +177,8 @@ describe('towing', () => {
 });
 
 describe('levels', () => {
-  test.each([['g36', 1], ['g36', -1], ['pc12', 1], ['at8t', -1]] as const)('the drawn path matches where the %s really goes (direction %i)', async (type, dir) => {
-    const { w, a, tug, bar } = await rig(type); tug.speedLimit = 0.7; tug.pickUp = 0.3; tug.steer = 0.05; run(w, 1); const far = type === 'g36' && dir === 1 ? 1.6 : 4;
+  test.each([['v35', 1], ['v35', -1], ['pc12', 1], ['at8t', -1]] as const)('the drawn path matches where the %s really goes (direction %i)', async (type, dir) => {
+    const { w, a, tug, bar } = await rig(type); tug.speedLimit = 0.7; tug.pickUp = 0.3; tug.steer = 0.05; run(w, 1); const far = type === 'v35' && dir === 1 ? 1.6 : 4;
     const path = predictPath(bar, rad(tug.spec.maxSteer) * 0.05, dir, 5), x0 = tug.body.pos.x, z0 = tug.body.pos.z; tug.throttle = dir;
     let t = 0; while (Math.hypot(tug.body.pos.x - x0, tug.body.pos.z - z0) < far && t++ < 4000) w.step();
     const p = path[Math.round(far / 0.2)].aircraft; expect(Math.hypot(p.x - a.pose.x, p.z - a.pose.z)).toBeLessThan(0.35); expect(Math.abs(p.yaw - a.pose.yaw)).toBeLessThan(0.08);

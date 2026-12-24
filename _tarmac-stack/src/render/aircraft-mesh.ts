@@ -3,10 +3,10 @@ import { addExhausts } from './exhausts.ts';
 import { centreDuct, fuselageRings, mainGearX, noseX, panels, propX, rad, sectionPoints, tailX, type Aircraft, type AircraftSpec, type Panel, type Ring } from '../engine/index.ts';
 
 /** Paint schemes. Windows are distances aft of the nose, in metres. */
-interface Look { base: string; belly: string; stripe: string; tail: string; cockpit: [number, number, number, number]; side?: [number, number, number, number]; cabin?: { from: number; to: number; pitch: number; w: number; h: number; y: number }; doors: number[] }
+interface Look { base: string; belly: string; stripe: string; tail: string; cockpit: [number, number, number, number]; side?: [number, number, number, number, panes?: number]; cabin?: { from: number; to: number; pitch: number; w: number; h: number; y: number }; doors: number[] }
 const LOOKS: Record<string, Look> = {
   ttx: { base: '#f4f3ee', belly: '#c43a2b', stripe: '#c43a2b', tail: '#c43a2b', cockpit: [1.85, 2.75, 1.72, 2.2], side: [2.9, 4.1, 1.62, 1.95], doors: [] },
-  g36: { base: '#f5f2ea', belly: '#20486b', stripe: '#c99a3b', tail: '#20486b', cockpit: [1.95, 2.7, 1.72, 2.2], side: [2.8, 5.3, 1.62, 1.96], doors: [3.6] },
+  v35: { base: '#f5f2ea', belly: '#20486b', stripe: '#c99a3b', tail: '#f5f2ea', cockpit: [1.75, 2.45, 1.74, 2.2], side: [2.55, 4.95, 1.62, 1.97, 3], doors: [3.35] },
   g58: { base: '#f3f3f0', belly: '#6d1f2f', stripe: '#6d1f2f', tail: '#f3f3f0', cockpit: [2.45, 3.3, 1.88, 2.3], side: [3.4, 5.8, 1.75, 2.08], doors: [] },
   pc12: { base: '#f7f7f5', belly: '#23635c', stripe: '#23635c', tail: '#23635c', cockpit: [2.75, 3.75, 2.3, 2.85], cabin: { from: 5, to: 10, pitch: 0.95, w: 0.4, h: 0.42, y: 2.25 }, doors: [4.5, 9.2] },
   c208: { base: '#f6f4ee', belly: '#d9822b', stripe: '#1f4f8f', tail: '#d9822b', cockpit: [2.55, 3.6, 2.28, 2.95], cabin: { from: 4.4, to: 8.6, pitch: 0.95, w: 0.55, h: 0.45, y: 2.4 }, doors: [4, 8.1] },
@@ -60,7 +60,7 @@ function paint(s: AircraftSpec, look: Look, rings: Ring[]) {
   poly([[c0, y0 + (y1 - y0) * 0.12], [c1, y1], [c1 + sl * 0.5, y1 - (y1 - y0) * 0.1], [c1 + sl * 0.5, y0 + (y1 - y0) * 0.1], [c0 + sl * 0.7, y0]], glass);
   // Windscreen across the top, between the two side panes.
   { const vR = V((c0 + c1) / 2, y0 + (y1 - y0) * 0.5, 0), vL = V((c0 + c1) / 2, y0 + (y1 - y0) * 0.5, 1); g.fillStyle = glass; g.beginPath(); g.moveTo(X(c0), vR); g.lineTo(X(c1), Math.min(vR + 40, H / 4)); g.lineTo(X(c1), Math.max(vL - 40, H / 4)); g.lineTo(X(c0), vL); g.closePath(); g.fill(); g.fillStyle = look.base; g.fillRect(X(c0), H / 4 - 2, X(c1) - X(c0), 4); }
-  if (look.side) { const [d0, d1, a, b] = look.side, n = Math.max(1, Math.round((d1 - d0) / 1.05)); for (let i = 0; i < n; i++) { const p = d0 + ((d1 - d0) * i) / n + 0.05, q = d0 + ((d1 - d0) * (i + 1)) / n - 0.05; poly([[p, a], [p + 0.04, b], [q - 0.06, b], [q, a]], glass); } }
+  if (look.side) { const [d0, d1, a, b, panes] = look.side, n = panes ?? Math.max(1, Math.round((d1 - d0) / 1.05)); for (let i = 0; i < n; i++) { const p = d0 + ((d1 - d0) * i) / n + 0.05, q = d0 + ((d1 - d0) * (i + 1)) / n - 0.05; poly([[p, a], [p + 0.04, b], [q - 0.06, b], [q, a]], glass); } }
   if (look.cabin) for (let d = look.cabin.from; d <= look.cabin.to; d += look.cabin.pitch) { const { w, h, y } = look.cabin; if (look.doors.some(q => Math.abs(q - d) < 0.7 && look.cabin!.pitch < 0.9)) continue; for (const side of [0, 1]) { const v = V(d, y, side), hh = (h / (2 * Math.PI * ringAt(d).ry)) * H, ww = (w / s.length) * W; g.fillStyle = '#c9ccd0'; g.beginPath(); g.roundRect(X(d) - ww / 2 - 1, v - hh / 2 - 2, ww + 2, hh + 4, ww / 2); g.fill(); g.fillStyle = glass; g.beginPath(); g.roundRect(X(d) - ww / 2, v - hh / 2, ww, hh, ww / 2); g.fill(); } }
   g.strokeStyle = 'rgba(40,45,50,.55)'; g.lineWidth = 1.5;
   for (const d of look.doors) for (const side of [0, 1]) { const f = s.fuselage, w = Math.min(0.9, f.width * 0.5), v0 = V(d, f.centreY + f.height * 0.32, side), v1 = V(d, f.centreY - f.height * 0.2, side); const a = side ? v0 : v1 > v0 ? v1 - H : v1, b = side ? v1 : v0; g.strokeRect(X(d - w / 2), a, X(w), b - a); if (!side) g.strokeRect(X(d - w / 2), a + H, X(w), b - a); }
@@ -90,11 +90,11 @@ export { cyl, std, metal, dark, rubber };
 export class AircraftMesh {
   readonly root = new THREE.Group(); private noseGear = new THREE.Group(); private wheels: { m: THREE.Object3D; r: number }[] = []; private chocks = new THREE.Group(); private roll = 0; private last = { x: 0, z: 0 };
   constructor(readonly a: Aircraft) {
-    const s = a.spec, look = LOOKS[s.id] ?? LOOKS.g36, frame = new THREE.Group(), white = std(look.base, 0.35, 0.05), tail = std(look.tail, 0.35, 0.05), wingMat = std(s.group === 'Airliners' || s.group === 'Jets' ? '#c3c9cf' : look.base, 0.4, 0.15);
+    const s = a.spec, look = LOOKS[s.id] ?? LOOKS.v35, frame = new THREE.Group(), white = std(look.base, 0.35, 0.05), tail = std(look.tail, 0.35, 0.05), wingMat = std(s.group === 'Airliners' || s.group === 'Jets' ? '#c3c9cf' : look.base, 0.4, 0.15);
     this.root.add(frame);
     if (s.taildragger) { const r = rad(s.taildragger); frame.rotation.z = r; frame.position.set(Math.sin(r) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(r)), 0); }
     frame.add(fuselage(s, look));
-    for (const p of panels(s)) frame.add(panelMesh(p, p.name === 'fin' ? tail : p.name.includes('tip') ? tail : p.name.includes('wing') ? wingMat : white));
+    for (const p of panels(s)) frame.add(panelMesh(p, p.name === 'fin' || s.stab.vee && p.name.includes('V-tail') ? tail : p.name.includes('tip') ? tail : p.name.includes('wing') ? wingMat : white));
     this.engines(frame, s, look, white); this.tailEngine(frame, s, white); addExhausts(frame, s, s.engines.z || s.id === 'at8t' ? white : std(look.base, 0.35, 0.05)); this.lights(frame, s);
     this.gear(frame, s); this.root.add(this.chocks);
   }

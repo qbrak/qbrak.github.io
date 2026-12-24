@@ -61,27 +61,29 @@ var AIRCRAFT = {
     gear: { mainR: 0.2, noseR: 0.17, mainAxles: 1, axleGap: 0 },
     towbar: bar(1633, 2.7, 9, 0.064)
   },
-  g36: {
-    id: "g36",
-    name: "Beechcraft Bonanza G36",
+  // V-tail. Length, span, height, weights and propeller: published V35B figures. Track and tail span: owner's manual three-view.
+  // Wheelbase, V angle, tail chords and the side profile are estimates; the V angle fits the published tail span and height.
+  v35: {
+    id: "v35",
+    name: "Beechcraft Bonanza V35B",
     group: "Pistons",
-    length: 8.38,
+    length: 8.05,
     span: 10.21,
-    height: 2.62,
-    wheelbase: 2.39,
+    height: 2.31,
+    wheelbase: 2.13,
     track: 2.92,
-    noseOverhang: 1.3,
-    oew: 1148,
-    mtow: 1656,
+    noseOverhang: 1.31,
+    oew: 957,
+    mtow: 1542,
     maxTowAngle: 10,
     limitSource: LIST,
-    fuselage: { width: 1.2, height: 1.4, centreY: 1.4, noseLen: 1.8, tailLen: 4, profile: [[0, 1.18, 1.22, 0.04], [0.28, 0.96, 1.44, 0.42], [0.46, 0.76, 1.6, 0.98], [1.9, 0.72, 1.7, 1.15], [2.7, 0.72, 2.14, 1.2], [4.6, 0.76, 2.12, 1.18], [6.2, 0.98, 1.72, 0.7], [7.7, 1.2, 1.5, 0.26], [8.38, 1.28, 1.42, 0.06]] },
+    fuselage: { width: 1.2, height: 1.4, centreY: 1.4, noseLen: 1.8, tailLen: 4, profile: [[0, 1.18, 1.22, 0.04], [0.28, 0.96, 1.44, 0.42], [0.46, 0.76, 1.6, 0.98], [1.7, 0.72, 1.7, 1.15], [2.45, 0.72, 2.13, 1.2], [3.5, 0.73, 2.16, 1.2], [4.4, 0.77, 2.08, 1.15], [5.8, 0.96, 1.74, 0.74], [7.1, 1.14, 1.52, 0.34], [8.05, 1.28, 1.42, 0.06]] },
     wing: { rootLeX: 0.75, y: 0.85, rootChord: 2.1, tipChord: 1.05, sweep: 5, dihedral: 6, winglet: 0 },
-    engines: { x: 2.9, y: 1.2, z: 0, r: 0.45, length: 1.2, prop: 2.03, blades: 3 },
-    fin: { rootChord: 1.6, tipChord: 0.7, sweep: 35 },
-    stab: { span: 3.7, rootChord: 1.15, tipChord: 0.7, sweep: 12, y: 1.42 },
+    engines: { x: 2.65, y: 1.2, z: 0, r: 0.45, length: 1.2, prop: 2.13, blades: 2 },
+    fin: { rootChord: 0, tipChord: 0, sweep: 0 },
+    stab: { span: 3.1, rootChord: 1.35, tipChord: 0.72, sweep: 20, y: 1.3, dihedral: 33, rootAt: 6.4, vee: true },
     gear: { mainR: 0.24, noseR: 0.18, mainAxles: 1, axleGap: 0 },
-    towbar: bar(1656, 2.7, 9, 0.064)
+    towbar: bar(1542, 2.7, 9, 0.064)
   },
   g58: {
     id: "g58",
@@ -588,10 +590,11 @@ function panels(s2) {
     });
     const st = s2.stab, sh = st.span / 2, high = st.y > s2.height * 0.85, stX = st.rootAt !== void 0 ? noseX(s2) - st.rootAt : tailX(s2) + st.rootChord + sh * Math.tan(rad(st.sweep)) * 0.25 + (high ? 0 : s2.length * 0.02);
     const stTip = Math.max(tailX(s2) + st.tipChord, stX - sh * Math.tan(rad(st.sweep)));
+    const v2 = st.vee ? rad(st.dihedral ?? 0) : 0, lean = v3(0, Math.cos(v2), -side * Math.sin(v2));
     out.push({
-      name: `${tag} tailplane`,
-      root: { le: v3(stX, st.y, 0), chord: st.rootChord, thick: 0.1, up: UP },
-      tip: { le: v3(stTip, st.y + sh * (st.dihedral !== void 0 ? Math.tan(rad(st.dihedral)) : st.y > s2.height * 0.6 || s2.length < 13 ? 0 : 0.1), side * sh), chord: st.tipChord, thick: 0.09, up: UP }
+      name: st.vee ? `${tag} V-tail` : `${tag} tailplane`,
+      root: { le: v3(stX, st.y, 0), chord: st.rootChord, thick: 0.1, up: lean },
+      tip: { le: v3(stTip, st.y + sh * (st.dihedral !== void 0 ? Math.tan(rad(st.dihedral)) : st.y > s2.height * 0.6 || s2.length < 13 ? 0 : 0.1), side * sh), chord: st.tipChord, thick: 0.09, up: lean }
     });
   }
   if (s2.canard) for (const side of [-1, 1]) {
@@ -602,6 +605,7 @@ function panels(s2) {
     const z2 = side * s2.span * 0.24, y2 = w2.y + Math.abs(z2) * Math.tan(rad(w2.dihedral));
     out.push({ name: `${side < 0 ? "left" : "right"} strut`, root: { le: v3(w2.rootLeX - 0.4, f2.profile ? 1.15 : f2.centreY, side * f2.width * 0.4), chord: 0.28, thick: 0.3, up: UP }, tip: { le: v3(w2.rootLeX - 0.45, y2, z2), chord: 0.28, thick: 0.3, up: UP } });
   }
+  if (s2.stab.vee) return out;
   const top = s2.fin.top ?? s2.height, tail = f2.profile?.[f2.profile.length - 2];
   const fin = s2.fin, base = tail ? (tail[1] + tail[2] * 2) / 3 : f2.centreY + f2.height * 0.36, h2 = top - base;
   const finTipLe = fin.tipAt !== void 0 ? noseX(s2) - fin.tipAt : tailX(s2) + fin.tipChord + 0.15;
@@ -22482,38 +22486,6 @@ function checkIntersection(object, raycaster, ray, thresholdSq, a2, b2, i2) {
     object
   };
 }
-var _start = /* @__PURE__ */ new Vector3();
-var _end = /* @__PURE__ */ new Vector3();
-var LineSegments = class extends Line {
-  /**
-   * Constructs a new line segments.
-   *
-   * @param {BufferGeometry} [geometry] - The line geometry.
-   * @param {Material|Array<Material>} [material] - The line material.
-   */
-  constructor(geometry, material) {
-    super(geometry, material);
-    this.isLineSegments = true;
-    this.type = "LineSegments";
-  }
-  computeLineDistances() {
-    const geometry = this.geometry;
-    if (geometry.index === null) {
-      const positionAttribute = geometry.attributes.position;
-      const lineDistances = [];
-      for (let i2 = 0, l2 = positionAttribute.count; i2 < l2; i2 += 2) {
-        _start.fromBufferAttribute(positionAttribute, i2);
-        _end.fromBufferAttribute(positionAttribute, i2 + 1);
-        lineDistances[i2] = i2 === 0 ? 0 : lineDistances[i2 - 1];
-        lineDistances[i2 + 1] = lineDistances[i2] + _start.distanceTo(_end);
-      }
-      geometry.setAttribute("lineDistance", new Float32BufferAttribute(lineDistances, 1));
-    } else {
-      warn("LineSegments.computeLineDistances(): Computation only possible with non-indexed BufferGeometry.");
-    }
-    return this;
-  }
-};
 var LineLoop = class extends Line {
   /**
    * Constructs a new line loop.
@@ -23193,99 +23165,6 @@ var PolyhedronGeometry = class _PolyhedronGeometry extends BufferGeometry {
    */
   static fromJSON(data) {
     return new _PolyhedronGeometry(data.vertices, data.indices, data.radius, data.detail);
-  }
-};
-var _v0 = /* @__PURE__ */ new Vector3();
-var _v1$1 = /* @__PURE__ */ new Vector3();
-var _normal = /* @__PURE__ */ new Vector3();
-var _triangle = /* @__PURE__ */ new Triangle();
-var EdgesGeometry = class extends BufferGeometry {
-  /**
-   * Constructs a new edges geometry.
-   *
-   * @param {?BufferGeometry} [geometry=null] - The geometry.
-   * @param {number} [thresholdAngle=1] - An edge is only rendered if the angle (in degrees)
-   * between the face normals of the adjoining faces exceeds this value.
-   */
-  constructor(geometry = null, thresholdAngle = 1) {
-    super();
-    this.type = "EdgesGeometry";
-    this.parameters = {
-      geometry,
-      thresholdAngle
-    };
-    if (geometry !== null) {
-      const precisionPoints = 4;
-      const precision = Math.pow(10, precisionPoints);
-      const thresholdDot = Math.cos(DEG2RAD * thresholdAngle);
-      const indexAttr = geometry.getIndex();
-      const positionAttr = geometry.getAttribute("position");
-      const indexCount = indexAttr ? indexAttr.count : positionAttr.count;
-      const indexArr = [0, 0, 0];
-      const vertKeys = ["a", "b", "c"];
-      const hashes = new Array(3);
-      const edgeData = {};
-      const vertices = [];
-      for (let i2 = 0; i2 < indexCount; i2 += 3) {
-        if (indexAttr) {
-          indexArr[0] = indexAttr.getX(i2);
-          indexArr[1] = indexAttr.getX(i2 + 1);
-          indexArr[2] = indexAttr.getX(i2 + 2);
-        } else {
-          indexArr[0] = i2;
-          indexArr[1] = i2 + 1;
-          indexArr[2] = i2 + 2;
-        }
-        const { a: a2, b: b2, c: c2 } = _triangle;
-        a2.fromBufferAttribute(positionAttr, indexArr[0]);
-        b2.fromBufferAttribute(positionAttr, indexArr[1]);
-        c2.fromBufferAttribute(positionAttr, indexArr[2]);
-        _triangle.getNormal(_normal);
-        hashes[0] = `${Math.round(a2.x * precision)},${Math.round(a2.y * precision)},${Math.round(a2.z * precision)}`;
-        hashes[1] = `${Math.round(b2.x * precision)},${Math.round(b2.y * precision)},${Math.round(b2.z * precision)}`;
-        hashes[2] = `${Math.round(c2.x * precision)},${Math.round(c2.y * precision)},${Math.round(c2.z * precision)}`;
-        if (hashes[0] === hashes[1] || hashes[1] === hashes[2] || hashes[2] === hashes[0]) {
-          continue;
-        }
-        for (let j2 = 0; j2 < 3; j2++) {
-          const jNext = (j2 + 1) % 3;
-          const vecHash0 = hashes[j2];
-          const vecHash1 = hashes[jNext];
-          const v0 = _triangle[vertKeys[j2]];
-          const v1 = _triangle[vertKeys[jNext]];
-          const hash = `${vecHash0}_${vecHash1}`;
-          const reverseHash = `${vecHash1}_${vecHash0}`;
-          if (reverseHash in edgeData && edgeData[reverseHash]) {
-            if (_normal.dot(edgeData[reverseHash].normal) <= thresholdDot) {
-              vertices.push(v0.x, v0.y, v0.z);
-              vertices.push(v1.x, v1.y, v1.z);
-            }
-            edgeData[reverseHash] = null;
-          } else if (!(hash in edgeData)) {
-            edgeData[hash] = {
-              index0: indexArr[j2],
-              index1: indexArr[jNext],
-              normal: _normal.clone()
-            };
-          }
-        }
-      }
-      for (const key in edgeData) {
-        if (edgeData[key]) {
-          const { index0, index1 } = edgeData[key];
-          _v0.fromBufferAttribute(positionAttr, index0);
-          _v1$1.fromBufferAttribute(positionAttr, index1);
-          vertices.push(_v0.x, _v0.y, _v0.z);
-          vertices.push(_v1$1.x, _v1$1.y, _v1$1.z);
-        }
-      }
-      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
-    }
-  }
-  copy(source) {
-    super.copy(source);
-    this.parameters = Object.assign({}, source.parameters);
-    return this;
   }
 };
 var Curve = class {
@@ -33321,12 +33200,12 @@ function getToneMappingFunction(functionName, toneMapping) {
   }
   return "vec3 " + functionName + "( vec3 color ) { return " + toneMappingName + "ToneMapping( color ); }";
 }
-var _v02 = /* @__PURE__ */ new Vector3();
+var _v0 = /* @__PURE__ */ new Vector3();
 function getLuminanceFunction() {
-  ColorManagement.getLuminanceCoefficients(_v02);
-  const r2 = _v02.x.toFixed(4);
-  const g2 = _v02.y.toFixed(4);
-  const b2 = _v02.z.toFixed(4);
+  ColorManagement.getLuminanceCoefficients(_v0);
+  const r2 = _v0.x.toFixed(4);
+  const g2 = _v0.y.toFixed(4);
+  const b2 = _v0.z.toFixed(4);
   return [
     "float luminance( const in vec3 rgb ) {",
     `	const vec3 weights = vec3( ${r2}, ${g2}, ${b2} );`,
@@ -41644,7 +41523,7 @@ var FITS = {
     pipes: [{ path: [[-1.2, 0.86, 0.22], [-1.36, 0.72, 0.23], [-1.6, 0.65, 0.23]], r: 0.035, both: true }],
     scoops: [{ at: [-0.24, 1.22, 0.31], w: 0.2, h: 0.13, len: 0.5, both: true }]
   },
-  g36: {
+  v35: {
     source: "A pipe each side under the cowling (estimate).",
     pipes: [{ path: [[-1.05, 0.86, 0.3], [-1.18, 0.72, 0.31], [-1.38, 0.64, 0.31]], r: 0.032, both: true }],
     scoops: [{ at: [-0.24, 1.2, 0.31], w: 0.2, h: 0.15, len: 0.5, both: true }]
@@ -41723,7 +41602,7 @@ function addExhausts(frame, s2, paint2) {
 // src/render/aircraft-mesh.ts
 var LOOKS = {
   ttx: { base: "#f4f3ee", belly: "#c43a2b", stripe: "#c43a2b", tail: "#c43a2b", cockpit: [1.85, 2.75, 1.72, 2.2], side: [2.9, 4.1, 1.62, 1.95], doors: [] },
-  g36: { base: "#f5f2ea", belly: "#20486b", stripe: "#c99a3b", tail: "#20486b", cockpit: [1.95, 2.7, 1.72, 2.2], side: [2.8, 5.3, 1.62, 1.96], doors: [3.6] },
+  v35: { base: "#f5f2ea", belly: "#20486b", stripe: "#c99a3b", tail: "#f5f2ea", cockpit: [1.75, 2.45, 1.74, 2.2], side: [2.55, 4.95, 1.62, 1.97, 3], doors: [3.35] },
   g58: { base: "#f3f3f0", belly: "#6d1f2f", stripe: "#6d1f2f", tail: "#f3f3f0", cockpit: [2.45, 3.3, 1.88, 2.3], side: [3.4, 5.8, 1.75, 2.08], doors: [] },
   pc12: { base: "#f7f7f5", belly: "#23635c", stripe: "#23635c", tail: "#23635c", cockpit: [2.75, 3.75, 2.3, 2.85], cabin: { from: 5, to: 10, pitch: 0.95, w: 0.4, h: 0.42, y: 2.25 }, doors: [4.5, 9.2] },
   c208: { base: "#f6f4ee", belly: "#d9822b", stripe: "#1f4f8f", tail: "#d9822b", cockpit: [2.55, 3.6, 2.28, 2.95], cabin: { from: 4.4, to: 8.6, pitch: 0.95, w: 0.55, h: 0.45, y: 2.4 }, doors: [4, 8.1] },
@@ -41851,7 +41730,7 @@ function paint(s2, look, rings) {
     g2.fillRect(X3(c0), H2 / 4 - 2, X3(c1) - X3(c0), 4);
   }
   if (look.side) {
-    const [d0, d1, a2, b2] = look.side, n2 = Math.max(1, Math.round((d1 - d0) / 1.05));
+    const [d0, d1, a2, b2, panes] = look.side, n2 = panes ?? Math.max(1, Math.round((d1 - d0) / 1.05));
     for (let i2 = 0; i2 < n2; i2++) {
       const p2 = d0 + (d1 - d0) * i2 / n2 + 0.05, q2 = d0 + (d1 - d0) * (i2 + 1) / n2 - 0.05;
       poly([[p2, a2], [p2 + 0.04, b2], [q2 - 0.06, b2], [q2, a2]], glass);
@@ -41946,7 +41825,7 @@ var cyl = (r2, a2, b2, mat) => {
 var AircraftMesh = class {
   constructor(a2) {
     this.a = a2;
-    const s2 = a2.spec, look = LOOKS[s2.id] ?? LOOKS.g36, frame = new Group(), white = std2(look.base, 0.35, 0.05), tail = std2(look.tail, 0.35, 0.05), wingMat = std2(s2.group === "Airliners" || s2.group === "Jets" ? "#c3c9cf" : look.base, 0.4, 0.15);
+    const s2 = a2.spec, look = LOOKS[s2.id] ?? LOOKS.v35, frame = new Group(), white = std2(look.base, 0.35, 0.05), tail = std2(look.tail, 0.35, 0.05), wingMat = std2(s2.group === "Airliners" || s2.group === "Jets" ? "#c3c9cf" : look.base, 0.4, 0.15);
     this.root.add(frame);
     if (s2.taildragger) {
       const r2 = rad(s2.taildragger);
@@ -41954,7 +41833,7 @@ var AircraftMesh = class {
       frame.position.set(Math.sin(r2) * s2.gear.mainR, s2.gear.mainR * (1 - Math.cos(r2)), 0);
     }
     frame.add(fuselage(s2, look));
-    for (const p2 of panels(s2)) frame.add(panelMesh(p2, p2.name === "fin" ? tail : p2.name.includes("tip") ? tail : p2.name.includes("wing") ? wingMat : white));
+    for (const p2 of panels(s2)) frame.add(panelMesh(p2, p2.name === "fin" || s2.stab.vee && p2.name.includes("V-tail") ? tail : p2.name.includes("tip") ? tail : p2.name.includes("wing") ? wingMat : white));
     this.engines(frame, s2, look, white);
     this.tailEngine(frame, s2, white);
     addExhausts(frame, s2, s2.engines.z || s2.id === "at8t" ? white : std2(look.base, 0.35, 0.05));
@@ -42431,7 +42310,7 @@ var TowScene = class {
       const w2 = 58, x2 = (i2 - 2) * 72, h2 = 15 + i2 % 3 * 4, g2 = new Group(), b2 = new Mesh(new BoxGeometry(w2, h2, 40), std2(cols[i2], 0.85));
       b2.position.y = h2 / 2;
       g2.add(b2);
-      const roof = new Mesh(new CylinderGeometry(w2 * 0.62, w2 * 0.62, 40, 24, 1, false, -0.93, 1.86), std2("#8b8f90", 0.7));
+      const roof = new Mesh(new CylinderGeometry(w2 * 0.62, w2 * 0.62, 39, 24, 1, false, -0.93, 1.86), std2("#8b8f90", 0.7));
       roof.rotation.set(Math.PI / 2, Math.PI, 0);
       roof.rotation.set(-Math.PI / 2, 0, 0);
       roof.position.y = h2 - w2 * 0.62 * Math.cos(0.93);
@@ -42502,9 +42381,10 @@ var TowScene = class {
     for (const o2 of world.obstacles) {
       const m2 = new Mesh(new BoxGeometry(o2.w, o2.h, o2.d), new MeshStandardMaterial({ color: "#a9b4b8", roughness: 0.75, transparent: true, opacity: 0.5, depthWrite: false }));
       m2.position.set(o2.x, o2.h / 2, o2.z);
+      m2.renderOrder = 1;
       this.dyn.add(m2);
-      const e2 = new LineSegments(new EdgesGeometry(m2.geometry), new LineBasicMaterial({ color: "#46545c" }));
-      e2.position.copy(m2.position);
+      const e2 = new Mesh(new BoxGeometry(o2.w + 0.05, 0.14, o2.d + 0.05), std2("#46545c", 0.8));
+      e2.position.set(o2.x, o2.h, o2.z);
       this.dyn.add(e2);
       const foot = new Mesh(new BoxGeometry(o2.w + 0.05, 1, o2.d + 0.05), std2("#d9a520", 0.8));
       foot.position.set(o2.x, 0.5, o2.z);
@@ -43606,7 +43486,7 @@ function noseIn(type, x2, z2) {
 var stand = (type, x2, z2) => ({ id: `parked-${type}-${Math.round(x2)}`, type, pose: onStand(type, x2, z2) });
 var hz = { x: 0, z: -30, w: 25, d: 24 };
 var HOOKUPS = [
-  { name: "Bonanza", type: "g36", back: 1.6, side: 0.25, yaw: 4, bar: 0 },
+  { name: "Bonanza", type: "v35", back: 1.6, side: 0.25, yaw: 4, bar: 0 },
   { name: "PC-12", type: "pc12", back: 2.2, side: -0.5, yaw: -7, bar: 8 },
   { name: "Air Tractor", type: "at8t", back: 3.2, side: 0.6, yaw: 9, bar: 0 },
   { name: "Citation 560", type: "c560", back: 4.2, side: -0.8, yaw: -12, bar: -15 },
@@ -43614,7 +43494,7 @@ var HOOKUPS = [
 ];
 var hookupLevel = (round) => ({ id: "hookup", hookup: HOOKUPS[round], name: `Hookup ${round + 1} of ${HOOKUPS.length}`, brief: "Creep the tug up until its front ring sits between the two rings on the towbar, then drop the pin.", how: "The pin is 50 mm and only drops if the three holes overlap by that much. A touch or a missed pin costs 5 seconds. Ram the bar three times and you are sent home.", tug: tugFor(AIRCRAFT[HOOKUPS[round].type]).id, zone: { x: 0, z: -9e3, w: 1, d: 1 }, aircraft: [{ id: "p", type: HOOKUPS[round].type, pose: { x: 0, z: 0, yaw: N2 } }], plan: [] });
 var LEVELS = [
-  lvl({ id: "first", name: "First tow", brief: "Pull the Bonanza back to the box. Start in first, lever gently to Reverse until the slack is out.", tug: "open5", zone: { x: 8, z: -24, w: 13, d: 12 }, aircraft: row([["g36", 10.2]], 14, 4) }),
+  lvl({ id: "first", name: "First tow", brief: "Pull the Bonanza back to the box. Start in first, lever gently to Reverse until the slack is out.", tug: "open5", zone: { x: 8, z: -24, w: 13, d: 12 }, aircraft: row([["v35", 10.2]], 14, 4) }),
   lvl({
     id: "slot",
     name: "Fill the gap",
@@ -43622,11 +43502,11 @@ var LEVELS = [
     how: "Push gently forward. The nose wheel only allows 10 degrees, so steer the tug very little, and pull out again if you are off line.",
     tug: "open5",
     zone: { x: 0, z: -16, w: 13, d: 11 },
-    aircraft: [{ id: "g36-0", type: "g36", pose: { x: 1.5, z: 9, yaw: -N2 } }],
-    plan: [onStand("g36", 0, -16)],
+    aircraft: [{ id: "v35-0", type: "v35", pose: { x: 1.5, z: 9, yaw: -N2 } }],
+    plan: [onStand("v35", 0, -16)],
     parked: [stand("ttx", -13, -16), stand("g58", 13.2, -16), stand("c208", -28.5, -16), stand("p180", 27.5, -16)]
   }),
-  lvl({ id: "pistons", name: "Piston row", brief: "Three light aircraft, one small box. Nest the wings behind each other.", tug: "open5", zone: { x: 0, z: -28, w: 24, d: 17 }, aircraft: row([["ttx", 11], ["g36", 10.2], ["g58", 11.5]], 16, 5) }),
+  lvl({ id: "pistons", name: "Piston row", brief: "Three light aircraft, one small box. Nest the wings behind each other.", tug: "open5", zone: { x: 0, z: -28, w: 24, d: 17 }, aircraft: row([["ttx", 11], ["v35", 10.2], ["g58", 11.5]], 16, 5) }),
   lvl({ id: "triangle", name: "Crop duster", brief: "The Air Tractor tows on a triangle fixed to both main legs, so only the hook pivots.", tug: "open5", zone: { x: 0, z: -30, w: 25.5, d: 20 }, aircraft: row([["at8t", 18.1], ["pc12", 16.3]], 18, 7) }),
   lvl({
     id: "laststand",
@@ -43666,9 +43546,9 @@ var shed = { x: 0, z: -22, w: 19.5, d: 15 };
 var shove = "Push gently forward. Steer the tug a little, then straighten early.";
 var swing = "Push along the lane, swing the tail towards the box early, and watch both wingtip tracks on the ground.";
 var SHIFT = [
-  lvl({ id: "shift-g36", name: "Bonanza", brief: "Pull it back to the box on the open ramp.", how: "First gear, lever gently to Reverse until the slack is out. The nose wheel only allows 10 degrees, so steer very little.", tug: "open5", hookup: { back: 1.6, side: 0.25, yaw: 4, bar: 0 }, zone: { x: 4, z: -24, w: 14, d: 13 }, aircraft: [{ id: "p", type: "g36", pose: { x: 0, z: 10, yaw: N2 } }], plan: [noseIn("g36", 4, -24)] }),
-  between("shift-c90", "c90", ["g36", "ttx"], "push", { back: 1.8, side: -0.3, yaw: -5, bar: 3 }, { brief: "Push it back into the wide space between the Bonanza and the TTx.", how: shove }, 2.2),
-  between("shift-g58", "g58", ["ttx", "g36"], "turn", { back: 2, side: -0.4, yaw: -6, bar: 5 }, { brief: "It is out on the taxi lane. Turn it off the lane and push it in between the TTx and the Bonanza.", how: "The nose wheel only allows 15 degrees, so make the turn wide and start it early. Then watch both wingtip tracks on the ground." }, 1.5),
+  lvl({ id: "shift-g36", name: "Bonanza", brief: "Pull it back to the box on the open ramp.", how: "First gear, lever gently to Reverse until the slack is out. The nose wheel only allows 10 degrees, so steer very little.", tug: "open5", hookup: { back: 1.6, side: 0.25, yaw: 4, bar: 0 }, zone: { x: 4, z: -24, w: 14, d: 13 }, aircraft: [{ id: "p", type: "v35", pose: { x: 0, z: 10, yaw: N2 } }], plan: [noseIn("v35", 4, -24)] }),
+  between("shift-c90", "c90", ["v35", "ttx"], "push", { back: 1.8, side: -0.3, yaw: -5, bar: 3 }, { brief: "Push it back into the wide space between the Bonanza and the TTx.", how: shove }, 2.2),
+  between("shift-g58", "g58", ["ttx", "v35"], "turn", { back: 2, side: -0.4, yaw: -6, bar: 5 }, { brief: "It is out on the taxi lane. Turn it off the lane and push it in between the TTx and the Bonanza.", how: "The nose wheel only allows 15 degrees, so make the turn wide and start it early. Then watch both wingtip tracks on the ground." }, 1.5),
   lvl({ id: "shift-c208", name: "Caravan", brief: "Push it into the hangar, tail first. The walls do not move.", how: shove, tug: "open5", hookup: { back: 2.4, side: 0.5, yaw: 8, bar: -8 }, zone: shed, aircraft: [{ id: "p", type: "c208", pose: { x: 3, z: 6, yaw: -N2 } }], plan: [onStand("c208", 0, -22)], obstacles: hangar(shed, 7.5) }),
   between("shift-at8t", "at8t", ["pc12", "c208"], "pull", { back: 3.2, side: 0.6, yaw: 9, bar: 0 }, { brief: "This one tows on the triangle, so only the hook pivots. Pull it nose first through the space between the PC-12 and the Caravan, and stop in the box.", how: "Pull straight before you reach the gap. The wings follow the main wheels, not the tug." }, 2.2),
   between("shift-pc12", "pc12", ["c208", "p180"], "turn", { back: 3.4, side: -0.7, yaw: -10, bar: 12 }, { brief: "It is out on the taxi lane. Turn it off the lane and push it in between the Caravan and the Avanti.", how: swing }),
@@ -43709,11 +43589,11 @@ function stack(id, name, w2, d2, h2, types, brief) {
   });
 }
 var STACKS = [
-  stack("stack-club", "Club hangar", 25, 20, 7.5, ["g36", "ttx", "c208"], "A Bonanza, a TTx and a Caravan. Plenty of room, any order that works."),
-  stack("stack-charter", "Charter hangar", 27.5, 23.5, 7.5, ["pc12", "c208", "g58", "g36"], "Four in, and the Caravan has the only high wing."),
-  stack("stack-mixed", "Mixed hangar", 30, 25.5, 7.5, ["p180", "c560", "c208", "g58", "g36"], "Five in. Think about which one goes to the back."),
-  stack("stack-q400", "Under the Q400", 33.5, 37, 10, ["q400", "pc12", "c208", "g36", "ttx"], "One big aircraft and a lot of space under its wings."),
-  stack("stack-packed", "Full house", 37, 32, 8, ["c750", "c560", "p180", "c208", "g58", "g36", "ttx"], "Seven aircraft, and hardly a metre to spare.")
+  stack("stack-club", "Club hangar", 25, 20, 7.5, ["v35", "ttx", "c208"], "A Bonanza, a TTx and a Caravan. Plenty of room, any order that works."),
+  stack("stack-charter", "Charter hangar", 27.5, 23.5, 7.5, ["pc12", "c208", "g58", "v35"], "Four in, and the Caravan has the only high wing."),
+  stack("stack-mixed", "Mixed hangar", 30, 25.5, 7.5, ["p180", "c560", "c208", "g58", "v35"], "Five in. Think about which one goes to the back."),
+  stack("stack-q400", "Under the Q400", 33.5, 37, 10, ["q400", "pc12", "c208", "v35", "ttx"], "One big aircraft and a lot of space under its wings."),
+  stack("stack-packed", "Full house", 37, 32, 8, ["c750", "c560", "p180", "c208", "g58", "v35", "ttx"], "Seven aircraft, and hardly a metre to spare.")
 ];
 
 // src/game/crew.ts
@@ -44954,7 +44834,7 @@ var Game = class {
 };
 var trouble = new Trouble();
 var hot = window.claude?.hot;
-var usable = (s2) => !!s2?.level && !!s2.world && [...SHIFT, ...STACKS, ...LEVELS].some((l2) => l2.id === s2.level || s2.level === "free" || s2.level === "hookup") && [s2.world.tug, ...s2.world.aircraft].every((q2) => Number.isFinite(q2.pose?.x) && Number.isFinite(q2.pose?.z) && Number.isFinite(q2.pose?.yaw));
+var usable = (s2) => !!s2?.level && !!s2.world && [...SHIFT, ...STACKS, ...LEVELS].some((l2) => l2.id === s2.level || s2.level === "free" || s2.level === "hookup") && s2.world.aircraft.every((a2) => AIRCRAFT[a2.type]) && (s2.level !== "free" || AIRCRAFT[s2.free]) && [s2.world.tug, ...s2.world.aircraft].every((q2) => Number.isFinite(q2.pose?.x) && Number.isFinite(q2.pose?.z) && Number.isFinite(q2.pose?.yaw));
 async function boot(d2) {
   try {
     trouble.step("page opened");

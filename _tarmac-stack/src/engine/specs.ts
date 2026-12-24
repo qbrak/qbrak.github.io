@@ -27,7 +27,7 @@ export interface AircraftSpec {
   canard?: { x: number; y: number; span: number; rootChord: number; tipChord: number };
   engines: EngineSpec;
   fin: { rootChord: number; tipChord: number; sweep: number; top?: number; /** Leading edge at the tip, metres aft of the nose, where the fin does not end flush with the tail. */ tipAt?: number };
-  stab: { span: number; rootChord: number; tipChord: number; sweep: number; y: number; /** Degrees. Negative droops towards the tips. */ dihedral?: number; /** Leading edge at the centre line, metres aft of the nose. */ rootAt?: number };
+  stab: { span: number; rootChord: number; tipChord: number; sweep: number; y: number; /** Degrees. Negative droops towards the tips. */ dihedral?: number; /** Leading edge at the centre line, metres aft of the nose. */ rootAt?: number; /** The two halves are the whole tail: no fin. */ vee?: boolean };
   gear: { mainR: number; noseR: number; mainAxles: number; axleGap: number; /** Two wheels side by side on each main leg. */ dual?: boolean };
   towbar: TowbarSpec;
 }
@@ -79,14 +79,16 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     fin: { rootChord: 1.45, tipChord: 0.6, sweep: 32 }, stab: { span: 4.1, rootChord: 0.95, tipChord: 0.6, sweep: 8, y: 1.4 },
     gear: { mainR: 0.2, noseR: 0.17, mainAxles: 1, axleGap: 0 }, towbar: bar(1633, 2.7, 9, 0.064),
   },
-  g36: {
-    id: 'g36', name: 'Beechcraft Bonanza G36', group: 'Pistons', length: 8.38, span: 10.21, height: 2.62, wheelbase: 2.39, track: 2.92,
-    noseOverhang: 1.3, oew: 1148, mtow: 1656, maxTowAngle: 10, limitSource: LIST,
-    fuselage: { width: 1.2, height: 1.4, centreY: 1.4, noseLen: 1.8, tailLen: 4, profile: [[0, 1.18, 1.22, 0.04], [0.28, 0.96, 1.44, 0.42], [0.46, 0.76, 1.6, 0.98], [1.9, 0.72, 1.7, 1.15], [2.7, 0.72, 2.14, 1.2], [4.6, 0.76, 2.12, 1.18], [6.2, 0.98, 1.72, 0.7], [7.7, 1.2, 1.5, 0.26], [8.38, 1.28, 1.42, 0.06]] },
+  // V-tail. Length, span, height, weights and propeller: published V35B figures. Track and tail span: owner's manual three-view.
+  // Wheelbase, V angle, tail chords and the side profile are estimates; the V angle fits the published tail span and height.
+  v35: {
+    id: 'v35', name: 'Beechcraft Bonanza V35B', group: 'Pistons', length: 8.05, span: 10.21, height: 2.31, wheelbase: 2.13, track: 2.92,
+    noseOverhang: 1.31, oew: 957, mtow: 1542, maxTowAngle: 10, limitSource: LIST,
+    fuselage: { width: 1.2, height: 1.4, centreY: 1.4, noseLen: 1.8, tailLen: 4, profile: [[0, 1.18, 1.22, 0.04], [0.28, 0.96, 1.44, 0.42], [0.46, 0.76, 1.6, 0.98], [1.7, 0.72, 1.7, 1.15], [2.45, 0.72, 2.13, 1.2], [3.5, 0.73, 2.16, 1.2], [4.4, 0.77, 2.08, 1.15], [5.8, 0.96, 1.74, 0.74], [7.1, 1.14, 1.52, 0.34], [8.05, 1.28, 1.42, 0.06]] },
     wing: { rootLeX: 0.75, y: 0.85, rootChord: 2.1, tipChord: 1.05, sweep: 5, dihedral: 6, winglet: 0 },
-    engines: { x: 2.9, y: 1.2, z: 0, r: 0.45, length: 1.2, prop: 2.03, blades: 3 },
-    fin: { rootChord: 1.6, tipChord: 0.7, sweep: 35 }, stab: { span: 3.7, rootChord: 1.15, tipChord: 0.7, sweep: 12, y: 1.42 },
-    gear: { mainR: 0.24, noseR: 0.18, mainAxles: 1, axleGap: 0 }, towbar: bar(1656, 2.7, 9, 0.064),
+    engines: { x: 2.65, y: 1.2, z: 0, r: 0.45, length: 1.2, prop: 2.13, blades: 2 },
+    fin: { rootChord: 0, tipChord: 0, sweep: 0 }, stab: { span: 3.1, rootChord: 1.35, tipChord: 0.72, sweep: 20, y: 1.3, dihedral: 33, rootAt: 6.4, vee: true },
+    gear: { mainR: 0.24, noseR: 0.18, mainAxles: 1, axleGap: 0 }, towbar: bar(1542, 2.7, 9, 0.064),
   },
   g58: {
     id: 'g58', name: 'Beechcraft Baron G58', group: 'Pistons', length: 9.09, span: 11.53, height: 2.97, wheelbase: 2.72, track: 2.92,

@@ -79,13 +79,15 @@ The King Air C90GTi is plane 2 of the shift and the King Air 350 is plane 7. Len
 weights are published figures (sources in `src/engine/specs.ts`). The 350's wheelbase, the nacelle shapes and
 the exhaust positions are estimates: the real tow limit is on the placard on the nose gear.
 
-Tow limits for the Bonanza (10), Baron (15), King Airs (30), Avanti (60), PC-12 (70) Citations (90) and the Falcon 900 (90) come from a lineman's list at
+Tow limits for the Bonanza (10), Baron (15), King Airs (30), Avanti (60), PC-12 (70), Citations (90) and the Falcon 900 (90) come from a lineman's list at
 brycedbell.wordpress.com, which names no sources of its own. The TTx, Caravan, Air Tractor, ATR, 737 and 777 limits are still estimates.
 
 Falcon 900: tyres and weights are from the EASA type certificate data sheet and published figures. The shape, wheelbase and engine and tail
 positions are measured off a dimensioned four-view drawing of the 900DX (getoutlines.com). The kink in the wing's leading edge is left out.
 
 The readout panel folds to two lines with a tap anywhere on it, or the I key. The choice is kept between visits (`tarmac-panel`).
+
+The Bonanza is the V-tail V35B. Its size, weights, track and tail span are published figures; the wheelbase, V angle and side profile are estimates. Its job is still stored as `shift-g36`, so finished jobs stay ticked.
 
 ## On the website
 

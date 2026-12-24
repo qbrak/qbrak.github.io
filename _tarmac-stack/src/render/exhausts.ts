@@ -29,7 +29,7 @@ const FITS: Record<string, Fit> = {
     pipes: [{ path: [[-0.7, 0.02, 0.25], [-1.1, 0.02, 0.48], [-1.5, 0, 0.6], [-2.05, -0.02, 0.64]], r: 0.19 }], scoops: [{ at: [2.24, -0.42, 0], w: 0.54, h: 0.23, len: 1.2 }] },
   ttx: { source: 'Twin turbo: a tailpipe each side under the cowling (estimate).',
     pipes: [{ path: [[-1.2, 0.86, 0.22], [-1.36, 0.72, 0.23], [-1.6, 0.65, 0.23]], r: 0.035, both: true }], scoops: [{ at: [-0.24, 1.22, 0.31], w: 0.2, h: 0.13, len: 0.5, both: true }] },
-  g36: { source: 'A pipe each side under the cowling (estimate).',
+  v35: { source: 'A pipe each side under the cowling (estimate).',
     pipes: [{ path: [[-1.05, 0.86, 0.3], [-1.18, 0.72, 0.31], [-1.38, 0.64, 0.31]], r: 0.032, both: true }], scoops: [{ at: [-0.24, 1.2, 0.31], w: 0.2, h: 0.15, len: 0.5, both: true }] },
   g58: { source: 'Small intake on top of the nacelle (aircraftrecognitionguide.com). A pipe each side underneath (estimate).',
     pipes: [{ path: [[0.1, -0.3, 0.18], [-0.05, -0.45, 0.19], [-0.27, -0.5, 0.19]], r: 0.03, both: true }], scoops: [{ at: [1.17, 0.02, 0.24], w: 0.16, h: 0.17, len: 0.4, both: true }, { at: [0.35, 0.41, 0], w: 0.16, h: 0.07, len: 0.5 }] },

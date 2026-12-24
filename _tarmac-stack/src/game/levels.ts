@@ -38,15 +38,15 @@ const stand = (type: string, x: number, z: number) => ({ id: `parked-${type}-${M
 const hz: Zone = { x: 0, z: -30, w: 25, d: 24 };
 /** Hookup game: one aircraft after another. The tug starts `back` metres short, `side` metres off line and `yaw` degrees crooked, with the bar swung `bar` degrees. */
 export const HOOKUPS: (Approach & { name: string; type: string })[] = [
-  { name: 'Bonanza', type: 'g36', back: 1.6, side: 0.25, yaw: 4, bar: 0 }, { name: 'PC-12', type: 'pc12', back: 2.2, side: -0.5, yaw: -7, bar: 8 }, { name: 'Air Tractor', type: 'at8t', back: 3.2, side: 0.6, yaw: 9, bar: 0 },
+  { name: 'Bonanza', type: 'v35', back: 1.6, side: 0.25, yaw: 4, bar: 0 }, { name: 'PC-12', type: 'pc12', back: 2.2, side: -0.5, yaw: -7, bar: 8 }, { name: 'Air Tractor', type: 'at8t', back: 3.2, side: 0.6, yaw: 9, bar: 0 },
   { name: 'Citation 560', type: 'c560', back: 4.2, side: -0.8, yaw: -12, bar: -15 }, { name: 'Q400', type: 'q400', back: 5.5, side: 1, yaw: 14, bar: 22 },
 ];
 export const hookupLevel = (round: number): Level => ({ id: 'hookup', hookup: HOOKUPS[round], name: `Hookup ${round + 1} of ${HOOKUPS.length}`, brief: 'Creep the tug up until its front ring sits between the two rings on the towbar, then drop the pin.', how: 'The pin is 50 mm and only drops if the three holes overlap by that much. A touch or a missed pin costs 5 seconds. Ram the bar three times and you are sent home.', tug: tugFor(AIRCRAFT[HOOKUPS[round].type]).id, zone: { x: 0, z: -9000, w: 1, d: 1 }, aircraft: [{ id: 'p', type: HOOKUPS[round].type, pose: { x: 0, z: 0, yaw: N } }], plan: [] });
 export const LEVELS: Level[] = [
-  lvl({ id: 'first', name: 'First tow', brief: 'Pull the Bonanza back to the box. Start in first, lever gently to Reverse until the slack is out.', tug: 'open5', zone: { x: 8, z: -24, w: 13, d: 12 }, aircraft: row([['g36', 10.2]], 14, 4) }),
+  lvl({ id: 'first', name: 'First tow', brief: 'Pull the Bonanza back to the box. Start in first, lever gently to Reverse until the slack is out.', tug: 'open5', zone: { x: 8, z: -24, w: 13, d: 12 }, aircraft: row([['v35', 10.2]], 14, 4) }),
   lvl({ id: 'slot', name: 'Fill the gap', brief: 'One space left in the row. Push the Bonanza in tail first, between the TTx and the Baron.', how: 'Push gently forward. The nose wheel only allows 10 degrees, so steer the tug very little, and pull out again if you are off line.', tug: 'open5', zone: { x: 0, z: -16, w: 13, d: 11 },
-    aircraft: [{ id: 'g36-0', type: 'g36', pose: { x: 1.5, z: 9, yaw: -N } }], plan: [onStand('g36', 0, -16)], parked: [stand('ttx', -13, -16), stand('g58', 13.2, -16), stand('c208', -28.5, -16), stand('p180', 27.5, -16)] }),
-  lvl({ id: 'pistons', name: 'Piston row', brief: 'Three light aircraft, one small box. Nest the wings behind each other.', tug: 'open5', zone: { x: 0, z: -28, w: 24, d: 17 }, aircraft: row([['ttx', 11], ['g36', 10.2], ['g58', 11.5]], 16, 5) }),
+    aircraft: [{ id: 'v35-0', type: 'v35', pose: { x: 1.5, z: 9, yaw: -N } }], plan: [onStand('v35', 0, -16)], parked: [stand('ttx', -13, -16), stand('g58', 13.2, -16), stand('c208', -28.5, -16), stand('p180', 27.5, -16)] }),
+  lvl({ id: 'pistons', name: 'Piston row', brief: 'Three light aircraft, one small box. Nest the wings behind each other.', tug: 'open5', zone: { x: 0, z: -28, w: 24, d: 17 }, aircraft: row([['ttx', 11], ['v35', 10.2], ['g58', 11.5]], 16, 5) }),
   lvl({ id: 'triangle', name: 'Crop duster', brief: 'The Air Tractor tows on a triangle fixed to both main legs, so only the hook pivots.', tug: 'open5', zone: { x: 0, z: -30, w: 25.5, d: 20 }, aircraft: row([['at8t', 18.1], ['pc12', 16.3]], 18, 7) }),
   lvl({ id: 'laststand', name: 'Turn into the gap', brief: 'The PC-12 is out on the taxi lane. Turn it off the lane and push it back into the spot between the Caravan and the Avanti.', how: 'Push along the lane, swing the tail towards the box early, and watch both wingtip tracks on the ground.', tug: 'open5', zone: { x: 0, z: -20, w: 18.6, d: 17.5 },
     aircraft: [{ id: 'pc12-0', type: 'pc12', pose: { x: 13, z: 10, yaw: 0 } }], plan: [onStand('pc12', 0, -20)], parked: [stand('c208', -18.2, -20), stand('p180', 17.3, -20), stand('g58', -33.5, -20), stand('c560', 33.5, -20)], obstacles: [{ name: 'fence', x: 0, z: -33, w: 90, d: 0.4, h: 2.4 }] }),
@@ -70,9 +70,9 @@ const shed: Zone = { x: 0, z: -22, w: 19.5, d: 15 };
 const shove = 'Push gently forward. Steer the tug a little, then straighten early.', swing = 'Push along the lane, swing the tail towards the box early, and watch both wingtip tracks on the ground.';
 /** The shift: hook up an aircraft, move that aircraft, then on to the next one. Both halves get harder. */
 export const SHIFT: Level[] = [
-  lvl({ id: 'shift-g36', name: 'Bonanza', brief: 'Pull it back to the box on the open ramp.', how: 'First gear, lever gently to Reverse until the slack is out. The nose wheel only allows 10 degrees, so steer very little.', tug: 'open5', hookup: { back: 1.6, side: 0.25, yaw: 4, bar: 0 }, zone: { x: 4, z: -24, w: 14, d: 13 }, aircraft: [{ id: 'p', type: 'g36', pose: { x: 0, z: 10, yaw: N } }], plan: [noseIn('g36', 4, -24)] }),
-  between('shift-c90', 'c90', ['g36', 'ttx'], 'push', { back: 1.8, side: -0.3, yaw: -5, bar: 3 }, { brief: 'Push it back into the wide space between the Bonanza and the TTx.', how: shove }, 2.2),
-  between('shift-g58', 'g58', ['ttx', 'g36'], 'turn', { back: 2, side: -0.4, yaw: -6, bar: 5 }, { brief: 'It is out on the taxi lane. Turn it off the lane and push it in between the TTx and the Bonanza.', how: 'The nose wheel only allows 15 degrees, so make the turn wide and start it early. Then watch both wingtip tracks on the ground.' }, 1.5),
+  lvl({ id: 'shift-g36', name: 'Bonanza', brief: 'Pull it back to the box on the open ramp.', how: 'First gear, lever gently to Reverse until the slack is out. The nose wheel only allows 10 degrees, so steer very little.', tug: 'open5', hookup: { back: 1.6, side: 0.25, yaw: 4, bar: 0 }, zone: { x: 4, z: -24, w: 14, d: 13 }, aircraft: [{ id: 'p', type: 'v35', pose: { x: 0, z: 10, yaw: N } }], plan: [noseIn('v35', 4, -24)] }),
+  between('shift-c90', 'c90', ['v35', 'ttx'], 'push', { back: 1.8, side: -0.3, yaw: -5, bar: 3 }, { brief: 'Push it back into the wide space between the Bonanza and the TTx.', how: shove }, 2.2),
+  between('shift-g58', 'g58', ['ttx', 'v35'], 'turn', { back: 2, side: -0.4, yaw: -6, bar: 5 }, { brief: 'It is out on the taxi lane. Turn it off the lane and push it in between the TTx and the Bonanza.', how: 'The nose wheel only allows 15 degrees, so make the turn wide and start it early. Then watch both wingtip tracks on the ground.' }, 1.5),
   lvl({ id: 'shift-c208', name: 'Caravan', brief: 'Push it into the hangar, tail first. The walls do not move.', how: shove, tug: 'open5', hookup: { back: 2.4, side: 0.5, yaw: 8, bar: -8 }, zone: shed, aircraft: [{ id: 'p', type: 'c208', pose: { x: 3, z: 6, yaw: -N } }], plan: [onStand('c208', 0, -22)], obstacles: hangar(shed, 7.5) }),
   between('shift-at8t', 'at8t', ['pc12', 'c208'], 'pull', { back: 3.2, side: 0.6, yaw: 9, bar: 0 }, { brief: 'This one tows on the triangle, so only the hook pivots. Pull it nose first through the space between the PC-12 and the Caravan, and stop in the box.', how: 'Pull straight before you reach the gap. The wings follow the main wheels, not the tug.' }, 2.2),
   between('shift-pc12', 'pc12', ['c208', 'p180'], 'turn', { back: 3.4, side: -0.7, yaw: -10, bar: 12 }, { brief: 'It is out on the taxi lane. Turn it off the lane and push it in between the Caravan and the Avanti.', how: swing }),
@@ -100,9 +100,9 @@ function stack(id: string, name: string, w: number, d: number, h: number, types:
 }
 /** Hangars to fill, easy to packed. Each has a proven arrangement and order in stacks.json (scripts/stack.ts). */
 export const STACKS: Level[] = [
-  stack('stack-club', 'Club hangar', 25, 20, 7.5, ['g36', 'ttx', 'c208'], 'A Bonanza, a TTx and a Caravan. Plenty of room, any order that works.'),
-  stack('stack-charter', 'Charter hangar', 27.5, 23.5, 7.5, ['pc12', 'c208', 'g58', 'g36'], 'Four in, and the Caravan has the only high wing.'),
-  stack('stack-mixed', 'Mixed hangar', 30, 25.5, 7.5, ['p180', 'c560', 'c208', 'g58', 'g36'], 'Five in. Think about which one goes to the back.'),
-  stack('stack-q400', 'Under the Q400', 33.5, 37, 10, ['q400', 'pc12', 'c208', 'g36', 'ttx'], 'One big aircraft and a lot of space under its wings.'),
-  stack('stack-packed', 'Full house', 37, 32, 8, ['c750', 'c560', 'p180', 'c208', 'g58', 'g36', 'ttx'], 'Seven aircraft, and hardly a metre to spare.'),
+  stack('stack-club', 'Club hangar', 25, 20, 7.5, ['v35', 'ttx', 'c208'], 'A Bonanza, a TTx and a Caravan. Plenty of room, any order that works.'),
+  stack('stack-charter', 'Charter hangar', 27.5, 23.5, 7.5, ['pc12', 'c208', 'g58', 'v35'], 'Four in, and the Caravan has the only high wing.'),
+  stack('stack-mixed', 'Mixed hangar', 30, 25.5, 7.5, ['p180', 'c560', 'c208', 'g58', 'v35'], 'Five in. Think about which one goes to the back.'),
+  stack('stack-q400', 'Under the Q400', 33.5, 37, 10, ['q400', 'pc12', 'c208', 'v35', 'ttx'], 'One big aircraft and a lot of space under its wings.'),
+  stack('stack-packed', 'Full house', 37, 32, 8, ['c750', 'c560', 'p180', 'c208', 'g58', 'v35', 'ttx'], 'Seven aircraft, and hardly a metre to spare.'),
 ];

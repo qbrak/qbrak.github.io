@@ -274,7 +274,7 @@ class Game {
 const trouble = new Trouble<Snap>();
 const hot = (window as unknown as { claude?: { hot?: { data?: Snap; ready?: (f: (d?: Snap) => void) => void; snapshot?: (f: () => Snap) => void } } }).claude?.hot;
 /** A saved place that can be gone back to: a job that exists, with every number in order. */
-const usable = (s?: Snap | null): s is Snap => !!s?.level && !!s.world && [...SHIFT, ...STACKS, ...LEVELS].some(l => l.id === s.level || s.level === 'free' || s.level === 'hookup') && [s.world.tug, ...s.world.aircraft].every(q => Number.isFinite(q.pose?.x) && Number.isFinite(q.pose?.z) && Number.isFinite(q.pose?.yaw));
+const usable = (s?: Snap | null): s is Snap => !!s?.level && !!s.world && [...SHIFT, ...STACKS, ...LEVELS].some(l => l.id === s.level || s.level === 'free' || s.level === 'hookup') && s.world.aircraft.every(a => AIRCRAFT[a.type]) && (s.level !== 'free' || AIRCRAFT[s.free]) && [s.world.tug, ...s.world.aircraft].every(q => Number.isFinite(q.pose?.x) && Number.isFinite(q.pose?.z) && Number.isFinite(q.pose?.yaw));
 async function boot(d?: Snap) {
   try {
     trouble.step('page opened'); const g = new Game(); (window as unknown as { tow: unknown }).tow = { game: g, AIRCRAFT, TUGS, deg };

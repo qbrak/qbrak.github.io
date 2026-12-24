@@ -61,9 +61,10 @@ export function panels(s: AircraftSpec): Panel[] {
     });
     const st = s.stab, sh = st.span / 2, high = st.y > s.height * 0.85, stX = st.rootAt !== undefined ? noseX(s) - st.rootAt : tailX(s) + st.rootChord + sh * Math.tan(rad(st.sweep)) * 0.25 + (high ? 0 : s.length * 0.02);
     const stTip = Math.max(tailX(s) + st.tipChord, stX - sh * Math.tan(rad(st.sweep)));
+    const v = st.vee ? rad(st.dihedral ?? 0) : 0, lean = v3(0, Math.cos(v), -side * Math.sin(v));
     out.push({
-      name: `${tag} tailplane`, root: { le: v3(stX, st.y, 0), chord: st.rootChord, thick: 0.1, up: UP },
-      tip: { le: v3(stTip, st.y + sh * (st.dihedral !== undefined ? Math.tan(rad(st.dihedral)) : st.y > s.height * 0.6 || s.length < 13 ? 0 : 0.1), side * sh), chord: st.tipChord, thick: 0.09, up: UP },
+      name: st.vee ? `${tag} V-tail` : `${tag} tailplane`, root: { le: v3(stX, st.y, 0), chord: st.rootChord, thick: 0.1, up: lean },
+      tip: { le: v3(stTip, st.y + sh * (st.dihedral !== undefined ? Math.tan(rad(st.dihedral)) : st.y > s.height * 0.6 || s.length < 13 ? 0 : 0.1), side * sh), chord: st.tipChord, thick: 0.09, up: lean },
     });
   }
   if (s.canard) for (const side of [-1, 1]) {
@@ -74,6 +75,7 @@ export function panels(s: AircraftSpec): Panel[] {
     const z = side * s.span * 0.24, y = w.y + Math.abs(z) * Math.tan(rad(w.dihedral));
     out.push({ name: `${side < 0 ? 'left' : 'right'} strut`, root: { le: v3(w.rootLeX - 0.4, f.profile ? 1.15 : f.centreY, side * f.width * 0.4), chord: 0.28, thick: 0.3, up: UP }, tip: { le: v3(w.rootLeX - 0.45, y, z), chord: 0.28, thick: 0.3, up: UP } });
   }
+  if (s.stab.vee) return out;
   const top = s.fin.top ?? s.height, tail = f.profile?.[f.profile.length - 2];
   const fin = s.fin, base = tail ? (tail[1] + tail[2] * 2) / 3 : f.centreY + f.height * 0.36, h = top - base;
   const finTipLe = fin.tipAt !== undefined ? noseX(s) - fin.tipAt : tailX(s) + fin.tipChord + 0.15;
