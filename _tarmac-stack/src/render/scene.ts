@@ -1,5 +1,8 @@
 import type { Mood } from './driver.ts';
-import { TugMesh, hitchPin } from './tug-mesh.ts';
+import { lean } from './lean.ts';
+import { TugMesh, hitchPin, tailpipe } from './tug-mesh.ts';
+import type { DashReading } from './dash.ts';
+import { Smoke } from './smoke.ts';
 import * as THREE from 'three';
 import { clamp, heading, patches, patchesAt, planHull, rad, toWorld, type Aircraft, type AircraftSpec, type Pose, type Towbar, type TowWorld, type Tug, type Zone } from '../engine/index.ts';
 import { AircraftMesh, cyl, dark, metal, rubber, std, wheel } from './aircraft-mesh.ts';
@@ -39,7 +42,7 @@ const flat = (pts: { x: number; z: number }[]) => { const s = new THREE.Shape(pt
 /** Mesh fence on steel posts, for obstacles that are not a building. */
 function fence(o: { x: number; z: number; w: number; d: number; h: number; yaw?: number }) {
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!; g.strokeStyle = 'rgba(196,202,206,.95)'; g.lineWidth = 3; for (let i = -64; i < 128; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); } const t = new THREE.CanvasTexture(c), l = Math.max(o.w, o.d); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(l / 0.35, o.h / 0.35);
-  const s = new Soup(), a = new THREE.Group(); for (let x = -l / 2; x <= l / 2 + 0.01; x += 3) s.box(x - 0.04, 0, -0.04, x + 0.04, o.h, 0.04, '#aab0b3', 'y'); s.box(-l / 2, o.h - 0.06, -0.03, l / 2, o.h, 0.03, '#aab0b3'); s.box(-l / 2, 0, -o.d / 2, l / 2, 0.12, o.d / 2, '#e2b52a', 'y');
+  const s = new Soup(), a = new THREE.Group(); for (let x = -l / 2; x <= l / 2 + 0.01; x += 3) s.box(x - 0.04, 0, -0.04, x + 0.04, o.h, 0.04, '#aab0b3', 'y'); s.box(-l / 2, o.h - 0.06, -0.03, l / 2, o.h, 0.03, '#aab0b3'); const thick = Math.min(o.w, o.d) / 2; s.box(-l / 2, 0, -thick, l / 2, 0.12, thick, '#e2b52a', 'y');
   const m = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })), n = new THREE.Mesh(new THREE.PlaneGeometry(l, o.h), new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.castShadow = true; n.position.y = o.h / 2; n.renderOrder = 1; a.add(m, n); a.position.set(o.x, 0, o.z); a.rotation.y = (o.yaw ?? 0) + (o.d > o.w ? Math.PI / 2 : 0); return a;
 }
 const softs = new Map<string, { t: THREE.Texture; size: number; x: number }>();
@@ -65,9 +68,9 @@ export class TowScene {
   constructor(canvas: HTMLCanvasElement) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.18;
     this.field = new Airfield(r, this.scene); this.scene.environmentIntensity = 0.42;
-    this.scene.add(this.sky); const sun = this.sun = new THREE.DirectionalLight('#ffd9a6', 3.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; this.scene.add(sun, sun.target);
+    this.scene.add(this.sky); const sun = this.sun = new THREE.DirectionalLight('#ffd9a6', 3.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.autoUpdate = false; r.info.autoReset = false; this.scene.add(sun, sun.target);
     this.lamp.castShadow = this.flood.castShadow = false; this.scene.add(this.lamp, this.flood);
-    this.track.frustumCulled = false; this.track.visible = false; this.scene.add(this.dyn, this.plan, this.limit, this.track);
+    this.track.frustumCulled = false; this.track.visible = false; this.scene.add(this.dyn, this.plan, this.limit, this.track, this.smoke.root);
     this.gap = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0, 0, 0), V(0, 0, 0)]), new THREE.LineBasicMaterial({ color: '#ffffff', depthTest: false })); this.gap.frustumCulled = false; this.gap.renderOrder = 5; this.gap.visible = false; this.scene.add(this.gap);
   }
   load(world: TowWorld, zone: Zone | null, plan: { pose: Pose; id: string }[], name = '', site: Site = 'ramp', look: Look = 'day') {
@@ -78,7 +81,9 @@ export class TowScene {
     const walls = world.obstacles.filter(hangarWall); if (zone && walls.length === 3) { this.hangar = new Hangar(zone, walls, name); this.scene.add(this.hangar.root); this.lamp.position.copy(this.hangar.middle); this.lamp.distance = Math.hypot(zone.w, zone.d); this.lamp.intensity = 26; } else this.lamp.intensity = 0;
     // In front of the hangar line: the job's back edge lies along the front of the real buildings.
     const front = this.hangar || !zone || Math.abs(zone.z) > 1000 ? 0 : Math.min(0, zone.z - zone.d / 2 + 5), mid = this.hangar?.middle; this.flood.position.set(mid?.x ?? 0, (this.hangar?.eave ?? 8) + 1, mid ? Math.max(...walls.map(o => o.z + o.d / 2)) + 9 : front - 6);
-    this.stage = () => this.field.place(site, front, !!this.hangar, this.flood.position); this.setLook(look);
+    // Ground the job needs: every aircraft and the space, with room for the longest one to swing round.
+    const long = Math.max(0, ...world.aircraft.map(a => a.spec.length)), on = [...world.aircraft.map(a => a.pose), ...(zone && Math.abs(zone.z) < 1000 ? [zone] : [])], busy = on.length ? [{ x0: Math.min(...on.map(p => p.x)) - long * 0.8, x1: Math.max(...on.map(p => p.x)) + long * 0.8, z0: Math.min(...on.map(p => p.z)) - long * 0.8, z1: Math.max(...on.map(p => p.z)) + long * 0.8 }] : [];
+    this.stage = () => { this.field.place(site, front, !!this.hangar, this.flood.position, busy, this.hangar?.box ?? null); lean(this.field.root); }; this.setLook(look);
     this.soft = this.planes.map(p => { const q = new Soft(p.a); this.dyn.add(q.mesh); return q; });
     for (const o of world.obstacles) if (!hangarWall(o)) this.dyn.add(fence(o));
     if (zone) {
@@ -87,16 +92,20 @@ export class TowScene {
       q(w, d, x, z, this.zoneFill); q(w + t, t, x, z - d / 2, this.zoneMat); q(w + t, t, x, z + d / 2, this.zoneMat); q(t, d, x - w / 2, z, this.zoneMat); q(t, d, x + w / 2, z, this.zoneMat);
     }
     this.marker = null; if (zone) { const r = Math.min(zone.w, zone.d) * (this.hangar ? 0.05 : 0.09); this.marker = new THREE.Mesh(new THREE.ConeGeometry(r, r * 2.2, 4), new THREE.MeshBasicMaterial({ color: '#2f8fe8' })); this.marker.rotation.x = Math.PI; this.markerY = Math.max(6, ...world.aircraft.map(a => a.spec.height)) + r * 1.6; if (this.hangar) this.markerY = this.hangar.eave + zone.w * 0.06 + r * 1.8; this.marker.position.set(zone.x, this.markerY, zone.z); this.dyn.add(this.marker); }
+    lean(this.dyn); if (this.hangar) lean(this.hangar.root); this.sunAt = '';
     this.setPlan(plan);
+    this.smoke.clear();
     this.plan.visible = false; this.orbit = { az: 0, el: 0, zoom: 1 }; this.update(0, 0, null, true);
+    // Shaders for things that are still hidden, such as those of the view from above, are built now and not in the middle of a tow.
+    this.renderer.compile(this.scene, this.camera);
   }
   /** Frame time is watched, and on a device that cannot keep up the picture is drawn with fewer pixels, a step at a time. Never less than one for each CSS pixel. If a step does not help, as when the phone itself caps the frame rate to save power, it is taken back and that is the end of it. */
   private pace = { sum: 0, n: 0, scale: 1, before: 0, done: false };
   private keepUp(dt: number) {
-    const p = this.pace; if (p.done || dt <= 0 || dt > 0.09) return; p.sum += dt; if (++p.n < 45) return; const mean = p.sum / p.n, full = Math.min(devicePixelRatio || 1, 2); p.sum = p.n = 0;
+    const p = this.pace; if (p.done || dt <= 0) return; p.sum += dt; if (++p.n < 45) return; const mean = p.sum / p.n, full = Math.min(devicePixelRatio || 1, 2); p.sum = p.n = 0;
     const set = (k: number) => { p.scale = k; this.renderer.setPixelRatio(full * k); this.renderer.setSize(this.size.w, this.size.h, false); };
     if (p.before && mean > p.before * 0.93) { p.done = true; set(Math.min(1, p.scale / 0.8)); return; } p.before = 0;
-    if (mean > 0.024 && full * p.scale > 1.01) { p.before = mean; set(Math.max(1 / full, p.scale * 0.8)); }
+    if (mean > 0.0205 && full * p.scale > 1.01) { p.before = mean; set(Math.max(1 / full, p.scale * 0.8)); }
   }
   private lit: Look | null = null; private stage = () => {};
   /** Morning or sunset: sky, light, lamps and wet ground change together. */
@@ -133,6 +142,9 @@ export class TowScene {
   setZone(ok: boolean) { if (this.marker) this.marker.visible = !ok; this.zoneMat?.color.set(ok ? '#7dff9a' : '#ffffff'); this.zoneFill?.color.set(ok ? '#36c26a' : '#2f79c4'); }
   /** Direct the driver by hand, for a preview or a scripted moment. `look` is in his own frame. */ act: { look?: THREE.Vector3 | null; mood?: Mood | null; thumb?: boolean } | null = null;
   get driver() { return this.tug.driver; }
+  /** Exhaust from the tug: `dark` 0 is steam, 1 is soot. */ private smoke = new Smoke(); puff(dark = 0.6, size = 1) { this.tug.place(); this.smoke.puff(this.tug.root.localToWorld(tailpipe(this.world.tug.spec).add(V(0, 0, 0.12))), dark, size); }
+  /** What the tug's instruments show. */ dash(dt: number, r: DashReading) { this.tug.dash.update(dt, r); }
+  /** Shake the tug, 0 to 1. */ set shake(v: number) { this.tug.shake = v; }
   /** Turn a point in the driver's frame into the world. */ seatFrame = (p: THREE.Vector3) => this.tug.root.localToWorld(p.clone().add(this.tug.seat));
   /** Pull the shadow map in tight around a point, for close-ups. */
   closeShadows(p: THREE.Vector3, r: number) { const c = this.sun.shadow.camera; this.sun.target.position.copy(p); this.sun.position.copy(p).addScaledVector(SUN, 110); if (c.right !== r) { c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 260; c.updateProjectionMatrix(); } }
@@ -166,7 +178,7 @@ export class TowScene {
   resize(w: number, h: number) { this.size = { w, h }; this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2) * this.pace.scale); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.fov = w < h ? 62 : 46; this.camera.updateProjectionMatrix(); }
   update(dt: number, time: number, focus: Towbar | null, snap = false) {
     this.keepUp(dt);
-    const w = this.world; for (const p of this.planes) p.update(w.bars.get(p.a.id)!.caster); this.lift += ((this.portrait ? 1 : 0) - this.lift) * (snap ? 1 : 1 - Math.exp(-dt * 3)); this.sky.intensity = this.fill + this.lift * 1.6; this.scene.environmentIntensity = this.env + this.lift * 0.35; this.brief(focus); this.tug.update(dt, time); if (this.marker) { this.marker.visible = !this.admire; this.marker.position.y = this.markerY + Math.sin(time * 2) * 0.35; this.marker.rotation.y = time * 0.8; }
+    const w = this.world; for (const p of this.planes) p.update(w.bars.get(p.a.id)!.caster); this.lift += ((this.portrait ? 1 : 0) - this.lift) * (snap ? 1 : 1 - Math.exp(-dt * 3)); this.sky.intensity = this.fill + this.lift * 1.6; this.scene.environmentIntensity = this.env + this.lift * 0.35; this.brief(focus); this.tug.update(dt, time); this.smoke.update(dt); if (this.marker) { this.marker.visible = !this.admire; this.marker.position.y = this.markerY + Math.sin(time * 2) * 0.35; this.marker.rotation.y = time * 0.8; }
     let out = 0; for (const [, m] of this.bars) { const b = m.b, near = Math.hypot(b.head.x - w.tug.body.pos.x, b.head.z - w.tug.body.pos.z) < b.spec.length + (w.obstacles.length ? 5 : 16); m.root.visible = !b.stowed && (b.hooked || near); if (m.root.visible) m.update(dt); if (m.pinShown) out = b.hooked ? b.end : b.closestRing.end; } this.tug.pinOut(out);
     this.limit.visible = !!focus; if (focus) { if (this.limitFor !== focus) { this.buildLimit(focus); this.limitFor = focus; } const tri = focus.aircraft.triangle, c = tri ? focus.eye : focus.head; this.limit.position.set(c.x, 0, c.z); this.limit.rotation.y = focus.aircraft.body.yaw; this.needle.rotation.y = tri ? -focus.limit.angle : focus.limit.angle; }
     const t = w.tug.body, a = focus?.hooked ? focus.aircraft : null, k = snap ? 1 : 1 - Math.exp(-dt * 4), o = this.orbit, hooked = !!a;
@@ -220,6 +232,17 @@ export class TowScene {
     // With a hangar about, the shadows reach over all of it, so the light inside is the same from near and far. They move in whole texels, or edges crawl.
     const e = hall && !tight ? 72 : Math.max(14, Math.min(80, this.cam.dist * 1.1)), sh = this.sun.shadow.camera, aim = this.sun.target.position.copy(this.target); if (hall && !tight) aim.z = (aim.z + hall.middle.z) / 2; const texel = sh.right * 2 / this.sun.shadow.mapSize.x, side = V(SUN.z, 0, -SUN.x).normalize(), up = side.clone().cross(SUN); for (const ax of [side, up]) { const v = aim.dot(ax); aim.addScaledVector(ax, Math.round(v / texel) * texel - v); } this.sun.position.copy(aim).addScaledVector(SUN, 130); if (Math.abs(sh.right - e) > 2) { sh.left = sh.bottom = -e; sh.right = sh.top = e; sh.near = 1; sh.far = 290; sh.updateProjectionMatrix(); }
   }
-  render() { this.renderer.render(this.scene, this.camera); }
+  /** What the last shadow picture was taken of, and how many frames ago. */ private sunAt = ''; private sunAge = 0;
+  /** The shadow picture draws everything a second time, so it is only taken when something has moved, and then on every other frame. */
+  private shade() {
+    const near = (v: number) => Math.round(v * 200), p = this.sun.target.position; let key = `${near(p.x)} ${near(p.y)} ${near(p.z)} ${this.sun.shadow.camera.right} ${this.lit}`;
+    const add = (o: THREE.Object3D) => { key += ` ${o.visible ? near(o.position.x) : ''} ${near(o.position.z)} ${near(o.rotation.y * 5)}`; }; add(this.tug.root); for (const q of this.planes) add(q.root); for (const [, b] of this.bars) add(b.root);
+    // The driver never sits quite still, so now and then it is taken anyway.
+    const every = this.pace.scale < 1 ? 3 : 2; if (++this.sunAge < every || key === this.sunAt && this.sunAge < 8) return; this.sunAge = 0; this.sunAt = key; this.sun.shadow.needsUpdate = true;
+  }
+  /** Milliseconds the last call to the graphics driver took. */ cost = 0;
+  render() { const t = performance.now(), r = this.renderer; if (!this.sunAt) this.sunAge = 9; this.shade(); r.info.reset(); r.render(this.scene, this.camera); this.cost = performance.now() - t; }
+  /** For the hidden readout. */
+  get facts() { const r = this.renderer, i = r.info, c = r.domElement; return { w: c.width, h: c.height, ratio: r.getPixelRatio(), scale: this.pace.scale, calls: i.render.calls, tris: i.render.triangles, textures: i.memory.textures, shapes: i.memory.geometries, programs: i.programs?.length ?? 0, view: this.view, look: this.lit }; }
 }
 void rubber;

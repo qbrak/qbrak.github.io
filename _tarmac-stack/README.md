@@ -65,7 +65,7 @@ This is a game. Use the aircraft's own placard and manual for real towing.
 
 ## Stack the hangar
 
-Five hangars, 3 to 7 aircraft (`STACKS` in `src/game/levels.ts`). `src/game/stacks.json` holds one proven arrangement and
+Six hangars, 3 to 7 aircraft (`STACKS` in `src/game/levels.ts`). `src/game/stacks.json` holds one proven arrangement and
 order for each, found by `scripts/stack.ts`; the tests check that every aircraft goes straight in, in that order, and that
 its tug gets out. The player is free to do it another way.
 
@@ -89,9 +89,18 @@ The readout panel folds to two lines with a tap anywhere on it, or the I key. Th
 
 Dropping the bar while the aircraft can still roll takes a one-second hold. Parked more than 10 degrees off the line of the space is not a clean tow.
 
-Sound asks for the `playback` audio session so an iPhone's silent switch does not mute it, and starts on touch release. Not tried on a real iPhone. The Falcon 900 bar length (4.4 m) is an estimate.
+Drawing speed: `src/render/lean.ts` joins small parts and shares corners after a job is loaded, the shadow picture is taken on every other frame and only when something moved, and `keepUp` lowers the resolution when frames run slow. Three quick taps on the game's name in the menu, or F, show the numbers (`src/game/readout.ts`).
+
+Sound asks for the `playback` audio session so an iPhone's silent switch does not mute it, and starts on touch release. The engine (`src/game/engine-sound.ts`) plays one pulse per power stroke, so its note is the firing rate: a 2.5 litre four in all three tugs, even in the white one, a little rough in the burgundy one and lumpy in the green one, with settings for each in `ENGINES`. The engine speeds are estimates. Real tugs have no reversing beeper, so there is none, and the clearance pips stay quiet in reverse. Not tried on a real iPhone. The Falcon 900 bar length (4.4 m) is an estimate.
 
 The Bonanza is the V-tail V35B. Its size, weights, track and tail span are published figures; the wheelbase, V angle and side profile are estimates. Its job is still stored as `shift-g36`, so finished jobs stay ticked.
+
+## Citation Encore
+
+`c56e` is the house jet of Jacob's Jet Center, the game's own jet center. `render/encore.ts` draws it, and `OWN` in `render/aircraft-mesh.ts`
+hands over to it. Size, wheelbase, track, tyres and weights are Jane's figures for the Encore. The 90 degree tow limit is the lineman's list
+figure for Citations in general: no figure for the Encore itself was found. The body shape, nose overhang, engine position and window
+places are fitted by eye.
 
 ## The airport
 
@@ -102,18 +111,58 @@ The game stands at Billings Logan (KBIL), on the Edwards Jet Center ramps. x is 
 - `render/hangar.ts` draws the hangar round the physics walls and cuts away what blocks the camera.
 - `Level.site` picks the place: `ramp`, `east1` or `east2`. `Level.look` picks `day` or `sunset`, unless the player chooses in the menu. The wet ground at sunset is only a look: grip comes from Surface.
 - Real: ground heights, land colour, runways, taxiways, roads, building outlines and the tower's height.
-- Estimated: other building heights, doors, wall colours, lamps, the fuel farm, and everything parked. Work areas are drawn level. The grass edge above the town is up to 7 m lower than life (`BRINK`) so that the town shows, and mountains past 60 km are drawn 1.6 times as tall (`LIFT`).
+- Estimated: other building heights, doors, wall colours, lamps, the fuel farm, and where planes are parked. Work areas are drawn level. The grass edge above the town is up to 7 m lower than life (`BRINK`) so that the town shows, and mountains past 60 km are drawn 1.6 times as tall (`LIFT`).
 - Scenery is not in the physics: aircraft can pass through it.
+
+## Parked planes
+
+`render/parked-planes.ts` draws every plane that is only scenery. `PARKED` lists type, paint, place and dressing (covers, ropes, cloth, cones):
+edit it to move, add or remove planes. Bodies, wings and tails come from `engine/specs.ts`, so they follow changes there. Each line
+is one draw call, all planes share one picture for paint, and their shadows are painted on the ground for the sun's direction.
+
+`Airfield.place` gets the ground a job needs and leaves out planes that would stand in it. `ParkedPlanes.clear` can also hide whole lines by name.
+Paint schemes are invented and carry no registration. Windows, cowlings and covers are fitted by eye. The Cessna 172 and Piper Archer are scenery only.
 
 ## Tug
 
 `render/tug-mesh.ts` draws every tug from its `TugSpec`: an open, slab-sided tractor in a matte sprayed liner, whose grain is painted in code.
 
-There are two tugs of the same shape, `TugSpec.style`: burgundy, and a dark green one that `styledTug` makes from the same spec with the factors in `GREEN` (more power, and pull that comes on faster, so it jerks a little). They apply to every size. The player picks on the start card or in the menu, and the choice is kept (`tarmac-tug`).
+There are three tugs of the same shape, `TugSpec.style`: burgundy; a dark green one that `styledTug` makes from the same spec with the factors in `GREEN` (more power, and pull that comes on faster, so it jerks a little); and a white one in plain smooth paint that drives exactly like the burgundy. They apply to every size. The player picks on the start card or in the menu, and the choice is kept (`tarmac-tug`).
+
+Only the burgundy tug has a tired engine (`game/engine-life.ts`). It tires while it idles for over about 40 seconds or lugs a load that will not move at full lever, coughs for 5 seconds with a hint, and dies if nobody helps. Ordinary driving puts it right. It waits while the rings are being lined up or the crew holds the tug, and time before the first touch of the lever does not count. Dead means no pull and a gentle brake; `Start engine` (key E) takes about a second. The amber engine light, on the dash and beside the camera buttons, comes on when it runs hot and blinks a code while it coughs: two flashes for idling, three for lugging. Words explain it the first two times.
+
+The engine pulls through a torque converter: `Tug.rpm` rises first and the pull follows. `Tug.load` is how hard it works, 0 to 1. Idle and governed speed are estimates (`REVS`). `render/dash.ts` is the instrument plate: oil pressure, fuel, volts and temperature, hour meter, light switch, horn button and key.
 
  `tugLayout` places the seat, wheel arches and the leaning-out view, so the driver fits and the front tyres clear at full lock at any size. The collision box is unchanged. Wheelbases are longer than before, with more steering lock, so the turning circle is the same.
 
 The hitch ring is where `Tug.hitch` says. The spring-loaded pin waits behind the ring and is hidden while the bar shows the same pin dropping in. The close cameras look down steeply enough to see the holes over the nose.
+
+## The Navy Hornet
+
+`f18` is a two-seat F/A-18D: plane 10 of the shift, a visitor parked at the end of the row in the King Air C90 and Citation 560 jobs, and in the free tow list.
+
+- Published (fas.org, F/A-18C/D): length, span, height, track, wheelbase, tail span and weights. Outlines are measured off a three-view drawing at getoutlines.com.
+- Estimated: where the wheels sit under the body, tyre sizes, fuel tanks, the 6.1 m towbar and the 75 degree tow limit. 75 degrees is how far the nose wheel steers in its high mode; no towing limit was found.
+- `render/hornet-mesh.ts` builds it, apart from the other aircraft. It joins its parts by material (about 20 draw calls) and tags them with `userData.finish` and `userData.moves`.
+- The canopy stands open while the chocks are in and shuts for the tow. That is only a look: the open canopy is not in the collision shape.
+- Markings are generic: the grey national star and NAVY, with no aircraft number or unit.
+- New spec fields any aircraft can use: `fin.pair` (two leaning fins), `strake` (wing root extension) and `pods` (tanks). They count for collisions.
+
+
+## How the planes are drawn
+
+- `engine/specs.ts` holds each body as stations (distance aft of the nose, bottom, top, width), so what you see is what collides.
+- `render/plane/` holds the shared parts: `skin.ts` (glass, doors and windows that follow the body), `gear.ts`, `engines.ts`, `parts.ts`.
+- `render/plane/types/<id>.ts` is one plane's paint, windows, gear, engines and fairings. Its `source` says what was measured and what is estimated.
+- `node scripts/planes.mjs out.jpg q400,b350 nose,gear,quarter` draws a contact sheet. Views: pov, nose, gear, quarter, tail, side, front, top.
+- Every material needs `userData.finish`, and anything that turns or hides needs `userData.moves = true`. The rest is joined by material to save draw calls.
+- After changing a body or wing, run the tests. If a hangar fails, solve it again: `scripts/run-ts.sh scripts/stack.ts src/game/stacks.json <id>`.
+
+## Looking into the main building
+
+`render/rooms.ts` shows the lobby and the line crew's room behind the ramp windows, by day and at sunset. The rooms are not built: each pane follows the line of sight to the sides of a box and reads a small sheet of flat pictures, with the desk and chairs on a plane of their own in front. It costs one draw call and about 8 MB of picture memory. Without WebP the old glass stays.
+
+`rooms-picture.ts` is taken from the walk-in lobby by `tools/lobby/rooms.mjs` in the lobby prototype, not drawn by hand. The windows repeat the measurements in `Buildings.office`: change both together.
 
 ## On the website
 

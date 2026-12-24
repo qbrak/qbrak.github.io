@@ -59,12 +59,14 @@ export const LEVELS: Level[] = [
 ];
 
 /** One aircraft pushed tail first into a space between two parked ones. `turn` starts it out on the taxi lane, side on to the space; `pull` has it nose first and pulled through instead. */
-function between(id: string, type: string, sides: [string, string], start: 'push' | 'turn' | 'pull', hookup: Approach, text: { brief: string; how: string }, spare = 1.2): Level {
+function between(id: string, type: string, sides: [string, string], start: 'push' | 'turn' | 'pull', hookup: Approach, text: { brief: string; how: string }, spare = 1.2, visitor?: string): Level {
   const s = AIRCRAFT[type], w = s.span + 2 * spare, d = s.length + 3, z = -20, front = z + d / 2, [l, r] = sides;
   // Smallest circle the nose wheel comfortably allows. A plane with a tiny tow limit starts further out.
   const R = s.wheelbase / Math.tan(s.maxTowAngle * 0.6 * Math.PI / 180);
   const at = (t: string, dir: number) => stand(t, dir * (w / 2 + 1 + AIRCRAFT[t].span / 2), front - AIRCRAFT[t].length / 2 - 1.5);
-  return lvl({ id, name: s.name, tug: tugFor(s).id, hookup, ...text, zone: { x: 0, z, w, d }, plan: [start === 'pull' ? noseIn(type, 0, z) : onStand(type, 0, z)], parked: [at(l, -1), at(r, 1)],
+  // A visitor stands one place further along the row, on the side the job never swings through.
+  const guest = visitor ? [stand(visitor, -(w / 2 + 1 + AIRCRAFT[l].span + 3 + AIRCRAFT[visitor].span / 2), front - AIRCRAFT[visitor].length / 2 - 1.5)] : [];
+  return lvl({ id, name: s.name, tug: tugFor(s).id, hookup, ...text, zone: { x: 0, z, w, d }, plan: [start === 'pull' ? noseIn(type, 0, z) : onStand(type, 0, z)], parked: [at(l, -1), at(r, 1), ...guest],
     aircraft: [{ id: 'p', type, pose: start === 'turn' ? { x: Math.max(s.length * 0.9, R * 1.05), z: front + Math.max(s.length * 1.55, R * 1.1 + s.length * 0.5), yaw: 0 } : { x: s.span * (start === 'pull' ? 0.12 : 0.25), z: front + s.length + 4, yaw: start === 'pull' ? N : -N } }] });
 }
 const shed: Zone = { x: 0, z: -22, w: 19.5, d: 15 };
@@ -72,14 +74,16 @@ const shove = 'Push gently forward. Steer the tug a little, then straighten earl
 /** The shift: hook up an aircraft, move that aircraft, then on to the next one. Both halves get harder. */
 export const SHIFT: Level[] = [
   lvl({ id: 'shift-g36', name: 'Bonanza', brief: 'Pull it back to the box on the open ramp.', how: 'First gear, lever gently to Reverse until the slack is out. The nose wheel only allows 10 degrees, so steer very little.', tug: 'open5', hookup: { back: 1.6, side: 0.25, yaw: 4, bar: 0 }, zone: { x: 4, z: -24, w: 14, d: 13 }, aircraft: [{ id: 'p', type: 'v35', pose: { x: 0, z: 10, yaw: N } }], plan: [noseIn('v35', 4, -24)] }),
-  between('shift-c90', 'c90', ['v35', 'ttx'], 'push', { back: 1.8, side: -0.3, yaw: -5, bar: 3 }, { brief: 'Push it back into the wide space between the Bonanza and the TTx.', how: shove }, 2.2),
+  between('shift-c90', 'c90', ['v35', 'ttx'], 'push', { back: 1.8, side: -0.3, yaw: -5, bar: 3 }, { brief: 'Push it back into the wide space between the Bonanza and the TTx. The Navy is visiting: mind the Hornet at the end of the row.', how: shove }, 2.2, 'f18'),
   between('shift-g58', 'g58', ['ttx', 'v35'], 'turn', { back: 2, side: -0.4, yaw: -6, bar: 5 }, { brief: 'It is out on the taxi lane. Turn it off the lane and push it in between the TTx and the Bonanza.', how: 'The nose wheel only allows 15 degrees, so make the turn wide and start it early. Then watch both wingtip tracks on the ground.' }, 1.5),
   lvl({ id: 'shift-c208', name: 'Caravan', brief: 'Push it into the hangar, tail first. The walls do not move.', how: shove, tug: 'open5', hookup: { back: 2.4, side: 0.5, yaw: 8, bar: -8 }, zone: shed, aircraft: [{ id: 'p', type: 'c208', pose: { x: 3, z: 6, yaw: -N } }], plan: [onStand('c208', 0, -22)], obstacles: hangar(shed, 7.5) }),
   between('shift-at8t', 'at8t', ['pc12', 'c208'], 'pull', { back: 3.2, side: 0.6, yaw: 9, bar: 0 }, { brief: 'This one tows on the triangle, so only the hook pivots. Pull it nose first through the space between the PC-12 and the Caravan, and stop in the box.', how: 'Pull straight before you reach the gap. The wings follow the main wheels, not the tug.' }, 2.2),
   between('shift-pc12', 'pc12', ['c208', 'p180'], 'turn', { back: 3.2, side: -0.6, yaw: -9, bar: 8 }, { brief: 'It is out on the taxi lane. Turn it off the lane and push it in between the Caravan and the Avanti.', how: swing }, 2.4),
   between('shift-b350', 'b350', ['c90', 'pc12'], 'turn', { back: 3.8, side: 0.75, yaw: 11, bar: -13 }, { brief: 'Turn it off the taxi lane and push it in between the King Air 90 and the PC-12.', how: swing }, 1.7),
-  between('shift-c560', 'c560', ['p180', 'pc12'], 'turn', { back: 4.2, side: -0.8, yaw: -12, bar: -15 }, { brief: 'Turn it off the taxi lane and push it in between the Avanti and the PC-12.', how: swing }),
+  between('shift-c560', 'c560', ['p180', 'pc12'], 'turn', { back: 4.2, side: -0.8, yaw: -12, bar: -15 }, { brief: 'Turn it off the taxi lane and push it in between the Avanti and the PC-12.', how: swing }, 1.2, 'f18'),
+  between('shift-c56e', 'c56e', ['b350', 'c560'], 'turn', { back: 4.4, side: 0.85, yaw: 12, bar: 16 }, { brief: "Jacob's own Encore, so mind the paint. Turn it off the taxi lane and push it in between the King Air 350 and the Citation 560.", how: swing }, 1.15),
   between('shift-f900', 'f900', ['c560', 'c750'], 'turn', { back: 4.8, side: 0.9, yaw: 13, bar: 18 }, { brief: 'Three engines and a drooped tailplane. Turn it off the taxi lane and push it in between the Citation 560 and the Citation X.', how: swing }),
+  between('shift-f18', 'f18', ['c560', 'f900'], 'turn', { back: 5.2, side: -0.9, yaw: -13, bar: -20 }, { brief: 'The Navy visitor is staying the night. Turn it off the taxi lane and push it in between the Citation and the Falcon.', how: 'Short wings, but the tail sticks out well behind the wheels. Swing it towards the box early and watch the tailplane.' }, 1.4),
   between('shift-q400', 'q400', ['c560', 'atr72'], 'turn', { back: 5.5, side: 1, yaw: 14, bar: 22 }, { brief: 'Turn it off the taxi lane and push it in between the Citation and the ATR.', how: swing }, 1.3),
   between('shift-glex', 'glex', ['c750', 'q400'], 'turn', { back: 6, side: -1.1, yaw: -15, bar: -25 }, { brief: 'Last one, and the most expensive. Turn it off the lane and push it in between the Citation X and the Q400.', how: swing }, 1.1),
 ];
@@ -104,6 +108,7 @@ export const STACKS: Level[] = [
   stack('stack-club', 'Club hangar', 25, 20, 7.5, ['v35', 'ttx', 'c208'], 'A Bonanza, a TTx and a Caravan. Plenty of room, any order that works.'),
   stack('stack-charter', 'Charter hangar', 27.5, 23.5, 7.5, ['pc12', 'c208', 'g58', 'v35'], 'Four in, and the Caravan has the only high wing.'),
   stack('stack-mixed', 'Mixed hangar', 30, 25.5, 7.5, ['p180', 'c560', 'c208', 'g58', 'v35'], 'Five in. Think about which one goes to the back.'),
+  stack('stack-jacob', "Jacob's hangar", 28, 25, 7.5, ['c56e', 'pc12', 'c90', 'g58', 'v35'], "The Encore is the boss's jet. Put it away with four customers, and do not scratch it."),
   stack('stack-q400', 'Under the Q400', 33.5, 37, 10, ['q400', 'pc12', 'c208', 'v35', 'ttx'], 'One big aircraft and a lot of space under its wings.'),
   stack('stack-packed', 'Full house', 37, 32, 8, ['c750', 'c560', 'p180', 'c208', 'g58', 'v35', 'ttx'], 'Seven aircraft, and hardly a metre to spare.'),
 ];

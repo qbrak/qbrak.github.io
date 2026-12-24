@@ -106,6 +106,8 @@ export class Hangar {
     const block = new Soup(), y = H + rise * 0.3; block.box(X0 + 0.25, 0, Z0 + 0.25, X0 + 0.35, y, Z1, '#000').box(X1 - 0.35, 0, Z0 + 0.25, X1 - 0.25, y, Z1, '#000').box(X0 + 0.25, 0, Z0 + 0.25, X1 - 0.25, y, Z0 + 0.35, '#000').box(X0 + 0.25, H - 0.1, Z0 + 0.25, X1 - 0.25, y, Z1, '#000');
     const dark = new THREE.Mesh(block.geometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); dark.castShadow = true; this.root.add(dark);
   }
+  /** What the wet ramp mirrors. */
+  get box() { return { x0: this.x0 - T, x1: this.x1 + T, z0: this.z0 - T, z1: this.z1, h: this.eave + (this.x1 - this.x0) / 36, open: true }; }
   /** Corner furthest from a point, for the reach of the shadows. */
   reach(p: THREE.Vector3) { return Math.hypot(Math.max(Math.abs(p.x - this.x0), Math.abs(p.x - this.x1)), Math.max(Math.abs(p.z - this.z0), Math.abs(p.z - this.z1))); }
   covers(x: number, z: number) { return x > this.x0 && x < this.x1 && z > this.z0 && z < this.z1; }

@@ -1,11 +1,22 @@
-import type { AircraftSpec } from './specs.ts';
+import type { AircraftSpec, Station } from './specs.ts';
 import { rad, v3, type V3 } from './math.ts';
 
 /**
  * Parametric airframe. One description feeds both the collision hulls and the rendered mesh, so what you
  * see is what touches. Local frame: origin on the ground between the main wheels, +X nose, +Y up, +Z right.
  */
-export interface Ring { x: number; y: number; ry: number; rz: number }
+export interface Ring { x: number; y: number; ry: number; rz: number; /** Widest point above or below y, as a share of ry. */ bulge?: number; /** 2 is an ellipse, more is boxier. */ square?: number; /** The same above the widest point, where that differs. */ crown?: number }
+const pow = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
+/** Height and sideways offset of the skin at an angle round the ring: 0 is the right side, a quarter turn is the top. */
+export function ringPoint(r: Ring, a: number): { y: number; z: number } {
+  const b = r.bulge ?? 0, e = 2 / ((Math.sin(a) > 0 ? r.crown : undefined) ?? r.square ?? 2), s = pow(Math.sin(a), e);
+  return { y: r.y + r.ry * (b + s * (s > 0 ? 1 - b : 1 + b)), z: pow(Math.cos(a), e) * r.rz };
+}
+/** The angle on the right-hand side at which the skin is at height y. */
+export function ringAngle(r: Ring, y: number): number {
+  const b = r.bulge ?? 0, k = (y - r.y) / r.ry - b, s = Math.max(-1, Math.min(1, k / (k > 0 ? 1 - b : 1 + b)));
+  return Math.asin(pow(s, ((k > 0 ? r.crown : undefined) ?? r.square ?? 2) / 2));
+}
 export interface Panel { name: string; root: Section; tip: Section }
 export interface Section { le: V3; chord: number; thick: number; up: V3 }
 export interface Part { name: string; points: V3[] }
@@ -21,20 +32,23 @@ export function sit(s: AircraftSpec, p: V3): V3 {
 }
 export const tailX = (s: AircraftSpec) => noseX(s) - s.length;
 
-export function fuselageRings(s: AircraftSpec, n = 14): Ring[] {
-  const f = s.fuselage, R = f.height / 2, W = f.width / 2, nx = noseX(s), tx = tailX(s), out: Ring[] = [];
-  if (f.profile) {
-    const st = f.profile, N = st.length;
-    // One smooth curve through the stations that never overshoots them, so the skin has no creases (Fritsch and Carlson slopes).
-    const d = (i: number, k: number) => (st[i + 1][k] - st[i][k]) / (st[i + 1][0] - st[i][0]), hs = (i: number) => st[i + 1][0] - st[i][0];
-    const slope = (i: number, k: number) => { if (i === 0) return d(0, k); if (i === N - 1) return d(N - 2, k); const a = d(i - 1, k), b = d(i, k); if (a * b <= 0) return 0; const p = 2 * hs(i) + hs(i - 1), q = hs(i) + 2 * hs(i - 1); return (p + q) / (p / a + q / b); };
-    for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < 4; j++) {
-      const u = j / 4, u2 = u * u, u3 = u2 * u, mix = (k: number) => (2 * u3 - 3 * u2 + 1) * st[i][k] + (u3 - 2 * u2 + u) * hs(i) * slope(i, k) + (3 * u2 - 2 * u3) * st[i + 1][k] + (u3 - u2) * hs(i) * slope(i + 1, k);
-      out.push({ x: nx - (st[i][0] + (st[i + 1][0] - st[i][0]) * u), y: (mix(1) + mix(2)) / 2, ry: (mix(2) - mix(1)) / 2, rz: mix(3) / 2 });
-    }
-    const l = st[st.length - 1]; out.push({ x: nx - l[0], y: (l[1] + l[2]) / 2, ry: (l[2] - l[1]) / 2, rz: l[3] / 2 });
-    return out;
+/** One smooth curve through the stations that never overshoots them, so the skin has no creases (Fritsch and Carlson slopes). x runs the way the stations do. */
+export function stationRings(stations: Station[], cuts: number): Ring[] {
+  const shaped = stations.some(q => q[4] !== undefined), st = stations.map(q => [q[0], q[1], q[2], q[3], q[4] ?? (q[1] + q[2]) / 2, q[5] ?? 2, q[6] ?? q[5] ?? 2]), N = st.length, out: Ring[] = [];
+  const ring = (x: number, v: (k: number) => number): Ring => { const y = (v(1) + v(2)) / 2, ry = (v(2) - v(1)) / 2, r: Ring = { x, y, ry, rz: v(3) / 2 }, b = Math.max(-0.8, Math.min(0.8, (v(4) - y) / ry)); if (shaped && Math.abs(b) > 1e-6) r.bulge = b; if (v(5) !== 2) r.square = v(5); if (v(6) !== v(5)) r.crown = v(6); return r; };
+  const d = (i: number, k: number) => (st[i + 1][k] - st[i][k]) / (st[i + 1][0] - st[i][0]), hs = (i: number) => st[i + 1][0] - st[i][0];
+  const slope = (i: number, k: number) => { if (i === 0) return d(0, k); if (i === N - 1) return d(N - 2, k); const a = d(i - 1, k), b = d(i, k); if (a * b <= 0) return 0; const p = 2 * hs(i) + hs(i - 1), q = hs(i) + 2 * hs(i - 1); return (p + q) / (p / a + q / b); };
+  for (let i = 0; i < N - 1; i++) for (let j = 0; j < cuts; j++) {
+    const u = j / cuts, u2 = u * u, u3 = u2 * u, mix = (k: number) => (2 * u3 - 3 * u2 + 1) * st[i][k] + (u3 - 2 * u2 + u) * hs(i) * slope(i, k) + (3 * u2 - 2 * u3) * st[i + 1][k] + (u3 - u2) * hs(i) * slope(i + 1, k);
+    out.push(ring(st[i][0] + (st[i + 1][0] - st[i][0]) * u, mix));
   }
+  out.push(ring(st[N - 1][0], k => st[N - 1][k])); return out;
+}
+
+/** `cuts` is how many rings each profile station is split into. */
+export function fuselageRings(s: AircraftSpec, n = 14, cuts = 4): Ring[] {
+  const f = s.fuselage, R = f.height / 2, W = f.width / 2, nx = noseX(s), tx = tailX(s), out: Ring[] = [];
+  if (f.profile) return stationRings(f.profile, cuts).map(r => ({ ...r, x: nx - r.x }));
   for (let i = 0; i <= n; i++) {
     const t = 1 - Math.cos((i / n) * Math.PI / 2), k = Math.pow(1 - (1 - t) ** 2, 0.6);
     out.push({ x: nx - t * f.noseLen, y: f.centreY - 0.28 * R * (1 - t) ** 2, ry: Math.max(0.02, R * k), rz: Math.max(0.02, W * k) });
@@ -48,13 +62,18 @@ export function fuselageRings(s: AircraftSpec, n = 14): Ring[] {
 
 const UP = v3(0, 1, 0);
 export function panels(s: AircraftSpec): Panel[] {
-  const out: Panel[] = [], w = s.wing, half = s.span / 2 - (w.winglet ? 0.35 : 0);
+  const out: Panel[] = [], w = s.wing, half = s.span / 2 - (w.winglet ? w.wingletOut ?? 0.35 : 0);
   const f = s.fuselage;
   for (const side of [-1, 1]) {
     const tag = side < 0 ? 'left' : 'right';
     const tipY = w.y + half * Math.tan(rad(w.dihedral)), tipX = w.rootLeX - half * Math.tan(rad(w.sweep));
     const tip: Section = { le: v3(tipX, tipY, side * half), chord: w.tipChord, thick: 0.1, up: UP };
-    out.push({ name: `${tag} wing`, root: { le: v3(w.rootLeX, w.y, 0), chord: w.rootChord, thick: 0.13, up: UP }, tip });
+    const root: Section = { le: v3(w.rootLeX, w.y, 0), chord: w.rootChord, thick: 0.13, up: UP }, k = w.kink, brk = (b: { z: number; leX: number; chord: number }, thick: number): Section => ({ le: v3(b.leX, w.y + b.z * Math.tan(rad(w.dihedral)), side * b.z), chord: b.chord, thick, up: UP }), end = w.rake ? brk(w.rake, 0.1) : tip;
+    if (k) {
+      const mid = brk(k, 0.12);
+      out.push({ name: `${tag} inner wing`, root, tip: mid }, { name: `${tag} wing`, root: mid, tip: end });
+    } else out.push({ name: `${tag} wing`, root, tip: end });
+    if (w.rake) out.push({ name: `${tag} wingtip`, root: end, tip });
     if (w.winglet) out.push({
       name: `${tag} wingtip`, root: tip,
       tip: { le: v3(tipX - w.winglet * 0.75, tipY + w.winglet, side * s.span / 2), chord: 0.55, thick: 0.08, up: v3(0, 0, side) },
@@ -75,7 +94,13 @@ export function panels(s: AircraftSpec): Panel[] {
     const z = side * s.span * 0.24, y = w.y + Math.abs(z) * Math.tan(rad(w.dihedral));
     out.push({ name: `${side < 0 ? 'left' : 'right'} strut`, root: { le: v3(w.rootLeX - 0.4, f.profile ? 1.15 : f.centreY, side * f.width * 0.4), chord: 0.28, thick: 0.3, up: UP }, tip: { le: v3(w.rootLeX - 0.45, y, z), chord: 0.28, thick: 0.3, up: UP } });
   }
+  if (s.strake) for (const side of [-1, 1]) { const k = s.strake, n = noseX(s); out.push({ name: `${side < 0 ? 'left' : 'right'} wing root`, root: { le: v3(n - k.from, k.y, 0), chord: k.to - k.from, thick: 0.03, up: UP }, tip: { le: v3(n - k.at, k.y, side * k.z), chord: k.to - k.at, thick: 0.03, up: UP } }); }
   if (s.stab.vee) return out;
+  if (s.fin.pair) {
+    const p = s.fin.pair, a = rad(p.cant), n = noseX(s);
+    for (const side of [-1, 1]) { const up = v3(0, -side * Math.sin(a), Math.cos(a)); out.push({ name: `${side < 0 ? 'left' : 'right'} fin`, root: { le: v3(n - p.rootAt, p.base, side * p.z), chord: s.fin.rootChord, thick: 0.05, up }, tip: { le: v3(n - (s.fin.tipAt ?? p.rootAt), s.height, side * (p.z + (s.height - p.base) * Math.tan(a))), chord: s.fin.tipChord, thick: 0.05, up } }); }
+    return out;
+  }
   const top = s.fin.top ?? s.height, tail = f.profile?.[f.profile.length - 2];
   const fin = s.fin, base = tail ? (tail[1] + tail[2] * 2) / 3 : f.centreY + f.height * 0.36, h = top - base;
   const finTipLe = fin.tipAt !== undefined ? noseX(s) - fin.tipAt : tailX(s) + fin.tipChord + 0.15;
@@ -86,12 +111,14 @@ export function panels(s: AircraftSpec): Panel[] {
   return out;
 }
 
+/** Half thickness of the aerofoil at a share `u` of the chord, for a section 1 unit thick. */
+export const foil = (u: number) => 5 * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
 /** Closed aerofoil loop, starting at the trailing edge. */
 export function sectionPoints(c: Section, n = 9): V3[] {
   const top: V3[] = [], bottom: V3[] = [];
   for (let i = 0; i <= n; i++) {
     const u = (1 - Math.cos((i / n) * Math.PI)) / 2;
-    const t = 5 * c.thick * c.chord * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
+    const t = c.thick * c.chord * foil(u);
     const at = (k: number) => v3(c.le.x - u * c.chord + 0, c.le.y + c.up.y * t * k, c.le.z + c.up.z * t * k);
     top.push(at(1.15)); if (i > 0 && i < n) bottom.push(at(-0.85));
   }
@@ -99,7 +126,7 @@ export function sectionPoints(c: Section, n = 9): V3[] {
 }
 
 const ellipse = (r: Ring, n: number) => Array.from({ length: n }, (_, i) => {
-  const a = (i / n) * 2 * Math.PI; return v3(r.x, r.y + Math.sin(a) * r.ry, Math.cos(a) * r.rz);
+  const p = ringPoint(r, (i / n) * 2 * Math.PI); return v3(r.x, p.y, p.z);
 });
 
 export function mainGearX(s: AircraftSpec): number[] {
@@ -107,7 +134,7 @@ export function mainGearX(s: AircraftSpec): number[] {
 }
 
 export const propX = (s: AircraftSpec) => {
-  const e = s.engines; return e.z === 0 ? noseX(s) - 0.3 : e.pusher ? e.x - e.length / 2 - 0.18 : e.x + e.length / 2 + 0.18;
+  const e = s.engines; return e.z === 0 ? noseX(s) - (e.propAt ?? 0.3) : e.pusher ? e.x - e.length / 2 - 0.18 : e.x + e.length / 2 + 0.18;
 };
 
 /** The duct of a tail engine, from the intake lip back into the base of the fin. */
@@ -135,6 +162,7 @@ export function collisionParts(s: AircraftSpec): Part[] {
     if (side) parts.push({ name: `${tag}engine`, points: disc(e.x + e.length / 2, e.x - e.length / 2, e.r, 10) });
     if (e.prop) { const x = propX(s); parts.push({ name: `${tag}propeller`, points: disc(x - 0.08, x + 0.08, e.prop / 2, 14) }); }
   }
+  for (const q of s.pods ?? []) for (const side of q.z ? [-1, 1] : [0]) parts.push({ name: `${side < 0 ? 'left ' : side > 0 ? 'right ' : ''}${q.name}`, points: [[-0.5, 0.15], [-0.28, 1], [0.25, 1], [0.5, 0.1]].flatMap(([u, k]) => ellipse({ x: q.x + u * q.length, y: q.y, ry: q.r * k, rz: q.r * k }, 10)).map(p => v3(p.x, p.y, p.z + side * q.z)) });
   if (e.centre) parts.push({ name: 'centre engine', points: centreDuct(s).flatMap(r => ellipse(r, 10)) });
   for (const side of [-1, 1]) {
     const tag = side < 0 ? 'left' : 'right';
@@ -151,6 +179,6 @@ export interface Footprint { name: string; points: V3[] }
 export function clearanceParts(s: AircraftSpec, cuts = 4): Footprint[] {
   const flat = panels(s), names = new Set(flat.map(p => p.name)), out: Footprint[] = collisionParts(s).filter(p => !names.has(p.name));
   const mix = (a: number, b: number, t: number) => a + (b - a) * t, at = (p: Panel, t: number): Section => ({ le: v3(mix(p.root.le.x, p.tip.le.x, t), mix(p.root.le.y, p.tip.le.y, t), mix(p.root.le.z, p.tip.le.z, t)), chord: mix(p.root.chord, p.tip.chord, t), thick: mix(p.root.thick, p.tip.thick, t), up: p.root.up });
-  for (const p of flat) { const n = p.name === 'fin' ? 2 : cuts; for (let i = 0; i < n; i++) out.push({ name: p.name, points: [...sectionPoints(at(p, i / n), 3), ...sectionPoints(at(p, (i + 1) / n), 3)].map(q => sit(s, q)) }); }
+  for (const p of flat) { const n = p.name.endsWith('fin') ? 2 : cuts; for (let i = 0; i < n; i++) out.push({ name: p.name, points: [...sectionPoints(at(p, i / n), 3), ...sectionPoints(at(p, (i + 1) / n), 3)].map(q => sit(s, q)) }); }
   return out;
 }

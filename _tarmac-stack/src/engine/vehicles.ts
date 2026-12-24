@@ -60,7 +60,10 @@ const SHIFT_TIME = 0.35;
 /** How quickly full pedal builds speed, in m/s², when the pull is there to do it (estimate of a careful driver). */
 export const PICK_UP = 0.28;
 
-/** Four-wheel drive, front-wheel steering. */
+/** Engine speed at idle and held by the governor, rpm (estimates for a four-cylinder petrol tug), and how quickly the revs rise and fall, seconds. */
+export const REVS = { idle: 800, top: 2500, rise: 0.22, fall: 0.35 };
+
+/** Four-wheel drive, front-wheel steering. The engine pulls through a torque converter: the revs rise first and the pull follows. */
 export class Tug {
   readonly body: BodyState; readonly wheels: Tyre[]; readonly collider: RAPIER.Collider;
   /** -1..1 pedal. The sign is the direction of travel. */ throttle = 0;
@@ -89,6 +92,11 @@ export class Tug {
   set gear(g: Gear) { if (g !== this.inGear) { this.inGear = g; this.shift = SHIFT_TIME; } }
   /** Top speed in the current gear, in m/s. */
   get gearSpeed() { return Math.min(this.speedLimit, this.spec.maxSpeed * Math.min(1, GEARS[this.inGear].speed * this.pace)); }
+  /** 0 at idle, 1 at the governor. */ private revs = 0;
+  /** How hard the engine works, 0 to 1. */ get load() { return clamp(Math.abs(this.effort) / (this.spec.maxForce * GEARS[this.inGear].pull), 0, 1); }
+/** Engine speed between idle (0) and the governor (1). It runs ahead of the wheels, climbs with them, and sags when the tug pulls hard and hardly moves. */
+  get revShare() { const pace = clamp(Math.abs(this.forwardSpeed) / Math.max(0.1, this.gearSpeed), 0, 1); return Math.max(0.2 * pace, this.revs * (0.62 + 0.38 * pace) * (1 - 0.35 * this.load * (1 - pace))); }
+  /** The same in rpm. */ get rpm() { return REVS.idle + (REVS.top - REVS.idle) * this.revShare; }
   get mass() { return this.body.mass; }
   /** True when the drive wheels have run out of grip. */
   get spinning() { return Math.abs(this.throttle) > 0.05 && this.wheels.filter(t => t.slip > 0.98).length >= 2; }
@@ -100,7 +108,8 @@ export class Tug {
     this.shift = Math.max(0, this.shift - dt); if (this.shift > 0) this.effort = 0;
     // The pedal asks for a speed, and that speed is approached gradually however light the load is.
     // It also caps the effort, which builds with a short lag. A heavy aircraft still gets the full pull.
-    const goalSpeed = this.throttle * this.gearSpeed, idle = Math.abs(this.throttle) < 0.02 || this.brake > 0.05;
+    const foot = Math.abs(this.throttle); this.revs += (foot - this.revs) * Math.min(1, dt / (foot > this.revs ? REVS.rise / (s.response ?? 1) : REVS.fall)); const pedal = Math.sign(this.throttle) * Math.min(foot, this.revs * 1.1 + 0.04);
+    const goalSpeed = pedal * this.gearSpeed, idle = Math.abs(this.throttle) < 0.02 || this.brake > 0.05;
     // Slowing down answers quicker than speeding up, so a lever pulled back while rolling checks the tug at once.
     const slowing = goalSpeed * v < 0 && Math.abs(v) > 0.05 || Math.abs(goalSpeed) < Math.abs(v) && Math.abs(this.asked) > Math.abs(goalSpeed), quick = s.response ?? 1, step = (slowing ? Math.max(this.pickUp * quick, 0.9) : this.pickUp * quick) * dt;
     if (slowing && Math.abs(this.asked) > Math.abs(v) && this.asked * v > 0) this.asked = v;
@@ -108,7 +117,7 @@ export class Tug {
     // The driver also feeds in what it takes to keep rolling: the tug's own drag at once, the load's drag by feel.
     const slow = this.asked - v; this.trim = idle || this.shift > 0 || freewheel ? 0 : clamp(this.trim + slow * 0.9 * dt, -0.45, 0.45);
     const roll = Math.sign(this.throttle) * surface.rolling * this.mass * 9.81 * (1 + 1.2 * Math.exp(-Math.abs(v) / 0.04));
-    const want = roll + clamp(slow / (0.3 + 0.05 * this.gearSpeed) + this.trim, -1, 1) * (0.4 + 0.6 * Math.abs(this.throttle)) * Math.min(s.maxForce * GEARS[this.inGear].pull, s.power / Math.max(Math.abs(v), 0.3));
+    const want = roll + clamp(slow / (0.3 + 0.05 * this.gearSpeed) + this.trim, -1, 1) * (0.4 + 0.6 * Math.abs(pedal)) * Math.min(s.maxForce * GEARS[this.inGear].pull, s.power / Math.max(Math.abs(v), 0.3));
     const goal = freewheel || this.shift > 0 || this.brake > 0.05 || Math.abs(this.throttle) < 0.02 ? 0 : want;
     // Lifting off acts faster than pressing on, so speed settles instead of surging.
     this.effort += (goal - this.effort) * Math.min(1, dt / (goal * this.effort < 0 || Math.abs(goal) < Math.abs(this.effort) ? 0.12 : 0.45 / quick));

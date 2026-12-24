@@ -1,3 +1,4 @@
+import { ENGINES, Revs, firing, strokes } from '../src/game/engine-sound.ts';
 import { expect, test, describe } from 'vitest';
 import { GREEN, styledTug, AIRCRAFT, SURFACES, TUGS, TowWorld, clamp, collisionParts, deg, overhang, Stacker, predictPath, rad, towLoad, tugFor, tugPoseFor, type Gear, type Towbar } from '../src/engine/index.ts';
 import { Crew } from '../src/game/crew.ts';
@@ -103,7 +104,7 @@ describe('towing', () => {
     for (const r of [pull, push]) { r.tug.speedLimit = 1; r.tug.throttle = 0.8; run(r.w, 16); }
     expect(Math.abs(deg(pull.a.steer))).toBeLessThan(5); expect(Math.abs(deg(push.a.steer)) + Math.abs(deg(push.bar.tugAngle))).toBeGreaterThan(9);
   });
-  test.each([['v35', 0.8], ['pc12', 0.8], ['a20n', 0.9]])('a driver can push the %s straight back and correct an offset', async (type, speed) => {
+  test.each([['v35', 0.8], ['pc12', 0.8], ['f18', 0.8], ['a20n', 0.9]])('a driver can push the %s straight back and correct an offset', async (type, speed) => {
     const { w, a, tug, bar } = await rig(type as string, { steer: rad(6) }); tug.speedLimit = speed as number; let worst = 0;
     run(w, 40, s => {
       // Steer the way a driver does: heading error asks for bar angle, bar angle error asks for a fold at the ring.
@@ -210,4 +211,14 @@ describe('levels', () => {
   test.each(Object.keys(AIRCRAFT))('the green tug pulls %s in every gear without breaking a pin', async type => {
     for (const gear of [1, 2, 3] as Gear[]) { const w = await TowWorld.create(), spec = AIRCRAFT[type], pose = { x: 0, z: 0, yaw: 0 }, tug = styledTug(tugFor(spec), 'green'); w.setTug(tug, tugPoseFor(spec, tug, pose)); const a = w.addAircraft('p', type, pose); w.step(); w.hook(); a.parkingBrake = false; w.tug.gear = gear; run(w, 6, s => { w.tug.throttle = -Math.min(0.75, s * 0.8); }); expect(w.drainEvents().filter(e => e.type.startsWith('pin'))).toEqual([]); expect(Math.hypot(a.pose.x, a.pose.z)).toBeGreaterThan(0.2); w.dispose(); }
   });
+});
+
+describe('engine sound', () => {
+  const settle = (share: number, load: number, e = ENGINES.burgundy) => { const r = new Revs(); for (let i = 0; i < 200; i++) r.step(e, 0.05, 'running', share, load); return r.rpm; };
+  test('fires each cylinder once in two turns', () => { expect(firing(ENGINES.burgundy, 780)).toBeCloseTo(26); expect(firing({ ...ENGINES.burgundy, cylinders: 6 }, 800)).toBeCloseTo(40); });
+  test('idles, stays under the governor and drops under load', () => {
+    for (const e of Object.values(ENGINES)) { expect(settle(0, 0, e)).toBeCloseTo(e.idle, 0); expect(settle(1, 0, e)).toBeLessThanOrEqual(e.governed + 1); expect(settle(1, 1, e)).toBeLessThan(settle(1, 0, e) * 0.92); }
+  });
+  test('spins down when it dies and comes back', () => { const e = ENGINES.burgundy, r = new Revs(); r.step(e, 0.05, 'running', 0, 0); for (let i = 0; i < 60; i++) r.step(e, 0.05, 'dead', 0, 0); expect(r.rpm).toBe(0); for (let i = 0; i < 80; i++) r.step(e, 0.05, 'running', 0, 0); expect(r.rpm).toBeCloseTo(e.idle, 0); });
+  test('makes a loop without a step in it', () => { for (const e of Object.values(ENGINES)) { const d = strokes(e); expect(Math.max(...d.map(Math.abs))).toBeCloseTo(1); expect(Math.abs(d[0] - d[d.length - 1])).toBeLessThan(0.1); } });
 });
