@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { AIRCRAFT, TUGS, TowWorld, overhang, predictPath, rad, styledTug, tugPoseFor, type RigState } from '../src/engine/index.ts';
-import { LEVELS, SHIFT } from '../src/game/levels.ts';
+import { LEVELS, SHIFT, STACKS } from '../src/game/levels.ts';
 import { Coach, LESSONS, Lessons, say } from '../src/game/coach.ts';
 
 const pushes = [...SHIFT, ...LEVELS.filter(l => ['slot', 'laststand'].includes(l.id))].filter(l => Coach.off(l.aircraft[0].pose, l.plan[0]).front > 0 && !/at8t/.test(l.id));
@@ -15,6 +15,15 @@ describe('wheel hint', () => {
       act += Math.max(-0.3, Math.min(0.3, ask - act)); q = predictPath(bar, rad(spec.maxSteer) * act, 1, 0.1, 0.1, true, q).at(-1)!; top = Math.max(top, Math.abs(q.steer));
     }
     expect(top).toBeLessThan(bar.limit.max); expect(overhang(s, q.aircraft, L.zone)).toBeLessThanOrEqual(0); expect(Math.abs(Coach.off(q.aircraft, L.plan[0]).turn)).toBeLessThan(rad(8)); w.dispose();
+  });
+  test.each(STACKS.flatMap(L => L.aircraft.map((a, i) => [L.id, a.type, L, i] as const)))('%s, %s: it leads to the place in the plan without a swing', async (_, type, L, i) => {
+    const a = L.aircraft[i], s = AIRCRAFT[type], w = await TowWorld.create(), spec = styledTug(TUGS[L.tug], 'burgundy'), to = L.plan[i]; w.setTug(spec, tugPoseFor(s, spec, a.pose, 0, 1)); w.addAircraft('p', type, a.pose); for (let k = 0; k < 60; k++) w.step(); w.hook();
+    const bar = w.bars.get('p')!; let q: RigState = { aircraft: a.pose, steer: 0, tugYaw: w.tug.body.yaw }, act = 0, top = 0, wave = 0; const asked: number[] = [];
+    for (let m = 0; m < 200 && Coach.off(q.aircraft, to).front > 0.05; m += 0.1) {
+      asked.push(Coach.wheel(bar, predictPath(bar, rad(spec.maxSteer) * act, 1, 0.3, 0.1, true, q).at(-1)!, to)); const ask = asked[Math.max(0, asked.length - 4)];
+      act += Math.max(-0.3, Math.min(0.3, ask - act)); q = predictPath(bar, rad(spec.maxSteer) * act, 1, 0.1, 0.1, true, q).at(-1)!; top = Math.max(top, Math.abs(q.steer)); const o = Coach.off(q.aircraft, to); if (o.front < 12) wave = Math.max(wave, Math.abs(o.turn));
+    }
+    const e = Coach.off(q.aircraft, to); expect(e.front).toBeLessThan(0.06); expect(top).toBeLessThan(bar.limit.max); expect(Math.abs(e.left)).toBeLessThan(0.3); expect(wave).toBeLessThan(rad(6)); w.dispose();
   });
   test('words', () => { expect([0.01, 0.1, -0.5, 1].map(say)).toEqual(['Wheel straight', 'Wheel a little left', 'Wheel right', 'Wheel hard left']); });
 });

@@ -2,7 +2,7 @@ import type { Details } from './details.ts';
 import type { Cabin } from './inside.ts';
 import type { Fan, NacelleStation, Prop } from './engines.ts';
 import type { MainLeg, NoseLeg } from './gear.ts';
-import type { Door, Pane, Row } from './skin.ts';
+import type { Door, Louvres, Pane, Row } from './skin.ts';
 
 /** A stripe along the side. y and h are [front, back] heights and widths in metres; `ease` above 1 keeps it level and lifts it late. */
 export interface Stripe { color: string; from: number; to: number; y: [number, number]; h: [number, number]; ease?: number }
@@ -16,9 +16,10 @@ export interface Look {
   /** Where the shapes come from, and what is estimated. */ source?: string;
   base: string; belly: string; stripe: string; tail: string;
   /** Height of the paint line under the body and where it starts, sweeping up from the keel. */ bellyLine?: { y: number; from: number; full: number; to?: number };
+  /** Exhaust soot on the body: metres aft where it starts, its length, height above the ground, width, how far it climbs, and the side if only one (1 is right). */ soot?: { d: number; len: number; y: number; h: number; rise?: number; side?: 1 | -1 }[];
   stripes?: Stripe[]; /** Matt panel ahead of the windshield: from, to, width. */ glare?: { from: number; to: number; w: number; color?: string };
   /** Nose cone in another colour, up to this distance. */ radome?: { to: number; color: string };
-  /** Windshield and side windows, front to back. */ panes: Pane[]; rim?: string; cabin?: Row[]; frame?: string; doors?: Door[];
+  /** Windshield and side windows, front to back. */ panes: Pane[]; rim?: string; cabin?: Row[]; louvres?: Louvres; frame?: string; doors?: Door[];
   nose?: NoseLeg; main?: MainLeg; prop?: Prop; nacelle?: NacelleStation[]; nacelleColor?: string; /** Second colour on top of the nacelle, down to this height at the front and back, about the engine's centre, with a line below it. */ nacelleTop?: { color: string; y: [number, number]; line?: string }; fan?: Fan;
   /** Leading edges: rubber boots or bare metal. */ edges?: { wing?: 'boot' | 'metal'; tail?: 'boot' | 'metal'; from?: number; depth?: number }; wingColor?: string; /** Winglets. */ tipColor?: string; stabColor?: string;
   /** Fillet ahead of the fin: where it starts on the roof, and how far up the fin it ends (0 to 1). */ dorsal?: { from: number; up: number; /** 1 rises straight, more stays low and lifts late (default 1.8). */ ease?: number; color?: string; /** Its top edge as [distance aft of the nose, height] points, front to back, for a long low strake. Replaces the plain curve and blends into the sides of the fin. */ line?: [d: number, y: number][] };

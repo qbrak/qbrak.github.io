@@ -3,7 +3,7 @@ import type { AircraftSpec } from './specs.ts';
 import { collisionParts, noseX } from './airframe.ts';
 import type { Pose } from './vehicles.ts';
 
-export interface Zone { x: number; z: number; w: number; d: number }
+export interface Zone { x: number; z: number; w: number; d: number; /** Tie-downs to stand on, in place of the painted box: for each spot the middles of its two wing holes and its tail hole. */ ties?: { x: number; z: number }[][] }
 const cache = new Map<string, { x: number; z: number }[]>();
 /** Outline of an aircraft seen from above, as a convex polygon in local coordinates. */
 export function planHull(spec: AircraftSpec) {

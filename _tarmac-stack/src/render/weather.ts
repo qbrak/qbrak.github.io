@@ -140,7 +140,7 @@ export class Weather {
   }
   /** The player's own weather, put by for as long as the training wants a dry morning. */ private aside: Kept | null = null;
   /** Hold a fine October morning, or bring the real weather back as it was. */
-  still(on: boolean) { if (on) { this.aside ??= this.save(); this.load({ ...this.aside, day: SEASONS.autumn, hour: 10, kind: 'fair', rate: 0, auto: false, wet: 0, land: 0, ramp: 0, ice: 0 }); this.step(0); } else if (this.aside) { const k = this.aside; this.aside = null; this.load(k); this.step(0); } }
+  still(on: boolean, hour = 10) { if (on) { this.aside ??= this.save(); this.load({ ...this.aside, day: SEASONS.autumn, hour, kind: 'fair', rate: 0, auto: false, wet: 0, land: 0, ramp: 0, ice: 0 }); this.step(0); } else if (this.aside) { const k = this.aside; this.aside = null; this.load(k); this.step(0); } }
   save(): Kept { if (this.aside) return this.aside; const a = this.air; return { v: 2, day: a.day, hour: a.hour, kind: this.then, rate: this.rate, auto: this.auto, wet: a.wet, land: a.snowLand, ramp: a.snowRamp, ice: a.ice }; }
   load(k: Kept) {
     if (![k.day, k.hour, k.rate, k.wet, k.land, k.ramp, k.ice].every(Number.isFinite) || !SKIES[k.kind]) return; const a = this.air; a.day = clamp(Math.round(k.day), 1, 365); a.hour = clamp(k.hour, 0, 23.99); this.rate = (k.v ?? 1) < 2 && k.rate === 1 ? 0.4 : clamp(k.rate, 0, 10); this.auto = !!k.auto; this.settle(k.kind); this.left = this.hold(k.kind); a.wet = clamp(k.wet); a.snowLand = clamp(k.land); a.snowRamp = clamp(k.ramp); a.ice = clamp(k.ice);

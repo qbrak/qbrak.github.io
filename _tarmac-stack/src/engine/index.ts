@@ -8,3 +8,6 @@ export * from './zone.ts';
 export * from './predict.ts';
 export * from './stack.ts';
 export * from './door.ts';
+export * from './cart.ts';
+export * from './apron.ts';
+export { START } from './body.ts';

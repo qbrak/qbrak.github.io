@@ -24,9 +24,9 @@ const HOURS: [number, C3, C3, C3, C3, C3, C3][] = [
 const CLOUD: [number, C3, C3, C3, C3][] = [
   [-18, [0.0108, 0.0112, 0.0135], [0.0058, 0.0061, 0.0078], [0, 0, 0], [0, 0, 0]],
   [-9, [0.019, 0.020, 0.032], [0.010, 0.011, 0.019], [0.06, 0.012, 0.016], [0.012, 0.006, 0.014]],
-  [-5, [0.05, 0.042, 0.10], [0.026, 0.026, 0.064], [0.62, 0.09, 0.07], [0.13, 0.04, 0.10]],
-  [-2.5, [0.11, 0.075, 0.17], [0.045, 0.045, 0.115], [1.05, 0.22, 0.10], [0.42, 0.13, 0.22]],
-  [0.5, [0.36, 0.24, 0.30], [0.095, 0.095, 0.19], [1.15, 0.46, 0.17], [0.52, 0.24, 0.24]],
+  [-5, [0.05, 0.042, 0.10], [0.026, 0.026, 0.064], [0.62, 0.09, 0.07], [0.13, 0.05, 0.08]],
+  [-2.5, [0.11, 0.075, 0.17], [0.045, 0.045, 0.115], [1.05, 0.22, 0.10], [0.46, 0.20, 0.17]],
+  [0.5, [0.36, 0.24, 0.30], [0.095, 0.095, 0.19], [1.15, 0.46, 0.17], [0.54, 0.28, 0.21]],
   [5, [0.86, 0.66, 0.50], [0.27, 0.28, 0.37], [0.42, 0.22, 0.08], [0.10, 0.05, 0.03]],
   [15, [0.97, 0.90, 0.81], [0.47, 0.51, 0.59], [0.06, 0.04, 0.01], [0, 0, 0]],
   [30, [0.98, 0.98, 0.97], [0.56, 0.61, 0.69], [0, 0, 0], [0, 0, 0]],
@@ -35,7 +35,7 @@ const CLOUD: [number, C3, C3, C3, C3][] = [
 /** Sunlight on things: colour and strength. Moonlight takes over well after sunset. */
 const SUNLIGHT: [number, C3, C3][] = [[-5.5, [1, 0.10, 0.10], [0, 0, 0]], [-3, [1, 0.12, 0.09], [0.55, 0, 0]], [0, [1, 0.17, 0.06], [1.5, 0, 0]], [4, [1, 0.36, 0.13], [2.5, 0, 0]], [10, [1, 0.55, 0.27], [3.1, 0, 0]], [27, [1, 0.70, 0.39], [3.4, 0, 0]], [60, [1, 0.85, 0.65], [3.8, 0, 0]]];
 /** Light from the whole sky and off the ground, its strength, and how much of the reflected sky is used. */
-const FILL: [number, C3, C3, C3][] = [[-14, [0.225, 0.235, 0.31], [0.105, 0.10, 0.105], [1.0, 5.5, 0]], [-6, [0.29, 0.30, 0.46], [0.125, 0.11, 0.14], [1.1, 2.5, 0]], [-2, [0.44, 0.43, 0.57], [0.125, 0.095, 0.115], [1.6, 1.4, 0]], [4, [0.52, 0.56, 0.72], [0.23, 0.19, 0.16], [1.25, 0.75, 0]], [14, [0.55, 0.69, 0.85], [0.27, 0.22, 0.16], [1.0, 0.45, 0]], [60, [0.58, 0.72, 0.86], [0.29, 0.24, 0.17], [1.0, 0.42, 0]]];
+const FILL: [number, C3, C3, C3][] = [[-14, [0.225, 0.235, 0.31], [0.105, 0.10, 0.105], [1.0, 5.5, 0]], [-6, [0.29, 0.30, 0.46], [0.125, 0.11, 0.14], [1.1, 2.5, 0]], [-2, [0.50, 0.43, 0.49], [0.125, 0.10, 0.095], [1.6, 1.4, 0]], [4, [0.58, 0.55, 0.62], [0.24, 0.19, 0.145], [1.25, 0.75, 0]], [14, [0.55, 0.69, 0.85], [0.27, 0.22, 0.16], [1.0, 0.45, 0]], [60, [0.58, 0.72, 0.86], [0.29, 0.24, 0.17], [1.0, 0.42, 0]]];
 function read<T extends [number, ...C3[]]>(table: T[], at: number, out: THREE.Color[]) {
   let i = 0; while (i < table.length - 2 && at > table[i + 1][0]) i++; const a = table[i], b = table[i + 1], t = Math.min(1, Math.max(0, (at - a[0]) / (b[0] - a[0])));
   out.forEach((c, k) => { const p = a[k + 1] as C3, q = b[k + 1] as C3; c.setRGB(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t); });
@@ -79,7 +79,7 @@ vec4 cloudLayer(vec3 v, sampler2D n) {
   // By day light falls on them from above and the thick parts are grey below. Near sunset it comes in underneath, and it is the thin edges and hollows that burn.
   float low = fall(9., -1., degrees(asin(clamp(sunD.y, -1., 1.)))), w = smoothstep(-.25, 1., g);
   vec3 day = mix(cLit, cShade, clamp(thick * .75 + dark * .5 - relief * .55, 0., 1.)) * (1. - .76 * dark) * mix(vec3(1.), vec3(.84, .94, 1.06), dark), base = mix(cShade * 1.15, cShade * .7, thick);
-  float lick = clamp(1.05 - thick * .95 + relief * .7, 0., 1.4); float near = w * w * exp(-v.y * 2.1); vec3 ember = mix(vec3(1.12, .55, 1.05), vec3(1., 1.05, .55), smoothstep(-.1, .9, g) * exp(-v.y * .9));
+  float lick = clamp(1.05 - thick * .95 + relief * .7, 0., 1.4); float near = w * w * exp(-v.y * 2.1); vec3 ember = mix(vec3(1.10, .78, .86), vec3(1., 1.05, .55), smoothstep(-.1, .9, g) * exp(-v.y * .9));
   vec3 fire = base + cPink * ember * lick * (.55 + .55 * w) + (cHot * lick * lick * near + vec3(1., .62, .16) * dot(cHot, vec3(.33)) * smoothstep(.45, 1.2, lick) * near * near * near) * 1.05; fire = mix(fire, base * (1. - .6 * dark) * vec3(.80, .95, 1.08), smoothstep(.38, .85, dark));
   // Rain moving off a low sun: the thin parts and the sides that face it turn gold against blue grey.
   if (gold > .003) { float sunny = clamp(.75 - thick * .8 + relief * 1.1, 0., 1.) * (.45 + .55 * exp(-v.y * 2.5)) * smoothstep(.32, .62, texture2D(n, p * vec2(.09, .16) + .55).b); day = mix(day * mix(vec3(1.), vec3(.78, .90, 1.04), gold), vec3(1.05, .82, .50) * dot(cLit, vec3(.38)), gold * sunny); }
@@ -173,9 +173,9 @@ const WIDE = 1536, TALL = 384, STRIPS = 16;
 
 /** The dome of the sky. */
 export class SkyDome {
-  readonly mesh: THREE.Mesh; private painter: SkyPainter; private pm: THREE.PMREMGenerator; private box = new THREE.Scene(); private shot: THREE.WebGLRenderTarget | null = null; private key: number[] = []; private since = 99; private bright = 1;
-  constructor(renderer: THREE.WebGLRenderer, noise: THREE.Texture) {
-    const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...HEAVEN, ...PICTURE, n: { value: noise } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position.z=gl_Position.w*.999999;}',
+  readonly mesh: THREE.Mesh; private painter: SkyPainter; private pm: THREE.PMREMGenerator; private box = new THREE.Scene(); private key: number[] = []; private since = 99; /** The last two pictures of the sky, newest first, and how bright the sky was in each. */ private shots: { t: THREE.WebGLRenderTarget; bright: number }[] = []; /** What is shown: the older picture turning into the newer. */ private shown: THREE.WebGLRenderTarget | null = null; private blend = 1; private mixed = [-1, -1]; private mixer = new Mixer();
+  constructor(private renderer: THREE.WebGLRenderer, noise: THREE.Texture) {
+    const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...HEAVEN, ...PICTURE, n: { value: noise } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix)*mat3(modelMatrix))*vec4(position,1.);gl_Position.z=gl_Position.w*.999999;}',
       fragmentShader: `varying vec3 d;uniform sampler2D n;${COLOURS}${LOOKUP}
 float hash3(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 vec3 look(vec3 v) { vec4 pic = skyPic(v); vec3 c = vec3(0.); float h = max(v.y, 0.), through = pic.a;
@@ -189,8 +189,6 @@ void main(){vec3 v=normalize(d);vec3 c=look(v);if(v.y<0.)c=mix(c,cShade*vec3(.5,
     this.box.add(new THREE.Mesh(this.mesh.geometry, m)); this.pm = new THREE.PMREMGenerator(renderer);
   }
   /** Go on with the picture of the sky, or paint all of it `now`. */ paint(now: boolean) { this.painter.step(now); }
-  /** How much brighter the sky has become since the last reflections were taken. It keeps them in step between two takes. */
-  get gain() { return Math.min(1.6, Math.max(0.5, this.glow() / this.bright)); }
   /** Roughly how much light the whole sky gives, clouds and what is rolling in included. */
   private glow() {
     const H = HEAVEN, a = AIR, here = 1 - step(-6, 6, a.front), dark = mix(a.dark, a.darkIn, here), thick = step(0.6, 1, mix(a.cover, a.coverIn, here)), clear = luma(H.skyUp.value) + luma(H.skyMid.value) + luma(H.skyLow.value);
@@ -198,12 +196,33 @@ void main(){vec3 v=normalize(d);vec3 c=look(v);if(v.y<0.)c=mix(c,cShade*vec3(.5,
   }
   /**
    * Reflections and fill light come from this same sky. They are taken again when it has changed enough to see, at most every
-   * two and a half seconds, or twice as often while a front passes overhead, and small, since it costs a few milliseconds. `gain` covers the time between. Returns the new picture, or null when the old one still holds.
+   * two and a half seconds, or twice as often while a front passes overhead, and small, since it costs a few milliseconds. A new picture fades in over `FADE` seconds, and both follow the brightness of the sky until the next, or the light on everything would change in
+   * jumps. Returns the picture to use if it has changed since the last call, or null.
    */
   reflect(dt: number, now = false): THREE.Texture | null {
-    this.since += dt; if (!now && (this.since < (AIR.front < 7 && AIR.front > -9 ? 1.2 : 2.5) || AIR.flash > 0.02)) return null; const H = HEAVEN, k = [Math.cbrt(luma(H.skyUp.value)) * 4, Math.cbrt(luma(H.skyLow.value)) * 4, H.skyLow.value.r - H.skyLow.value.b, H.sunD.value.x * 1.5, H.sunD.value.z * 1.5, H.sunD.value.y * 3, AIR.cover, AIR.dark, AIR.front < 19 ? Math.max(-12, Math.min(12, AIR.front)) / 7 : 0, AIR.coverIn, H.mist.value.x, AIR.smoke, luma(H.glowB.value) * 3];
-    if (!now && k.every((v, i) => Math.abs(v - this.key[i]) < 0.09)) return null;
-    this.key = k; this.since = 0; this.bright = this.glow(); const f = H.boltV.value.z; H.boltV.value.z = 0; const t = this.pm.fromScene(this.box, 0.03, 0.1, 100, { size: 64 } as object); H.boltV.value.z = f; this.shot?.dispose(); this.shot = t; return t.texture;
+    this.since += dt; this.blend = Math.min(1, this.blend + dt / FADE); this.take(now); const [a, b = a] = this.shots, glow = this.glow(), k = this.blend, of = (s: typeof a) => Math.min(1.6, Math.max(0.5, glow / s.bright)), ka = of(a) * k, kb = of(b) * (1 - k);
+    if (!now && Math.abs(ka - this.mixed[0]) + Math.abs(kb - this.mixed[1]) < 0.001) return null; this.mixed = [ka, kb];
+    this.shown ??= this.mixer.like(a.t); this.mixer.draw(this.renderer, this.shown, a.t.texture, ka, b.t.texture, kb); return this.shown.texture;
+  }
+  /** Take a new picture of the sky if it is time. */
+  private take(now: boolean) {
+    if (!now && (this.since < (AIR.front < 7 && AIR.front > -9 ? 1.2 : 2.5) || AIR.flash > 0.02)) return; const H = HEAVEN, k = [Math.cbrt(luma(H.skyUp.value)) * 4, Math.cbrt(luma(H.skyLow.value)) * 4, H.skyLow.value.r - H.skyLow.value.b, H.sunD.value.x * 1.5, H.sunD.value.z * 1.5, H.sunD.value.y * 3, AIR.cover, AIR.dark, AIR.front < 19 ? Math.max(-12, Math.min(12, AIR.front)) / 7 : 0, AIR.coverIn, H.mist.value.x, AIR.smoke, luma(H.glowB.value) * 3];
+    if (!now && k.every((v, i) => Math.abs(v - this.key[i]) < 0.09)) return;
+    this.key = k; this.since = 0; const f = H.boltV.value.z; H.boltV.value.z = 0; const t = this.pm.fromScene(this.box, 0.03, 0.1, 100, { size: 64 } as object); H.boltV.value.z = f; this.shots.unshift({ t, bright: this.glow() }); while (this.shots.length > 2) this.shots.pop()!.t.dispose(); this.blend = now ? 1 : 0;
+  }
+}
+/** Seconds in which new reflections replace the old. Shorter than the least time between two takes. */
+const FADE = 1.15;
+/** Adds up two pictures of the surroundings, each with its own strength. They are laid out alike, so it goes pixel by pixel. */
+class Mixer {
+  private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private of = { a: { value: null as THREE.Texture | null }, b: { value: null as THREE.Texture | null }, k: { value: new THREE.Vector2() } };
+  private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: this.of, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: 'uniform sampler2D a,b;uniform vec2 k;void main(){ivec2 p=ivec2(gl_FragCoord.xy);gl_FragColor=vec4(texelFetch(a,p,0).rgb*k.x+texelFetch(b,p,0).rgb*k.y,1.);}' }));
+  constructor() { this.quad.frustumCulled = false; }
+  /** An empty picture that three.js reads the way it reads `t`. */
+  like(t: THREE.WebGLRenderTarget) { const s = t.texture, o = new THREE.WebGLRenderTarget(t.width, t.height, { type: s.type, magFilter: s.magFilter, minFilter: s.minFilter, generateMipmaps: false, depthBuffer: false }); Object.assign(o.texture, { mapping: s.mapping, format: s.format, colorSpace: s.colorSpace, name: s.name }); return o; }
+  draw(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget, a: THREE.Texture, ka: number, b: THREE.Texture, kb: number) {
+    const was = r.getRenderTarget(); this.of.a.value = a; this.of.b.value = b; this.of.k.value.set(ka, kb); r.setRenderTarget(to); r.render(this.quad, this.cam); r.setRenderTarget(was);
   }
 }
 

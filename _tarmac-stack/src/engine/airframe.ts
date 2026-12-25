@@ -62,6 +62,7 @@ export function fuselageRings(s: AircraftSpec, n = 14, cuts = 4): Ring[] {
 
 const UP = v3(0, 1, 0);
 export function panels(s: AircraftSpec): Panel[] {
+  if (s.cart) return [];
   const out: Panel[] = [], w = s.wing, half = s.span / 2 - (w.winglet ? w.wingletOut ?? 0.35 : 0);
   const f = s.fuselage;
   for (const side of [-1, 1]) {
@@ -145,6 +146,7 @@ export function centreDuct(s: AircraftSpec): Ring[] {
 
 /** Convex pieces for collision, each named so the game can say what hit what. */
 export function collisionParts(s: AircraftSpec): Part[] {
+  if (s.cart) return s.cart.map(b => ({ name: b.name, points: [0, 1, 2, 3, 4, 5, 6, 7].map(i => v3((i & 1 ? b.to : b.from)[0], (i & 2 ? b.to : b.from)[1], (i & 4 ? b.to : b.from)[2])) }));
   const rings = fuselageRings(s, 6), parts: Part[] = [], n = rings.length - 1, chunks = s.fuselage.profile ? 6 : 0;
   if (chunks) for (let i = 0; i < chunks; i++) {
     const a = Math.round(i * n / chunks), b = Math.round((i + 1) * n / chunks);

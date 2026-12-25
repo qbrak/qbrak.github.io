@@ -23,7 +23,7 @@ export const ENGINES: Record<TugStyle, EngineSound> = {
 };
 /** The airliner tractor has a large diesel (estimate). */
 const DIESEL: EngineSound = { cylinders: 6, idle: 600, governed: 2000, sag: 0.10, up: 0.30, down: 0.35, lump: 0.3, hunt: 0.008, pipe: [75, 180], loud: 1.2 };
-export const engineOf = (s: TugSpec): EngineSound => (s.id === 'tmx450' ? DIESEL : ENGINES[s.style ?? 'burgundy']);
+export const engineOf = (s: TugSpec): EngineSound => (s.id === 'tmx450' || s.id === 'loader' ? DIESEL : ENGINES[s.style ?? 'burgundy']);
 /** Power strokes per second. */
 export const firing = (e: EngineSound, rpm: number) => rpm / 60 * e.cylinders / 2;
 

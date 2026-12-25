@@ -1,0 +1,270 @@
+/* Everything drawn over the 3D view. One look: the signs of Jacob's Jet Center, dark green with a thin cream line inside the edge.
+   Green is there to use, cream is the thing to do now, red stops. */
+:root {
+  color-scheme: light;
+  --green: #1f5e4a; --deep: #164536; --cream: #ece8d8; --ink: #1b2320; --soft: #56605a; --red: #b8321f; --amber: #f0a92a;
+  --text: Overpass, "Segoe UI", system-ui, sans-serif; --name: "Sorts Mill Goudy", Georgia, serif;
+  /* Notch, home bar and rounded corners. */
+  --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+  --edge: 12px; --base: max(14px, calc(var(--sb) + 4px));
+  /* Control sizes: the steering width, the lever height and the height of a button. */
+  --steer: min(290px, calc(100vw - 112px)); --lever: 186px; --tap: 50px;
+}
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--green); color: var(--ink); font: 16px/1.35 var(--text); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-text-size-adjust: 100%; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+p, h1, h2 { margin: 0; }
+h1, h2 { font-family: var(--name); font-weight: 400; line-height: 1.05; }
+
+/* A sign: colour to the edge, a thin line just inside it, a dark rim. */
+button, .tagged, #toast, #goal, #mil, #more, #radio, #keys { --face: var(--green); --line: var(--cream); background: var(--face); color: var(--line); border: 0; border-radius: 6px; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 2px var(--face), inset 0 0 0 3.5px var(--line); }
+button { font: 700 17px/1.1 var(--text); min-height: 46px; padding: 3px 14px 0; cursor: pointer; }
+button:active { --face: var(--deep); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+button:disabled { opacity: .5; cursor: default; }
+
+/* ---------- While driving ---------- */
+#hud > * { position: fixed; }
+.face #hud { visibility: hidden; }
+#menu { left: calc(var(--sl) + var(--edge)); top: calc(var(--st) + 6px); width: 50px; height: 50px; padding: 0; background: none; box-shadow: none; }
+#menu svg { width: 50px; height: 50px; display: block; }
+#corner { right: calc(var(--sr) + var(--edge)); top: calc(var(--st) + 8px); display: grid; gap: 8px; justify-items: end; }
+#mil { --face: var(--ink); --line: #6d6a5c; width: 50px; height: 40px; display: grid; place-items: center; }
+#mil.lit { --line: var(--amber); }
+
+/* The middle of the top edge: tow angle, then one line of words. Never two messages at once. */
+#mid { z-index: 1; left: 50%; transform: translateX(-50%); top: calc(var(--st) + 6px); width: min(440px, calc(100vw - 24px - var(--sl) - var(--sr))); display: grid; justify-items: center; gap: 4px; pointer-events: none; }
+#tow { pointer-events: auto; display: grid; justify-items: center; padding: 0; background: none; box-shadow: none; font-size: 15px; position: relative; }
+#turn { background: var(--ink); color: var(--cream); border-radius: 6px; padding: 5px 11px 2px; white-space: nowrap; }
+#turn b { font-size: 21px; line-height: 1; } #turn small { font-size: 14px; font-weight: 600; margin-left: 4px; opacity: .85; }
+.near #turn { background: var(--amber); color: var(--ink); } .over #turn { background: var(--red); color: #fff; }
+#arc { display: block; margin-top: -4px; overflow: visible; }
+#more { display: none; font-size: 14px; font-weight: 600; padding: 7px 12px 5px; white-space: nowrap; margin-top: 2px; }
+#tow[aria-expanded=true] #more { display: block; }
+#goal, #toast { font-weight: 600; text-align: center; padding: 9px 14px 7px; max-width: 100%; text-wrap: balance; transition: opacity .3s; }
+#goal:empty, #goal.rest { opacity: 0; }
+#toast { --face: var(--cream); --line: var(--green); color: var(--ink); display: none; }
+#toast.on { display: block; animation: arrive .2s; } #toast.on.bad { --face: var(--red); --line: var(--cream); color: #fff; }
+#mid:has(#toast.on) #goal { display: none; }
+@keyframes arrive { from { opacity: 0; transform: translateY(-6px); } }
+
+/* Small tags that sit in the view, where the thing itself is. */
+.tagged { left: 0; top: 0; display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 16px; padding: 6px 10px 4px; white-space: nowrap; pointer-events: none; will-change: transform; }
+.tagged span { font-size: 14px; font-weight: 600; } .tagged span:empty { display: none; } #box svg { margin-top: -2px; }
+#gap.warn { --face: var(--amber); --line: var(--ink); } #gap.bad { --face: var(--red); --line: #fff; }
+
+/* Left thumb. The rows keep their places when a button comes or goes. */
+#left { left: calc(var(--sl) + var(--edge)); bottom: var(--base); width: var(--steer); display: grid; gap: 10px; pointer-events: none; }
+#left > * > *, #steer { pointer-events: auto; }
+#eyes { display: flex; gap: 6px; position: relative; min-height: 46px; } #eyes > button { width: 46px; padding: 0; display: grid; place-items: center; }
+#eyes > #getup { width: auto; padding: 3px 12px 0; white-space: nowrap; } #cams:not([hidden]) + #getup { display: none; }
+#cams { display: flex; gap: 6px; } #cams button { min-width: 46px; padding: 3px 9px 0; font-size: 16px; } #cams button[aria-pressed=true] { --face: var(--cream); --line: var(--green); }
+/* A row for what is only there at times: back to the results, and the hangar door until it is open. While that moves, its button fills up. */
+#extra { display: flex; gap: 8px; } #extra:not(:has(> button:not([hidden]))) { display: none; }
+#extra button { min-height: 46px; touch-action: none; } #extra .now { --face: var(--cream); --line: var(--green); } #door:disabled { opacity: 1; } #door.moving { background: linear-gradient(#4f8a72, #4f8a72) no-repeat 0 0 / var(--open) 100% var(--green); }
+#acts { display: flex; gap: 8px; height: var(--tap); }
+#acts button { flex: 1 1 auto; height: 100%; padding: 3px 8px 0; white-space: nowrap; touch-action: none; animation: arrive .2s; max-width: 230px; }
+#acts .now { --face: var(--cream); --line: var(--green); flex-grow: 2; } #acts .alert { --face: var(--red); --line: #fff; }
+#acts .nudge { animation: nudge .5s; } @keyframes nudge { 25%, 75% { transform: scale(1.06); } 50% { transform: none; } }
+#hook.hold { background: linear-gradient(var(--red), var(--red)) no-repeat 0 0 / 0 100% var(--green); animation: hold 1s linear forwards !important; } @keyframes hold { to { background-size: 100% 100%; } }
+
+/* Right thumb. */
+#right { right: calc(var(--sr) + var(--edge)); bottom: var(--base); display: grid; gap: 10px; grid-template: "gear" "brake" "drive" / 76px; }
+#gear { grid-area: gear; justify-self: end; width: 52px; height: 52px; padding: 4px 0 0; display: grid; place-content: center; justify-items: center; line-height: 1; } #gear b { font-size: 21px; line-height: .9; } #gear small { font-size: 12px; font-weight: 600; letter-spacing: -.02em; }
+#brake { grid-area: brake; --face: var(--red); --line: #fff; height: 54px; padding: 3px 0 0; touch-action: none; } #brake:active { --face: #8f2212; }
+#drive { grid-area: drive; height: var(--lever); }
+
+/* Both sticks are a cream line with the diamond from the sign riding on it. The box to touch is larger than the line. */
+.pad { position: relative; display: grid; place-items: center; touch-action: none; cursor: grab; }
+.pad::before { content: ""; position: absolute; background: var(--cream); border-radius: 4px; box-shadow: 0 0 0 1.5px var(--ink); }
+#steer { height: 70px; } #steer::before { left: 8px; right: 8px; height: 7px; } #drive::before { top: 6px; bottom: 6px; width: 7px; }
+.pad i { width: 72px; height: 72px; position: relative; display: grid; place-items: center; }
+.pad i::before { content: ""; width: 49px; height: 49px; transform: rotate(45deg); background: var(--green); box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 4px var(--cream); }
+.pad.held i::before { background: #2f8267; }
+.pad small { position: absolute; right: calc(50% + 12px); font: 700 14px/1 var(--text); color: #fff; background: var(--ink); border-radius: 4px; padding: 5px 7px 3px; transition: opacity .6s; pointer-events: none; }
+#drive small { top: 2px; } #drive small + small { top: auto; bottom: 2px; }
+.driven .pad small { opacity: 0; }
+#keys { display: none; }
+
+/* ---------- Cards ---------- */
+.card { position: relative; background: var(--cream); border-radius: 8px; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 4px var(--cream), inset 0 0 0 5.5px var(--green); padding: 22px 20px 18px; display: grid; gap: 12px; width: 100%; }
+#job, #result { position: fixed; inset: 0; pointer-events: none; }
+.dock { position: absolute; left: calc(var(--sl) + 10px); right: calc(var(--sr) + 10px); bottom: max(10px, var(--sb)); max-width: 440px; margin: 0 auto; pointer-events: auto; }
+#result.wait .dock { pointer-events: none; }
+.card h1 { font-size: 38px; padding-right: 56px; } .badge { position: absolute; right: 16px; top: -28px; width: 66px; height: 66px; }
+#jobcount { font-weight: 600; font-size: 15px; color: var(--soft); margin-bottom: -8px; } #jobcount:empty { display: none; }
+#jobbrief { font-size: 17px; }
+#news { position: relative; display: flex; align-items: center; gap: 10px; width: calc(100% - 84px); margin-bottom: 9px; text-align: left; font-weight: 600; font-size: 16px; line-height: 1.2; padding: 7px 12px 5px 8px; }
+#news b { flex: none; background: var(--amber); color: var(--ink); border-radius: 4px; padding: 5px 7px 2px; } 
+.row { display: flex; gap: 8px; flex-wrap: wrap; } .row > * { flex: 1 1 0; white-space: nowrap; padding-inline: 8px; } .row .go { flex: 1 0 100%; min-height: 54px; font-size: 19px; }
+.card button:not(.go), #sheet button:not(.go), .card .go, #sheet .go { box-shadow: none; }
+.card .go, #sheet .go { box-shadow: inset 0 0 0 2px var(--green), inset 0 0 0 3.5px var(--cream); }
+.card button:not(.go), #sheet button:not(.go) { background: none; color: var(--green); border: 1.5px solid var(--green); }
+.tugs { display: flex; align-items: center; gap: 2px; } .tugs button { width: 44px; min-height: 44px; padding: 0; border: 0 !important; display: grid; place-items: center; flex: none; }
+.tugs i { width: 28px; height: 28px; transform: rotate(45deg) scale(.82); box-shadow: 0 0 0 1.5px var(--ink); } .tugs button[aria-pressed=true] i { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 5px var(--cream), 0 0 0 7.5px var(--green); }
+.tugsay { font-size: 15px; line-height: 1.25; margin-left: 10px; }
+#figures { display: flex; gap: 26px; } #figures b { display: block; font: 700 28px/1 var(--text); } #figures span { font-size: 15px; color: var(--soft); }
+#rows:empty { display: none; } #rows { display: grid; gap: 2px 18px; grid-template-columns: 1fr auto; font-size: 16px; } #rows b { text-align: right; color: var(--red); }
+
+/* ---------- The job board ---------- */
+#sheet { position: fixed; inset: 0; background: var(--cream); display: grid; grid-template: "head" auto "main" minmax(0, 1fr) "tabs" auto / minmax(0, 1fr); touch-action: pan-y; }
+#sheet header { grid-area: head; display: flex; align-items: center; gap: 10px; background: var(--green); color: var(--cream); padding: calc(var(--st) + 10px) calc(var(--sr) + 14px) 10px calc(var(--sl) + 14px); }
+#sheet header svg { width: 44px; height: 44px; flex: none; } #sheet header h1 { font-size: 25px; flex: 1; white-space: nowrap; }
+#sheet header button { min-height: 44px; font-size: 16px; padding-inline: 12px; } #sheet header #restart { color: var(--cream); border-color: var(--cream); } #sheet header .go { background: var(--cream); color: var(--green); box-shadow: none; }
+#sheet main { grid-area: main; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 18px calc(var(--sr) + 16px) 22px calc(var(--sl) + 16px); }
+#sheet section { display: grid; gap: 12px; max-width: 680px; margin: 0 auto; } #sheet h2 { font-size: 27px; } #sheet h2:not(:first-child) { margin-top: 12px; }
+.fine { font-size: 14px; color: var(--soft); } h2 + .fine { font-size: 16px; margin-top: -6px; }
+#tabs { grid-area: tabs; display: flex; background: var(--green); padding: 0 calc(var(--sr) + 6px) var(--sb) calc(var(--sl) + 6px); }
+#sheet #tabs button { flex: 1 1 auto; border: 0; border-radius: 0; color: var(--cream); font-size: 16px; font-weight: 600; min-height: 56px; padding: 4px 2px 0; } #sheet #tabs button[aria-selected=true] { background: var(--cream); color: var(--green); font-weight: 700; }
+.list { display: grid; } .list button { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; column-gap: 10px; text-align: left; min-height: 48px; padding: 6px 4px 3px; font-size: 17px; line-height: 1.2; }
+#sheet .list button { border: 0; border-bottom: 1px solid #1f5e4a40; border-radius: 0; color: var(--ink); } .list button span { font-size: 15px; font-weight: 400; color: var(--soft); } .list button p { grid-column: 2 / -1; font-size: 15px; font-weight: 400; color: var(--soft); padding: 2px 0 6px; }
+/* Empty diamond: to do. Half size: parked. Full: clean. */
+.list button::before { content: ""; width: 14px; height: 14px; transform: rotate(45deg); border: 1.5px solid var(--green); margin-left: 4px; } .list .parked::before { background: linear-gradient(135deg, var(--green) 50%, #0000 50%); } .list .clean::before { background: var(--green); } #hookgame::before { visibility: hidden; }
+#sheet label { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 16px; } label input, label select { grid-column: 1 / -1; width: 100%; accent-color: var(--green); min-height: 38px; margin: 0; } #sheet label.tick { align-items: center; min-height: 44px; } label.tick input { grid-column: auto; width: 28px; height: 28px; min-height: 0; }
+select { font: 16px var(--text); color: var(--ink); background: #fbf9f0; border: 1.5px solid var(--green); border-radius: 6px; min-height: 46px; padding: 0 10px; } .row.free { flex-wrap: nowrap; } .row.free select { flex: 1; } .row.free .go { flex: 0 0 auto; min-height: 46px; font-size: 17px; padding-inline: 18px; }
+
+/* ---------- Plan board, trouble, loading ---------- */
+#board, #fault { position: fixed; inset: 0; background: var(--green); z-index: 2; padding: calc(var(--st) + 8px) calc(var(--sr) + 8px) max(8px, var(--sb)) calc(var(--sl) + 8px); }
+#board .card { height: 100%; max-width: 900px; margin: 0 auto; padding: 14px; gap: 10px; grid-template-rows: auto auto minmax(0, 1fr) auto auto; } #board header { display: flex; justify-content: space-between; align-items: center; gap: 10px; } #board h1 { font-size: 27px; padding: 0; } #board .go { min-height: 44px; font-size: 17px; padding-inline: 18px; }
+#boardcv { width: 100%; height: 100%; border-radius: 6px; touch-action: none; display: block; } #blist { display: flex; flex-wrap: wrap; gap: 6px; } #blist button { display: flex; align-items: center; gap: 6px; padding: 2px 9px 0; font-size: 15px; font-weight: 600; min-height: 44px; } #blist i { width: 12px; height: 12px; transform: rotate(45deg); box-shadow: 0 0 0 1px var(--ink); margin-top: -2px; } #blist .out { border-style: dashed; } #board #blist button[aria-pressed=true] { background: var(--green); color: var(--cream); }
+#bstat { min-height: 44px; } #board .row > * { flex: 1 1 40%; font-size: 16px; }
+#fault { z-index: 3; display: grid; place-items: center; background: #16453699; overflow: auto; touch-action: pan-y; } #fault .card { max-width: 480px; } #fault h2 { font-size: 25px; } #fault .row .go { flex: 1 1 0; min-height: 46px; font-size: 17px; } #faultd { width: 100%; font: 13px/1.4 ui-monospace, Menlo, monospace; color: var(--ink); background: #fbf9f0; border: 1.5px solid var(--green); border-radius: 6px; padding: 10px; resize: none; user-select: text; -webkit-user-select: text; touch-action: pan-y; }
+#load { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 22px; background: var(--green); color: var(--cream); font: 25px/1.2 var(--name); padding: 20px; text-align: center; z-index: 1; } #load svg { width: 116px; height: 116px; }
+
+/* ---------- Shapes of screen ---------- */
+/* Upright, words with no scale above them start below the menu sign, so they can use the whole width. */
+@media (orientation: portrait) { #tow[hidden] ~ #goal, #tow[hidden] ~ #toast { margin-top: 54px; } }
+@media (max-width: 440px) { #sheet header { gap: 8px; } #sheet header h1 { font-size: 21px; } #sheet header svg { width: 38px; height: 38px; } }
+/* A short upright screen: Safari with its bars, or a small iPhone. */
+@media (orientation: portrait) and (max-height: 700px) { :root { --lever: 146px; --tap: 46px; } #left, #right { gap: 7px; } #brake { height: 48px; } #gear { width: 48px; height: 46px; } #arc { width: 140px; height: 50px; } .card { padding: 18px 18px 14px; gap: 9px; } .card h1 { font-size: 32px; } #jobbrief { font-size: 16px; line-height: 1.3; } }
+/* Sideways phone: a thumb in each bottom corner, cards beside the driver. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root { --steer: 236px; --lever: min(170px, 46vh); --tap: 46px; }
+  #left { gap: 7px; } #right { grid-template: "gear drive" auto "brake drive" auto / 70px 76px; align-items: end; column-gap: 8px; } #brake { height: 58px; } #drive { align-self: end; } #gear { justify-self: end; } #drive small { right: auto; justify-self: center; font-size: 13px; padding: 5px 5px 3px; }
+  #mid { width: min(420px, calc(100vw - 340px)); } #goal, #toast { font-size: 15px; padding: 7px 12px 5px; } #arc { width: 140px; height: 50px; }
+  .dock { left: auto; right: calc(var(--sr) + 10px); bottom: auto; top: calc((100% - var(--sb)) / 2); transform: translateY(-50%); width: 330px; } .card { padding: 16px 18px 14px; gap: 8px; } .card h1 { font-size: 30px; } #jobbrief { font-size: 15px; line-height: 1.3; } .badge { width: 54px; height: 54px; top: -16px; right: 12px; } #news { width: calc(100% - 66px); min-height: 40px; font-size: 14px; margin-bottom: 7px; } .row .go { min-height: 46px; font-size: 18px; } #figures b { font-size: 24px; } #rows { font-size: 15px; }
+  #job .row .go { flex: 2 1 0; }
+  #sheet { grid-template: "tabs head" auto "tabs main" minmax(0, 1fr) / auto minmax(0, 1fr); } #tabs { flex-direction: column; padding: 6px 0 var(--sb) calc(var(--sl) + 4px); border-right: 1.5px solid var(--deep); } #sheet #tabs button { min-height: 44px; padding: 3px 16px 0; text-align: left; flex: 1 1 0; max-height: 66px; } #sheet header { padding-left: 14px; padding-block: 6px; } #sheet main { padding-left: 18px; padding-top: 12px; } .list { grid-template-columns: 1fr 1fr; column-gap: 20px; }
+  #board .card { max-width: none; grid-template: auto auto 1fr auto / minmax(0, 1fr) 270px; } #boardcv { grid-area: 1 / 1 / 5 / 2; } #board header { grid-area: 1 / 2; } #blist { grid-area: 2 / 2; gap: 4px; } #bstat { grid-area: 3 / 2; font-size: 14px; } #board .row { grid-area: 4 / 2; gap: 5px; } #board h1 { font-size: 21px; } #blist button { font-size: 13px; padding: 2px 6px 0; min-height: 38px; } #board .row > * { font-size: 14px; min-height: 40px; }
+}
+@media (orientation: landscape) and (max-height: 380px) { #job .dock { top: calc((100% - var(--sb)) / 2 + 5px); } #job .card { padding: 10px 16px 11px; gap: 4px; } #board .card { padding: 10px 12px; gap: 6px; grid-template-columns: minmax(0, 1fr) 350px; } #blist button { min-height: 36px; } #bstat { font-size: 13px; overflow: hidden; } #board .row > * { min-height: 38px; } .dock .card { padding-block: 12px 10px; } #job .dock { width: 380px; } #job .card { gap: 5px; } #news { white-space: nowrap; width: auto; max-width: calc(100% - 66px); overflow: hidden; min-height: 44px; } #news span { overflow: hidden; text-overflow: ellipsis; } }
+/* The result card stays on a low screen however much went wrong: a smaller title, two faults to a line, and a list that scrolls if it must. */
+@media (orientation: landscape) and (max-height: 560px) { #result .dock { width: 372px; top: calc((100% - var(--sb)) / 2 + 4px); } #result .card { gap: 6px; } #verdict { font-size: 25px; padding-right: 44px; white-space: nowrap; } #result #rows { grid-template-columns: 1fr auto 1fr auto; column-gap: 8px; font-size: 13px; line-height: 1.3; max-height: calc(100vh - var(--sb) - 212px); overflow: auto; touch-action: pan-y; } #rows b:nth-of-type(odd) { margin-right: 10px; } }
+/* iPad: larger, and higher up, where thumbs are when it is held by its sides. */
+@media (min-width: 700px) and (min-height: 700px) {
+  :root { --steer: 330px; --lever: 230px; --tap: 56px; --edge: 18px; --base: max(28px, 9vh); } #menu, #menu svg { width: 60px; height: 60px; } button { font-size: 18px; } #right { grid-template-columns: 84px; } #brake { height: 64px; } #gear { width: 60px; height: 60px; } #arc { width: 210px; height: 75px; } #turn b { font-size: 26px; } #goal, #toast { font-size: 18px; } .dock { bottom: calc(var(--sb) + 28px); max-width: 520px; } .list button { min-height: 54px; }
+}
+@media (min-width: 900px) and (min-height: 700px) { .dock { margin: 0; left: auto; right: 5vw; bottom: 50%; transform: translateY(50%); width: 420px; } }
+/* Mouse and keyboard: no sticks, and the keys are listed for the first minute. */
+@media (hover: hover) and (pointer: fine) and (min-width: 800px) {
+  :root { --base: 20px; } #right, #steer { display: none; } #left { width: 400px; } #keys { display: block; right: 20px; bottom: 20px; font-size: 15px; padding: 11px 16px 9px; transition: opacity 1s; } #keys.gone { opacity: 0; }
+  /* While pushing, the steering line comes up to show where the wheel belongs: the words speak of its yellow frame. */ #steer:has(#mark:not([hidden])) { display: block; position: fixed; left: 50%; bottom: 20px; width: 330px; margin-left: -165px; }
+  #next::after, #begin::after { content: "Enter"; font-weight: 400; font-size: 14px; margin-left: 10px; opacity: .8; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #hook.hold { animation: hold 1s linear forwards !important; } }
+
+/* On foot: the walk brings its own layout (src/walk/pad.ts) and takes its colours from here. */
+.walking #hud { display: none; }
+#walk, #walkoff { --tar: #1f5e4a; --ink: #ece8d8; --sign: #f0a92a; color: var(--cream); }
+/* The same thumb control as in the tug: a cream line round it and the green diamond on it. The plates have the double edge of the others. */
+body #walk .stick { border: 4px solid var(--cream); box-shadow: 0 0 0 1.5px #16211d, inset 0 0 0 1.5px #16211d; background: #16211d2e; opacity: 1 !important; } body #walk .stick i { width: 49px; height: 49px; margin: -24.5px 0 0 -24.5px; border-radius: 0; background: none; } body #walk .stick i::before { content: ""; position: absolute; inset: 0; rotate: 45deg; background: var(--green); box-shadow: 0 0 0 1.5px #16211d, inset 0 0 0 4px var(--cream); }
+body #walk .hint { width: auto; left: 84px; translate: -50% 0; margin: 0; background: #16211d; color: #fff; text-shadow: none; font: 700 14px/1 var(--text); border-radius: 4px; padding: 5px 7px 3px; }
+body #walk .count, body #walk .say { background: var(--green); border-radius: 6px; box-shadow: 0 0 0 1.5px #16211d, inset 0 0 0 3px var(--green), inset 0 0 0 4.5px var(--cream); } body #walk .say { padding: 11px 18px 9px; } body #walk .count small { font-size: 14px; } body #walk .count[hidden] { display: none; } body #walk .go { background: var(--cream); color: var(--green); } body #walk .say b { font: 400 24px/1.1 var(--name); }
+
+/* ---------- Time and weather ---------- */
+.sky #hud, .sky #job, .sky #result { visibility: hidden; }
+#corner #skygo { min-height: 46px; padding: 4px 10px 0; font: 700 14px/1.15 var(--text); white-space: pre; text-align: center; }
+#planit:not([hidden]) ~ #skygo { display: none; }
+body #skybox { background: var(--green); --ink: #ece8d8; --dim: #c9d3c6; --sign: #ece8d8; color: var(--cream); border-radius: 0; box-shadow: 0 0 0 1.5px #1b2320, inset 0 0 0 4px var(--green), inset 0 0 0 5.5px var(--cream); padding: 18px calc(var(--sr) + 18px) calc(var(--sb) + 16px) 18px; }
+body #skybox #skynow b { font: 400 24px/1.1 var(--name); } body #skybox button { --face: var(--deep); min-height: 44px; padding: 3px 8px 0; background: var(--face); font-size: 15px; box-shadow: none; } body #skybox button[aria-pressed=true], body #skybox #skydone { background: var(--cream); color: var(--green); } body #skybox .tick { display: flex; justify-content: space-between; align-items: center; }
+@media (max-height: 560px) { body #skybox { bottom: 0; top: 0; width: min(420px, 54vw); padding-top: calc(var(--st) + 14px); } }
+.face #corner #skygo, .sky #corner #skygo { transition: none; }
+
+/* The wheel hint for pushing: an open diamond on the steering line that slides to where the wheel should be. */
+#mark { position: absolute; left: calc(50% - 40px); top: calc(50% - 40px); width: 80px; height: 80px; pointer-events: none; transition: transform .16s linear; }
+#mark::before { content: ""; position: absolute; inset: 9px; transform: rotate(45deg); border: 4px solid var(--amber); box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px var(--ink); }
+#coachtick { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; line-height: 1.25; }
+
+/* ---------- Training computer ---------- */
+/* The course keeps its own office look. Only what lies over the ramp follows the signs. */
+#desk button { box-shadow: none; padding-block: 0; min-height: 44px; } #desk h1:not(.cert h1), #desk h2, #desk button { font-family: Verdana, Arial, Helvetica, sans-serif; } #desk h1:not(.cert h1), #desk h2 { font-weight: 700; }
+/* The way back on the left, where the menu sign is otherwise, and the new try on the right. */
+#tools { position: fixed; left: calc(var(--sl) + var(--edge)); right: calc(var(--sr) + var(--edge)); top: calc(var(--st) + 8px); display: flex; justify-content: space-between; pointer-events: none; } #tools:empty { display: none; } #tools button { font-size: 14px; padding: 3px 10px 0; min-height: 44px; pointer-events: auto; }
+.practice #corner #skygo, .practice #planit { display: none; } body.practice #toast { margin-top: 0; }
+body:has(#passed) #hud { visibility: hidden; } body #passed { padding: 12px calc(var(--sr) + 12px) max(12px, var(--sb)) calc(var(--sl) + 12px); } #passed .card { max-width: 440px; } body #passed .row button:not(.go) { background: none; }
+
+/* ---------- The people at Jacob's ---------- */
+/* A face with a line: on the cards, and as a voice on the radio above the left thumb's buttons. */
+.said { display: grid; grid-template-columns: 52px 1fr; gap: 1px 12px; align-items: center; }
+.said i { grid-row: 1 / 3; width: 52px; height: 52px; border-radius: 6px; background: #8fa9bd url(people/faces.webp) no-repeat; background-size: 1000% 400%; box-shadow: 0 0 0 1.5px var(--ink); }
+.said b { font-size: 15px; line-height: 1.15; align-self: end; } .said b small { font-size: 14px; font-weight: 400; opacity: .8; } .said span { font-size: 15px; line-height: 1.28; align-self: start; overflow-wrap: break-word; }
+#radio { position: fixed; left: calc(var(--sl) + var(--edge)); width: var(--steer); bottom: calc(var(--base) + var(--tap) + 142px); padding: 10px 14px 10px 10px; pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; } #radio b { color: var(--amber); }
+#radio.on { opacity: 1; transform: none; } /* On the move there is something to look at: only the words, in a small sign, and nothing at all while an aircraft on the bar rolls or stands in a turn. */ #radio.hold { opacity: 0; } #radio.brief { padding: 8px 14px 6px; grid-template-columns: 1fr; width: auto; max-width: var(--steer); } #radio.brief i, #radio.brief small { display: none; } #radio.brief b, #radio.brief span { font-size: 14px; } .face #radio, .opening #radio, body.practice #radio { visibility: hidden; }
+body:has(#extra > button:not([hidden])) #radio { bottom: calc(var(--base) + var(--tap) + 198px); }
+@media (hover: hover) and (pointer: fine) and (min-width: 800px) { #radio, body:has(#extra > button:not([hidden])) #radio { bottom: calc(var(--base) + var(--tap) + 72px); width: 380px; } body:has(#extra > button:not([hidden])) #radio { bottom: calc(var(--base) + var(--tap) + 128px); } }
+/* Sideways it lies between the thumbs. */
+@media (orientation: landscape) and (max-height: 560px) { #radio, body:has(#extra > button:not([hidden])) #radio { left: calc(var(--sl) + var(--edge) + var(--steer) + 14px); right: calc(var(--sr) + var(--edge) + 168px); width: auto; max-width: 420px; bottom: var(--base); } .said { grid-template-columns: 44px 1fr; gap: 0 10px; } .said i { width: 44px; height: 44px; } .said span { font-size: 14px; } }
+.walking #radio#radio { top: 176px; bottom: auto; left: auto; right: 12px; width: min(290px, calc(100vw - 24px)); } @media (max-height: 560px) { .walking #radio#radio { top: 104px; left: 50%; right: auto; width: 360px; margin-left: -180px; } }
+/* Upright, the tug is where the card would lie: while it drives, the small sign takes the empty row above the steering. */ @media (orientation: portrait) and (max-width: 560px) { body:not(:has(#acts > button:not([hidden]))) #radio.brief#radio.brief { bottom: calc(var(--base) + 74px); padding: 6px 12px 4px; } }
+/* On a short screen the start card has no room for a quote: it comes over the radio instead. */
+/* In a low window on a computer the two share the bottom edge. */ @media (max-height: 560px) { body:has(#radio.on) #keys { opacity: 0; } }
+@media (max-height: 600px) { #jobsaid { display: none !important; } }
+#people::before, #hire::before { visibility: hidden; } #hire { font-weight: 700; }
+#meet { position: fixed; inset: 0; display: grid; place-items: end center; padding: 12px calc(var(--sr) + 12px) max(12px, var(--sb)) calc(var(--sl) + 12px); pointer-events: none; } #meet .card { pointer-events: auto; max-width: 440px; gap: 10px; } #meet header { display: flex; justify-content: space-between; gap: 10px; } #meet h1 { font-size: 30px; padding: 0; } #meetjob { font-weight: 600; font-size: 15px; color: var(--soft); } #meetcount { font-size: 14px; color: var(--soft); white-space: nowrap; }
+#meetabout { min-height: 86px; } #meetsay { min-height: 44px; font-size: 15px; color: var(--soft); } #meetsay.on { color: var(--ink); } #meet .row { flex-wrap: nowrap; } #meet .row .go { flex: 1 1 0; min-height: 46px; font-size: 17px; } #meetprev, #meetnext { flex: 0 0 52px; padding: 0; } #meethire:not([hidden]) ~ #meetback { font-size: 0; } #meethire:not([hidden]) ~ #meetback::after { content: "Menu"; font-size: 17px; }
+@media (max-height: 560px) and (min-width: 560px) { #meet { place-items: end; } #meet .card { width: 340px; } }
+
+/* ---------- Wing walkers ---------- */
+/* A window on each of them: the frame in the colour of what they signal. */
+#signs { inset: 0; pointer-events: none; overflow: hidden; }
+#signs div { position: absolute; left: 0; top: 0; border: 4px solid var(--c); border-radius: 6px; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1px var(--ink); }
+#signs span { position: absolute; left: -4px; right: -4px; top: 100%; margin-top: 3px; background: var(--c); color: var(--on); border-radius: 4px; box-shadow: 0 0 0 1.5px var(--ink); font: 700 14px/20px var(--text); padding-top: 2px; text-align: center; white-space: nowrap; } #signs span:empty { display: none; }
+#rows b.plain { color: var(--green); }
+
+/* ---------- The opening ---------- */
+/* The place itself is the picture. The words stand on the sky, the two ways in within reach of the thumbs. */
+.opening #hud, .opening #signs, .opening #job { visibility: hidden; }
+#opening { position: fixed; inset: 0; pointer-events: none; color: var(--cream); } #opening button { pointer-events: auto; }
+#opening::before { content: ""; position: absolute; inset: 0 0 auto; height: 34%; background: linear-gradient(#0f2a2480, #0f2a2400); }
+#opening header { position: absolute; left: calc(var(--sl) + 20px); right: calc(var(--sr) + 20px); top: calc(var(--st) + 18px); display: flex; align-items: center; gap: 14px; } #opening header svg { width: 74px; height: 74px; flex: none; }
+#opening h1 { font: 400 42px/1 var(--name); text-shadow: 0 1px 10px #1b232066; } #opening header p { font-weight: 600; font-size: 16px; margin-top: 6px; text-shadow: 0 1px 6px #1b232099; }
+.ways { position: absolute; left: calc(var(--sl) + 12px); right: calc(var(--sr) + 12px); bottom: max(14px, var(--sb)); display: grid; gap: 10px; max-width: 460px; margin: 0 auto; }
+#opening .ways button { display: grid; gap: 5px; text-align: left; padding: 15px 20px 11px; min-height: 76px; border-radius: 8px; align-content: center; } .ways b { font: 400 29px/1 var(--name); } .ways span { font-size: 15px; font-weight: 600; opacity: .9; }
+#play { --face: var(--cream); --line: var(--green); }
+/* A diamond on the thing itself, with its name. */
+#opening .spot { position: absolute; left: 0; top: 0; width: 88px; height: 66px; min-height: 0; margin: -52px 0 0 -44px; padding: 0; background: none; box-shadow: none; display: grid; justify-items: center; align-content: end; gap: 7px; }
+.spot span { order: -1; font-size: 14px; font-weight: 700; line-height: 1; background: var(--green); border-radius: 4px; padding: 6px 8px 3px; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1px var(--cream); white-space: nowrap; } .spot i { width: 13px; height: 13px; transform: rotate(45deg); background: var(--cream); box-shadow: 0 0 0 1.5px var(--ink); animation: call 2.4s ease-in-out infinite; } @keyframes call { 50% { background: var(--amber); } }
+#dark { position: fixed; inset: 0; background: #12201b; opacity: 0; pointer-events: none; z-index: 5; transition: opacity .25s; } #dark.on { opacity: 1; pointer-events: auto; }
+@media (orientation: landscape) { .ways { max-width: 700px; grid-template-columns: 1fr 1fr; } }
+@media (orientation: landscape) and (max-height: 560px) { #opening header { top: calc(var(--st) + 12px); left: calc(var(--sl) + 16px); } #opening header svg { width: 58px; height: 58px; } #opening h1 { font-size: 34px; } #opening .ways button { min-height: 66px; padding-block: 11px 7px; } .ways b { font-size: 25px; } }
+/* A long job order has a heading for each part, and the job in play is marked. */
+.list h3 { grid-column: 1 / -1; margin: 16px 0 2px; font-size: 16px; font-weight: 700; color: var(--green); } .list h3:first-child { margin-top: 4px; } #sheet .list [aria-current] { background: #1f5e4a1c; }
+/* Only a computer has keys to list. */
+[data-tab=keys] { display: none; } @media (hover: hover) and (pointer: fine) { [data-tab=keys] { display: block; } }
+.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 22px 40px; } .keys dl { display: grid; grid-template-columns: 108px 1fr; gap: 9px 12px; margin: 10px 0 0; align-items: baseline; font-size: 16px; line-height: 1.3; } .keys dt { display: flex; gap: 4px; } .keys dd { margin: 0; }
+kbd { font: 700 14px/1 var(--text); min-width: 28px; padding: 7px 7px 5px; text-align: center; border-radius: 5px; background: var(--green); color: var(--cream); box-shadow: inset 0 0 0 1.5px var(--green), inset 0 0 0 2.5px var(--cream); }
+/* What was said on the ramp waits while the menu is open. */
+body:has(#sheet:not([hidden])) #mid { visibility: hidden; }
+#extras { grid-template-columns: 1fr; }
+/* #mid has a transform, so its middle is what this is measured from. Wide screens: a message stands beside the bar and the airplane instead of over them. */
+@media (orientation: landscape) and (min-height: 381px) { #toast { position: fixed; left: calc(50% - 50vw + var(--sl) + 12px); top: calc(var(--st) + 74px); width: 250px; text-align: left; } }
+@media (orientation: landscape) and (min-height: 381px) and (max-height: 560px) { #toast { top: calc(var(--st) + 60px); width: 220px; } }
+/* The hangar door has its button below these words on a low screen, so there they get fewer lines. */ @media (orientation: landscape) and (max-height: 560px) { body:has(#door:not([hidden])) #toast { width: min(330px, 40vw); font-size: 14px; line-height: 1.25; } }
+@media (orientation: landscape) and (max-height: 560px) { #news { white-space: nowrap; min-height: 44px; margin-bottom: 5px; } #job .row .go, #job .row > * { min-height: 44px; } #jobbrief { line-height: 1.2 !important; } #news span { overflow: hidden; text-overflow: ellipsis; } #job .card { padding-block: 12px 10px; gap: 6px; } }
+#sheet label small { grid-column: 1 / -1; grid-row: 2; color: var(--soft); font-size: 14px; }
+
+/* What is new in a job, and what it asks for. */
+#jobno { font-weight: 600; color: var(--green); } #jobno::first-letter { text-transform: uppercase; } #jobask, #jobhow { margin: 0; } #job #tip { justify-self: start; min-height: 40px; font-size: 15px; }
+#morning { position: fixed; left: 50%; translate: -50% 0; bottom: calc(var(--sb) + 24px); width: min(440px, calc(100vw - 32px)); height: auto; min-height: 64px; padding: 14px 18px 11px; white-space: normal; text-align: left; z-index: 2; }
+/* Sideways the longer cards get their room from the width. */
+@media (orientation: landscape) and (max-height: 560px) { #job .dock { width: min(440px, 52vw); } }
+@media (orientation: landscape) and (max-height: 380px) { #job .dock { width: min(520px, 62vw); } #job #jobbrief { font-size: 14px; } #job .fine { font-size: 13px; line-height: 1.25; } #job:is(:has(#jobhow:not([hidden])), :has(#tip:not([hidden]))) #jobask { display: none; } }
+@media (orientation: landscape) and (max-height: 560px) { #job .card { grid-template-columns: minmax(0, 1fr) auto; column-gap: 18px; } #job .card > * { grid-column: 1 / -1; } #job #coachtick:not([hidden]) { grid-column: 1; align-self: center; } #job #coachtick:not([hidden]) + .tugs { grid-column: 2; } #job #coachtick:not([hidden]) + .tugs .tugsay { display: none; } #job #tip { min-height: 44px; } }
+/* The way back in a hangar, the crew's offer, and the best thing to do first on its card. */
+#undo, #bring { min-width: 0; line-height: 1.15; white-space: normal; text-wrap: balance; } #job .row .go { order: -1; }
+#job .row #goon:not([hidden]) ~ * { flex: 1 1 auto; font-size: 15px; padding-inline: 6px; } @media (orientation: landscape) and (max-height: 560px) { #job .row #goon { flex: 2 0 auto; } #job .row #goon:not([hidden]) ~ #jobplan { display: none; } /* The plan is one tap away on the ramp too. */ } @media (hover: hover) and (pointer: fine) and (min-width: 800px) { #goon::after { content: "Enter"; font-weight: 400; font-size: 14px; margin-left: 10px; opacity: .8; } #goon:not([hidden]) ~ #begin::after { content: none; } }
+/* A plate with nothing on it yet is not shown. */
+.msh > div:empty, .msh .who:has(b:empty) { display: none; }
+/* With nothing to say the plate goes at once, not a little later than its words. */
+#goal:empty { transition: none; }

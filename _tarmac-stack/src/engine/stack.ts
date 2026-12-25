@@ -18,6 +18,12 @@ export const patchesAt = (s: AircraftSpec, pose: Pose): Patch[] => patches(s).ma
 /** True when any two pieces share both ground and height, with `air` metres to spare in height. */
 export function patchesHit(a: Patch[], b: Patch[], air = 0.08) { return a.some(p => b.some(q => p.lo < q.hi + air && q.lo < p.hi + air && overlaps(p.pts, q.pts))); }
 
+/** The same for a wall, a beam or anything else that does not move. */
+export function obstaclePatch(o: Obstacle): Patch {
+  const c = Math.cos(o.yaw ?? 0), s = Math.sin(o.yaw ?? 0);
+  return { name: o.name, lo: o.lo ?? 0, hi: o.h, pts: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: o.x + i * o.w / 2 * c + j * o.d / 2 * s, z: o.z - i * o.w / 2 * s + j * o.d / 2 * c })) };
+}
+
 const TUG = { length: 7.5, half: 1, height: 1.5 };
 /**
  * Tries out arrangements on the real collision shapes, without moving anything in the game. The plan board, the level
@@ -42,6 +48,11 @@ export class Stacker {
     for (let s = 0.3; s < far && !hit; s += 0.3) { this.put(i, { x: p.x + f.x * s, z: p.z + f.z * s, yaw: p.yaw }); hit = (this.world.clearance(a, room, [b])?.distance ?? 9) < room; } this.put(i, p); if (hit) return true;
     const n = noseX(a.spec), lane: Patch = { name: 'tug', lo: 0, hi: TUG.height, pts: [[n, -TUG.half], [n + TUG.length + far, -TUG.half], [n + TUG.length + far, TUG.half], [n, TUG.half]].map(([x, z]) => toWorld({ x, z }, p)) };
     return patchesHit([lane], patchesAt(b.spec, this.poses[j]!));
+  }
+  /** Whether `j` stands in the way of aircraft `i` rolling straight out through the door, nose or tail first. */
+  inWay(i: number, j: number) {
+    const p = this.poses[i]!, n = -Math.sin(p.yaw), dir = n >= 0 ? 1 : -1, far = this.runOut(i), b = [this.planes[j]]; let hit = false;
+    for (let s = 0; s < far && !hit; s += 0.3) { this.put(i, { x: p.x + Math.cos(p.yaw) * dir * s, z: p.z + n * dir * s, yaw: p.yaw }); hit = (this.world.clearance(this.planes[i], 0.02, b)?.distance ?? 9) < 0.02; } this.put(i, p); return hit;
   }
   /** Room to the walls all the way in. */
   wallsClear(i: number, room = 0.3) { const p = this.poses[i]!, f = { x: Math.cos(p.yaw), z: -Math.sin(p.yaw) }, far = this.runOut(i); let ok = true; for (let s = 0; s < far && ok; s += 0.4) { this.put(i, { x: p.x + f.x * s, z: p.z + f.z * s, yaw: p.yaw }); ok = !((this.world.clearance(this.planes[i], room, [])?.distance ?? 9) < room); } this.put(i, p); return ok; }

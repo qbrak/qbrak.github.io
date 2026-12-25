@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isPhone } from './gfx/quality.ts';
 import { LIGHT, LIGHT_AT } from './driver-light.ts';
 
 /** One bone of the driver's rig. Bones have no rest rotation, so a bone's rotation is how far it has turned from rest. */
@@ -30,6 +31,10 @@ export function driverAsset() { if (!asset) throw new Error('Call and await load
 /** Unpacks the driver and decodes his textures. Call once while the game loads; later calls return the same asset. */
 export function loadDriver() { return (loading ??= unpack().catch(e => { loading = null; throw e; })); }
 
+/** A phone never comes close enough to see the finest pores, so it keeps pictures of up to 1024 across: a quarter of the memory for the face. */
+function small(im: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
+  if (!isPhone() || im.naturalWidth <= 1024) return im; const c = document.createElement('canvas'), k = 1024 / im.naturalWidth; c.width = 1024; c.height = Math.round(im.naturalHeight * k); const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); return c;
+}
 async function unpack(): Promise<DriverAsset> {
   /* A file of its own, so that a new version of the game does not make players fetch the driver again. */ const { BLOB, HEADER } = await import('./driver-data.ts');
   const h = JSON.parse(HEADER) as { rig: RigBone[]; morphs: string[]; ears: number[][]; eyes: number[][]; top: number[]; meshes: Record<string, Piece>; images: Record<string, number[]> };
@@ -37,7 +42,7 @@ async function unpack(): Promise<DriverAsset> {
   const tex: Record<string, THREE.Texture> = {};
   await Promise.all(Object.entries(h.images).map(async ([k, [at, n]]) => {
     const url = URL.createObjectURL(new Blob([new Uint8Array(b, at, n)], { type: 'image/webp' })), im = new Image(); im.src = url; await im.decode(); URL.revokeObjectURL(url);
-    const t = (tex[k] = new THREE.Texture(im)); t.colorSpace = /[NR]$/.test(k) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true;
+    const t = (tex[k] = new THREE.Texture(small(im))); t.colorSpace = /[NR]$/.test(k) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true;
   }));
   const geo: Record<string, THREE.BufferGeometry> = {}, light = new Uint16Array(Uint8Array.from(atob(LIGHT), c => c.charCodeAt(0)).buffer);
   for (const [name, m] of Object.entries(h.meshes)) {

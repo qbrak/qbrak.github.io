@@ -1,4 +1,8 @@
+// The Skyhawk and the Archer are added to AIRCRAFT there, so that their looks never come without their shape.
+import '../../../tiedown/planes.ts';
 import type { Look } from '../looks.ts';
+import { c172 } from './c172.ts';
+import { p28a } from './p28a.ts';
 import { ttx } from './ttx.ts';
 import { v35 } from './v35.ts';
 import { g58 } from './g58.ts';
@@ -19,4 +23,4 @@ import { a20n } from './a20n.ts';
 import { b77w } from './b77w.ts';
 
 /** One file per aircraft type. */
-export const LOOKS: Record<string, Look> = { ttx, v35, g58, pc12, c208, at8t, p180, c90, b350, c560, c750, f900, glex, q400, atr72, b738, a20n, b77w };
+export const LOOKS: Record<string, Look> = { c172, p28a, ttx, v35, g58, pc12, c208, at8t, p180, c90, b350, c560, c750, f900, glex, q400, atr72, b738, a20n, b77w };

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { chockPair } from './chocks.ts';
 import { buildEncore, type OwnModel } from './encore.ts';
 import { addExhausts } from './exhausts.ts';
 import { centreDuct, fuselageRings, mainGearX, noseX, panels, propX, rad, ringAngle, ringPoint, sectionPoints, sit, type Aircraft, type AircraftSpec, type Panel } from '../engine/index.ts';
 import { V, finish, bar, blob, box, boot, cyl, dark, edge, hinge, join, lathe, legPaint, line, lip, loft, mesh, metal, paint, rubber, sectionAt, std, wingPoint } from './plane/parts.ts';
-import { Skin, door, handle, panes, windows } from './plane/skin.ts';
+import { Skin, door, handle, louvres, panes, windows } from './plane/skin.ts';
 import { cabinGlass, wellPaint } from './plane/inside.ts';
 import { mainGear, mainWells, noseGear, wheel, type Wheel } from './plane/gear.ts';
 import { details } from './plane/details.ts';
@@ -25,7 +26,7 @@ function livery(s: AircraftSpec, look: Look, skin: Skin) {
   for (let x = 0; x < W; x++) {
     const d = (x + 0.5) / col, r = skin.at(d), side = (y0: number, y1: number, fill: string) => { const a = ringAngle(r, y0), b = ringAngle(r, y1); if (b > a) { strip(x, a, b, fill); strip(x, Math.PI - b, Math.PI - a, fill); } };
     if (d > belly.from && d < (belly.to ?? s.length)) { const t = Math.min(1, (d - belly.from) / (belly.full - belly.from)), low = r.y - r.ry, y = low + (belly.y - low) * Math.sqrt(1 - (1 - t) ** 2); if (y > low) { const a = ringAngle(r, y); strip(x, -Math.PI - a, a, look.belly); } }
-    for (const q of stripes) if (d >= q.from && d <= q.to) { const t = (d - q.from) / (q.to - q.from), y = q.y[0] + (q.y[1] - q.y[0]) * t ** (q.ease ?? 1), h = (q.h[0] + (q.h[1] - q.h[0]) * t) / 2; side(y - h, y + h, q.color); }
+    for (const q of stripes) if (d >= q.from && d <= q.to) { const t = (d - q.from) / (q.to - q.from), y = q.y[0] + (q.y[1] - q.y[0]) * t ** (q.ease ?? 1), h = (q.h[0] + (q.h[1] - q.h[0]) * t) / 2 * (q.from > 0.25 ? Math.min(1, (d - q.from) / 0.7) ** 0.7 : 1); /* It starts as a point. */ side(y - h, y + h, q.color); }
     if (look.glare && d >= look.glare.from && d <= look.glare.to) { const a = skin.angle([d, look.glare.w / 2, 'top']); strip(x, a, Math.PI - a, look.glare.color ?? '#23262a'); }
     if (look.radome && d <= look.radome.to) strip(x, 0, 2 * Math.PI, look.radome.color);
   }
@@ -33,7 +34,18 @@ function livery(s: AircraftSpec, look: Look, skin: Skin) {
   const faint = Math.min(0.42, 0.42 * col / 110), gap = s.length > 20 ? 2.4 : 1.25, ring = look.seams ?? Array.from({ length: Math.round(s.length / gap) }, (_, i) => s.length * 0.09 + i * gap).filter(d => d < s.length * 0.93);
   g.fillStyle = `rgba(52,58,66,${faint})`; for (const d of ring) g.fillRect(Math.round(d * col), 0, 1, H);
   for (let x = Math.round((ring[0] ?? 0) * col); x < (ring.at(-1) ?? 0) * col; x++) for (const a of [0.97, 0.27, -0.55]) { const y = row(a); for (const v of [y, H / 2 - y]) g.fillRect(x, Math.round(v + H) % H, 1, 1); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.anisotropy = 8; return t;
+  // A row of rivets on both sides of each seam. They are too fine to see on an airliner, and melt into the paint from a few metres off.
+  if (col > 100) {
+    g.fillStyle = `rgba(52,58,66,${0.5 * faint})`; const long = [0.97, 0.27, -0.55].flatMap(a => [row(a), H / 2 - row(a)]), x1 = Math.round((ring.at(-1) ?? 0) * col);
+    for (const d of ring) for (const k of [-3, 3]) for (let y = 1; y < H; y += 4) g.fillRect(Math.round(d * col) + k, y, 1, 1);
+    for (const y of long) for (const k of [-2, 2]) for (let x = Math.round((ring[0] ?? 0) * col) + 5; x < x1; x += 5) g.fillRect(x, (Math.round(y) + k + H) % H, 1, 1);
+  }
+  // Exhaust soot along the body: dense at the pipe, wider and thinner further back.
+  for (const q of look.soot ?? []) for (let x = Math.round(q.d * col); x < (q.d + q.len) * col; x++) {
+    const d = (x + 0.5) / col, t = (d - q.d) / q.len, r = skin.at(d), a = ringAngle(r, q.y + (q.rise ?? 0) * t), w = q.h * (0.6 + 0.9 * t) / (r.ry + r.rz), k = Math.min(1, t * 12) * (1 - t) ** 1.5;
+    for (const k0 of q.side ? [q.side] : [1, -1]) { const c = row(k0 > 0 ? a : Math.PI - a), n = w * H / (2 * Math.PI); for (let y = Math.ceil(c - n); y <= c + n; y++) { g.fillStyle = `rgba(46,40,35,${0.36 * k * (1 - ((y - c) / n) ** 2) ** 1.5})`; g.fillRect(x, (y + H) % H, 1, 1); } }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.anisotropy = 8; t.onUpdate = () => { c.width = c.height = 1; }; /* On the graphics chip now, so the canvas gives its memory back. */ return t;
 }
 function fuselage(s: AircraftSpec, look: Look, skin: Skin) {
   // A few rings ahead of the first one round off the tip.
@@ -65,7 +77,8 @@ function scheme(look: Look, name: string): Look {
 /** Aircraft drawn by a file of their own instead of the shared shapes below. */
 const OWN: Record<string, (s: AircraftSpec) => OwnModel> = { c56e: buildEncore };
 export class AircraftMesh {
-  readonly root = new THREE.Group(); private noseGear = new THREE.Group(); private wheels: Wheel[] = []; private chocks = new THREE.Group(); private roll = 0; private last = { x: 0, z: 0 };
+  /** Says whether chocks are in, when that is not the same as the parking brake. */ showChocks: boolean | null = null;
+  readonly root = new THREE.Group(); private noseGear = new THREE.Group(); wheels: Wheel[] = []; private chocks = new THREE.Group(); private roll = 0; private last = { x: 0, z: 0 };
   private canopy: THREE.Object3D | null = null;
   constructor(readonly a: Aircraft) {
     if (a.spec.id === 'f18') { const h = buildHornet(a.spec); this.root.add(h.body, this.noseGear, this.chocks); this.noseGear.position.x = a.spec.wheelbase; this.noseGear.add(h.nose); this.noseGear.userData.moves = this.chocks.userData.moves = true; this.wheels = h.wheels; for (const w of h.wheels) w.m.userData.moves = true; this.chocks.add(...h.chocks); this.canopy = h.canopy; h.canopy.rotation.z = a.parkingBrake ? CANOPY_OPEN : 0; return; }
@@ -77,6 +90,7 @@ export class AircraftMesh {
     frame.add(fuselage(s, look, skin), panes(skin, look.panes, look.rim ? paint(look.rim, 0.6) : undefined, clear));
     for (const r of look.cabin ?? []) frame.add(windows(skin, r, paint(look.frame ?? '#c3c7cb', 0.4, 0.2), clear));
     for (const d of look.doors ?? []) frame.add(door(skin, d, line), handle(skin, d));
+    if (look.louvres) frame.add(louvres(skin, look.louvres));
     this.flying(frame, s, look, skin, white); this.engines(frame, s, look, white); this.tailEngine(frame, s, white);
     addExhausts(frame, s, s.engines.z && look.nacelleColor ? paint(look.nacelleColor) : white); this.lights(frame, s);
     for (const f of look.fairings ?? []) for (const k of f.both ? [1, -1] : [1]) { const q = blob(V(noseX(s) - f.at[0], f.at[1], f.at[2] * k), ...f.size, paint(f.color ?? look.base), f.seg ?? (f.square ? 28 : 20), f.square); q.rotation.z = rad(f.tilt ?? 0); frame.add(q); }
@@ -87,7 +101,7 @@ export class AircraftMesh {
     for (const q of look.plates ?? []) for (const k of q.both ? [1, -1] : [1]) { const c = q.at.map(p => at(p, k)), n = c[1].clone().sub(c[0]).cross(c[2].clone().sub(c[0])).normalize().multiplyScalar((q.t ?? 0.03) / 2); frame.add(mesh(loft([c.map(p => p.clone().add(n)), c.map(p => p.clone().sub(n))], 'both'), paint(q.color ?? look.base))); }
 
     join(this.noseGear, this.wheels.map(w => w.m)); join(this.chocks); this.noseGear.userData.moves = this.chocks.userData.moves = true; this.root.add(this.chocks);
-    join(this.root, [this.noseGear, this.chocks, ...this.wheels.map(w => w.m)]);
+    join(this.root, [this.noseGear, this.chocks, ...this.props, ...this.wheels.map(w => w.m)]);
   }
   /** Wings and tail, with their leading edges, hinge lines and the fillet ahead of the fin. */
   private flying(f: THREE.Group, s: AircraftSpec, look: Look, skin: Skin, white: THREE.Material) {
@@ -126,7 +140,7 @@ export class AircraftMesh {
       if (side && !e.prop) g.add(turbofan(s, look.fan ?? {}, side, white, look.fan?.color ? paint(look.fan.color, 0.3, 0.1) : white));
       else if (side) g.add(nacelle(look.nacelle ?? (e.pusher ? [[-L, -r * 0.6, r * 0.6, r * 1.2], [-L * 0.5, -r, r, r * 1.9], [L * 0.3, -r * 1.1, r * 1.1, r * 2], [L * 0.8, -r * 0.7, r * 0.7, r * 1.4], [L, -r * 0.08, r * 0.08, r * 0.16]] : [[L, -r * 0.6, r * 0.6, r * 1.1], [L * 0.85, -r * 0.95, r * 0.9, r * 1.7], [L * 0.3, -r * 1.1, r * 1.1, r * 2], [-L * 0.45, -r * 0.95, r * 0.95, r * 1.7], [-L, -r * 0.1, r * 0.1, r * 0.16]]), cowl));
       if (side && e.prop && look.nacelleTop && look.nacelle) { const t = look.nacelleTop; g.add(nacelleBand(look.nacelle, t.y, paint(t.color))); if (t.line) g.add(nacelleBand(look.nacelle, [t.y[0] - 0.06, t.y[1] - 0.06], paint(t.line), 0.03)); }
-      if (e.prop) { const p = propeller(s, look.prop ?? {}); p.position.x = propX(s) - e.x; g.add(p); }
+      if (e.prop) { const p = propeller(s, look.prop ?? {}); p.position.x = propX(s) - e.x; g.add(p); if (this.a.live || this.a.served) { /* All but the spinner, which looks the same at any angle. */ const b = new THREE.Group(); b.add(...p.children.slice(0, -1)); b.userData.moves = true; p.add(b); this.props.push(b); } }
     }
   }
   /** Tail engine: round intake on the fuselage ahead of the fin, a fairing back into the fin, and the nozzle at the tail end. */
@@ -160,7 +174,7 @@ export class AircraftMesh {
   }
   /** Castoring tail wheel: a fork under a swivel, on a leaf spring that runs back from the belly. */
   private chock(s: AircraftSpec, z: number, width: number) {
-    const R = s.gear.mainR, xs = mainGearX(s); for (const d of [-1, 1]) { const c = mesh(new THREE.CylinderGeometry(R * 0.42, R * 0.42, width, 3), chock, V(d * R * 1.12 + (d < 0 ? xs[0] : xs.at(-1)!), R * 0.2, z)); c.rotation.set(Math.PI / 2, 0, 0, 'YXZ'); this.chocks.add(c); }
+    const xs = mainGearX(s); chockPair(this.chocks, xs.at(-1)!, xs[0], z, s.gear.mainR, width, chock);
   }
   private tailWheel(s: AircraftSpec, skin: Skin) {
     const R = s.gear.noseR, r = R * 0.17, g = this.noseGear, q = wheel(R, R * 0.62), top = R * 2.25, w = R * 0.31 + r * 0.9; q.position.set(-R * 0.35, R, 0); this.wheels.push({ m: q, r: R });
@@ -170,14 +184,15 @@ export class AircraftMesh {
     for (let i = 0; i <= n; i++) { const t = i / n, p = a.clone().lerp(end, t); p.y -= Math.sin(t * Math.PI) * R * 0.22; const z = R * (0.34 - 0.14 * t), h = R * (0.16 - 0.06 * t); rings.push([V(p.x, p.y + h, z), V(p.x, p.y - h, z), V(p.x, p.y - h, -z), V(p.x, p.y + h, -z)]); }
     this.root.add(mesh(loft(rings, 'both'), metal));
   }
+  /** The blades of each propeller, on an aircraft whose engines can run. */ readonly props: THREE.Group[] = [];
   /** Extra pitch on the nose strut after a jolt through the bar, radians, nose up. */ nod = 0;
   update(caster: number) {
     const b = this.a.body; this.root.position.set(b.pos.x, b.pos.y, b.pos.z); this.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); if (this.nod) this.root.rotateZ(this.nod);
     const f = { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) }, d = (b.pos.x - this.last.x) * f.x + (b.pos.z - this.last.z) * f.z; this.last = { x: b.pos.x, z: b.pos.z };
     if (Math.abs(d) < 2) this.roll -= d; for (const w of this.wheels) w.m.rotation.z = this.roll / w.r;
-    this.noseGear.rotation.y = this.a.triangle ? caster + Math.PI : this.a.steer; this.chocks.visible = this.a.parkingBrake;
+    this.noseGear.rotation.y = this.a.triangle ? caster + Math.PI : this.a.steer; this.chocks.visible = this.showChocks ?? (this.a.parkingBrake && !this.a.served);
     // The canopy stands open while the aircraft is chocked and shuts for the tow.
     if (this.canopy) { const to = this.a.parkingBrake ? CANOPY_OPEN : 0, r = this.canopy.rotation; r.z += Math.max(-0.008, Math.min(0.008, to - r.z)); }
   }
 }
-const portLight = new THREE.MeshBasicMaterial({ color: '#ff3b30' }), starLight = new THREE.MeshBasicMaterial({ color: '#2ee86b' }), chock = finish(std('#f2c21a', 0.8), 'plain');
+const portLight = new THREE.MeshBasicMaterial({ color: '#ff3b30' }), starLight = new THREE.MeshBasicMaterial({ color: '#2ee86b' }), chock = finish(std('#e6b417', 0.8), 'worn');

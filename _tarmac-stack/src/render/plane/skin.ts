@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fuselageRings, noseX, ringAngle, ringPoint, type AircraftSpec, type Ring } from '../../engine/index.ts';
-import { V, dark, glass, mesh, metal, seal, surface } from './parts.ts';
+import { V, dark, finish, glass, mesh, metal, seal, std, surface } from './parts.ts';
 
 /**
  * A corner of a window, measured off a drawing. d is metres aft of the nose tip.
@@ -83,15 +83,22 @@ export function windows(skin: Skin, row: Row, frame: THREE.Material, clear: THRE
   const g = new THREE.Group(), n = Math.round((row.to - row.from) / row.pitch);
   for (let i = 0; i <= n; i++) {
     if (row.skip?.includes(i)) continue; const d = row.from + i * row.pitch, y = row.y + (row.rise ?? 0) * (d - row.from), r = (row.round ?? 0.9) * Math.min(row.w, row.h) / 2, e = Math.max(0.015, row.w * 0.1);
-    for (const side of [1, -1] as const) { const q = mesh(patch(skin, rect(skin, d, y, row.w, row.h, r, side, row.smooth ? 4 : 2), 0.008, undefined, row.domed ? 0.1 : undefined), clear), f = mesh(patch(skin, rect(skin, d, y, row.w + 2 * e, row.h + 2 * e, r + e, side, row.smooth ? 4 : 2), 0.005, undefined, row.domed ? 0.1 : undefined), frame); q.castShadow = f.castShadow = false; g.add(f, q); }
+    for (const side of [1, -1] as const) { const q = mesh(patch(skin, rect(skin, d, y, row.w, row.h, r, side, row.smooth ? 4 : 2), 0.010, undefined, row.domed ? 0.1 : undefined), clear), f = mesh(patch(skin, rect(skin, d, y, row.w + 2 * e, row.h + 2 * e, r + e, side, row.smooth ? 4 : 2), 0.005, undefined, row.domed ? 0.1 : undefined), frame); q.castShadow = f.castShadow = false; g.add(f, q); }
   }
   return g;
 }
 export interface Door { d: number; y: number; w: number; h: number; round?: number; side?: 1 | -1; /** Corners, for a door that is not a rectangle. d, y, w and h are then not used. */ at?: Corner[] }
+/** Width of the gap round a door, m. */ const GAP = 0.008; /** Half shade: seen from afar the slots blend into the paint. */ const slot = finish(std('#5d6165', 0.8), 'plain');
+/** Upright cooling slots pressed into both sides of the nose: centre, how many, the space between them, and their height. */
+export interface Louvres { d: number; y: number; n: number; pitch: number; h: number }
+export function louvres(skin: Skin, q: Louvres) {
+  const g = new THREE.Group(); for (const side of [1, -1] as const) for (let i = 0; i < q.n; i++) { const d = q.d + (i - (q.n - 1) / 2) * q.pitch; for (const [e, w, off, mat] of [[d, q.pitch * 0.4, 0.0085, slot]] as const) { const m = mesh(patch(skin, rect(skin, e, q.y, w, q.h, w * 0.45, side, 1, 4), off), mat); m.castShadow = false; g.add(m); } }
+  return g;
+}
 /** The gap round a door or hatch: d and y are its centre. */
 export function door(skin: Skin, q: Door, mat: THREE.Material) {
-  if (q.at) { const c = q.at.map(p => skin.corner(p)), g = new THREE.Group(); for (const side of q.side ? [q.side] : [1, -1]) { const f = side > 0 ? (l: THREE.Vector3[]) => l : flip, m = mesh(patch(skin, f(outline(c, q.round ?? 0.1, 0)), 0.005, f(outline(c, q.round ?? 0.1, -0.014))), mat); m.castShadow = false; g.add(m); } return g; }
-  const g = new THREE.Group(), r = q.round ?? 0.12, cuts = Math.max(1, Math.ceil(Math.max(q.w, q.h) / 0.2)); for (const side of q.side ? [q.side] : [1, -1] as const) { const m = mesh(patch(skin, rect(skin, q.d, q.y, q.w, q.h, r, side, 3, cuts), 0.005, rect(skin, q.d, q.y, q.w - 0.028, q.h - 0.028, r - 0.014, side, 3, cuts)), mat); m.castShadow = false; g.add(m); } return g;
+  if (q.at) { const c = q.at.map(p => skin.corner(p)), g = new THREE.Group(); for (const side of q.side ? [q.side] : [1, -1]) { const f = side > 0 ? (l: THREE.Vector3[]) => l : flip, m = mesh(patch(skin, f(outline(c, q.round ?? 0.1, 0)), 0.0063, f(outline(c, q.round ?? 0.1, -GAP))), mat); m.castShadow = false; g.add(m); } return g; }
+  const g = new THREE.Group(), r = q.round ?? 0.12, cuts = Math.max(1, Math.ceil(Math.max(q.w, q.h) / 0.2)); for (const side of q.side ? [q.side] : [1, -1] as const) { const m = mesh(patch(skin, rect(skin, q.d, q.y, q.w, q.h, r, side, 3, cuts), 0.0063, rect(skin, q.d, q.y, q.w - 2 * GAP, q.h - 2 * GAP, r - GAP, side, 3, cuts)), mat); m.castShadow = false; g.add(m); } return g;
 }
 /** A dark opening in the belly, from d0 to d1 and w wide. */
 export function bay(skin: Skin, d0: number, d1: number, w: number, mat: THREE.Material) {

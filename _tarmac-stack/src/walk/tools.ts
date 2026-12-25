@@ -5,7 +5,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), UP = 
 const std = (color: string, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const rod = (r: number, a: THREE.Vector3, b: THREE.Vector3, m: THREE.Material, r2 = r) => { const d = b.clone().sub(a), q = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, d.length(), 14), m); q.position.copy(a).addScaledVector(d, 0.5); q.quaternion.setFromUnitVectors(UP, d.normalize()); return q; };
 /** A work glove closed round a handle that runs along -z. */
-function glove() {
+export function glove() {
   const g = new THREE.Group(), m = std('#c98f45', 0.9), cuff = std('#2c5a86', 0.95), finger = new THREE.CapsuleGeometry(0.0125, 0.04, 6, 12), palm = new THREE.Mesh(new THREE.SphereGeometry(0.043, 20, 14), m); palm.scale.set(0.72, 0.95, 1.12); palm.position.set(0.024, -0.006, 0.004); g.add(palm);
   for (let i = 0; i < 4; i++) for (const [x, y, rz] of [[-0.004, 0.026, 1.35], [-0.027, 0.002, 0.12], [-0.01, -0.022, -1.2]]) { const f = new THREE.Mesh(finger, m); f.position.set(x, y, -0.036 + i * 0.0245); f.rotation.z = rz; f.scale.setScalar(i === 3 ? 0.88 : 1); g.add(f); }
   const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0145, 0.042, 6, 12), m); thumb.position.set(0.004, 0.034, -0.03); thumb.rotation.set(1.35, 0, 0.35); g.add(thumb); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.047, 0.09, 20), cuff); c.position.set(0.042, -0.02, 0.078); c.rotation.set(1.25, 0, -0.45); g.add(c); return g;

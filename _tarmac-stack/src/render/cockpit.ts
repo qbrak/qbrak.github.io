@@ -4,9 +4,11 @@ import { fuse } from './lean.ts';
 export const WHEEL = { radius: 0.185, rim: 0.0135, ratio: 4.4 };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
+/** Tilt of the shift lever in each place, radians, forward positive. In one line, as in a car: reverse furthest from the driver, then a gap for neutral, third, second and first. */
+export const LEVER = { R: 0.3, 3: 0.04, 2: -0.12, 1: -0.28 };
 /** Seat, wheel, column, pedals and gear lever, sized to the driver. Origin on the seat cushion, floor 0.3 m below it. */
 export class Cockpit {
-  readonly root = new THREE.Group(); readonly floor = -0.3; readonly centre = V(0.45, 0.335, 0); /** Out of the wheel, towards the driver. */ readonly axis = V(-Math.sin(0.72), Math.cos(0.72), 0); readonly right = V(0, 0, 1); readonly up = V(Math.cos(0.72), Math.sin(0.72), 0); readonly knob = V(0.4, 0.2, 0.33);
+  readonly root = new THREE.Group(); readonly floor = -0.3; readonly centre = V(0.45, 0.335, 0); /** Out of the wheel, towards the driver. */ readonly axis = V(-Math.sin(0.72), Math.cos(0.72), 0); readonly right = V(0, 0, 1); readonly up = V(Math.cos(0.72), Math.sin(0.72), 0); readonly knob = V(0.4, 0.2, 0.33); /** Where the shift lever stands, radians forward of upright-as-built. */ private tilt = LEVER[1]; private readonly rest = V(0.4, 0.2, 0.33);
   private wheel = new THREE.Group(); private go: THREE.Group; private stop: THREE.Group; private lever = new THREE.Group();
   constructor() {
     const std = (color: string, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness }), rubber = std('#17191b', 0.62), vinyl = std('#212427', 0.55), steel = std('#8d9296', 0.4, 0.7), dark = std('#2a2d30', 0.6, 0.3);
@@ -32,5 +34,8 @@ export class Cockpit {
     add(new THREE.BoxGeometry(0.12, 0.22, 0.08), dark).position.set(0.48, -0.19, 0.32); this.root.add(this.lever);
     for (const g of [this.root, this.wheel, this.go, this.stop, this.lever]) fuse(g);
   }
+  /** Set the lever, and with it the knob that the hand holds. */
+  setLever(tilt: number) { if (tilt === this.tilt && this.lever.rotation.z === -tilt) return; this.tilt = tilt; this.lever.rotation.z = -tilt; const p = this.lever.position, x = this.rest.x - p.x, y = this.rest.y - p.y, c = Math.cos(tilt), s = Math.sin(tilt); this.knob.set(p.x + x * c + y * s, p.y - x * s + y * c, this.rest.z); }
+  get leverTilt() { return this.tilt; }
   update(turn: number, s: { drive: number; brake: number }) { this.wheel.rotation.y = turn; this.go.rotation.z = -0.62 + 0.3 * Math.abs(s.drive) + 0.32; this.stop.rotation.z = -0.35 - s.brake * 0.2; }
 }

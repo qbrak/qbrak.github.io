@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import type { Lever } from '../engine/index.ts';
 import { driverAsset, type DriverAsset } from './driver-asset.ts';
-import { Cockpit, WHEEL } from './cockpit.ts';
+import { Cockpit, LEVER, WHEEL } from './cockpit.ts';
 import { Mind, type Scene } from './driver-mind.ts';
 import { board, climb, type Stance } from './climb.ts';
 export { loadDriver } from './driver-asset.ts';
@@ -20,6 +21,7 @@ function turn(a0: THREE.Vector3, n0: THREE.Vector3, a: THREE.Vector3, n: THREE.V
   return out.setFromRotationMatrix(f(ma, a, n).multiply(f(mb, a0, n0).transpose()));
 }
 type Side = 'L' | 'R';
+/** Seconds for the hand to reach the shift lever, to move it, and for all of it with the way back. */ const REACH = 0.24, MOVE = 0.2, SHIFT = 2 * REACH + MOVE;
 /** Joint bends in radians for fingers (knuckle, middle, tip) and thumb. */
 interface Shape { finger: [number, number, number]; spread: number; thumb: [number, number, number]; tuck: number }
 const OPEN: Shape = { finger: [0.12, 0.2, 0.12], spread: 0.1, thumb: [0, 0, 0], tuck: 0 }, GRIP: Shape = { finger: [0.72, 1.12, 0.62], spread: 0, thumb: [0.12, 0.34, 0.42], tuck: 0.6 };
@@ -82,8 +84,13 @@ export class DriverMesh {
   dispose() { this.faces[0].skeleton.dispose(); }
   /** Thumbs up with the left hand, the one nearest the cards' camera, until told to stop. */
   thumbsUp(on = true) { this.thumbOn = on; }
-  /** Right hand to the gear lever and back. */
-  shiftGear() { this.shift = 0; }
+  /** The shift lever as the tug has it. When it changes, the right hand goes to the lever, moves it and comes back. */
+  set lever(l: Lever) {
+    if (l === this.gate) return; const first = !this.gate; this.gate = l; this.tiltTo = LEVER[l]; if (first) { this.tiltFrom = this.tiltTo; return; } const t = this.shift;
+    // Already on the lever: stay and move on. On the way back: turn round where it is.
+    if (t < REACH) return; this.shift = t < REACH + MOVE ? REACH : t < SHIFT ? REACH * (SHIFT - t) / REACH : 0; this.tiltFrom = this.cockpit.leverTilt;
+  }
+  private gate: Lever | 0 = 0; private tiltFrom = LEVER[1]; private tiltTo = LEVER[1];
 
   /** Work out where a bone sits from its parent, then record its turn. */
   private put(n: string, q: THREE.Quaternion) { const i = this.i(n), p = this.a.rig[i].parent; if (p >= 0) this.wp[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.wq[p]).add(this.wp[p]); this.wq[i].copy(q); return this.wp[i]; }
@@ -126,7 +133,8 @@ export class DriverMesh {
   /** Each hand rides its patch of rim until the reach runs out, then lifts, swings back and takes a new hold. One hand always holds. */
   private steerHands(dt: number) {
     const L = this.hands.L, R = this.hands.R, dir = Math.sign(this.rate), fast = Math.abs(this.rate); this.thumb = clamp(this.thumb + (this.thumbOn ? dt : -dt) * 2.4, 0, 1); this.shift += dt;
-    const st = this.st, lever = this.shift < 0.95 ? ease(clamp(Math.min(this.shift / 0.3, (0.95 - this.shift) / 0.3), 0, 1)) : 0;
+    const st = this.st, lever = this.shift < SHIFT ? ease(clamp(Math.min(this.shift / REACH, (SHIFT - this.shift) / REACH), 0, 1)) : 0; if (st) this.shift = SHIFT;
+    this.cockpit.setLever(st ? this.tiltTo : this.tiltFrom + (this.tiltTo - this.tiltFrom) * ease(clamp((this.shift - REACH) / MOVE, 0, 1)));
     for (const h of [L, R]) {
       const o = h === L ? R : L, sgn = h === R ? 1 : -1, up = (h.hold + this.wheel - h.home) * sgn, busy = o.free > 0 || o.away > 0.02;
       if (st) { h.free = 0; if (h === R) h.hold = st.rim - this.wheel; }
@@ -213,7 +221,7 @@ export class DriverMesh {
 }
 
 /** Ear defenders: padded cups over the ears on a sprung band across the crown. */
-function defenders(a: DriverAsset) {
+export function defenders(a: DriverAsset) {
   const g = new THREE.Group(), std = (color: string, roughness: number, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness }), red = std('#c42a1c', 0.38), black = std('#15171a', 0.55), foam = std('#23262a', 0.85), steel = std('#b9bec2', 0.3, 0.8);
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, to: THREE.Object3D) => { const q = new THREE.Mesh(geo, m); q.castShadow = q.receiveShadow = true; to.add(q); return q; };
   const ear = V(...(a.ears[0] as [number, number, number])), zc = Math.abs(ear.z), top = a.top[1] + 0.009, y = ear.y + 0.003, x = ear.x;

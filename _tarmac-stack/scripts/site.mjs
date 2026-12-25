@@ -26,6 +26,7 @@ writeFileSync(`${out}/builds.json`, `${JSON.stringify(builds, null, 1)}\n`);
 
 let html = readFileSync('dist/index.html', 'utf8');
 html = swap(html, 'src="game.js"', `src="${main}"`);
+html = swap(html, 'href="screens.css"', `href="screens.css?${createHash('sha256').update(readFileSync('dist/screens.css')).digest('hex').slice(0, 10)}"`);
 html = swap(html, '<meta name="claude:search"', '<link rel="icon" href="/assets/img/favicons/favicon.ico"><meta name="description"');
 // The blog's service worker keeps every file it sees, so a visitor who comes from the blog has a copy of the game that nothing uses.
 html = swap(html, '</body>', `<script>navigator.serviceWorker?.register("sw.js").catch(() => {});

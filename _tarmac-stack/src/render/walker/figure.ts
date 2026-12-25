@@ -34,7 +34,7 @@ const AMBER = new THREE.Color(1, 0.27, 0.025), RED = new THREE.Color(1, 0.075, 0
 export class WalkerFigure {
   readonly root = new THREE.Group();
   /** 1 in daylight: the wands are bright plastic, with almost no glow on the ground. */ set day(v: number) { this.lamps.day.value = v; }
-  private look: number; private cloth: Cloth; private lamps: Lamps; private mesh: THREE.SkinnedMesh; private bones: THREE.Bone[] = []; private q = REST.map(() => Q()); private p = REST.map(h => h.clone()); private gait: Gait; private size: number;
+  private look: number; private cloth: Cloth; private lamps: Lamps; private mesh: THREE.SkinnedMesh; private bones: THREE.Bone[] = []; private q = REST.map(() => Q()); private p = REST.map(h => h.clone()); readonly gait: Gait; private size: number;
   private now: [Arm, Arm]; private from: [Arm, Arm]; private signal: Signal = 'idle'; private mixed = 9; private lean = V(); private power = 1; private dip = 0; private off: number; private gone = false;
   constructor(seed: number) {
     const k = this.look = ((Math.floor(seed) % LOOKS.length) + LOOKS.length) % LOOKS.length, L = LOOKS[k]; this.size = L.build[1]; this.off = seed * 2.7 + 0.4; this.gait = new Gait((seed * 0.37) % 1);

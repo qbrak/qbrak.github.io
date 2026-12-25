@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { COLOURS, HEAVEN, LOOKUP, PICTURE } from '../sky.ts';
 /**
  * The painted sky of sky.ts, for everything that mirrors it, and the light from all of it that falls on level ground, added up once
- * into a picture of one pixel. Add it up again whenever the reflections are taken again.
+ * into a picture of one pixel. Add it up again whenever the reflections change.
  */
 export const SKY_MAP = { ...HEAVEN, ...PICTURE, tUp: { value: null as THREE.Texture | null } };
 /** `skyMap(v)`: the sky with its haze in direction `v`, which points up. */

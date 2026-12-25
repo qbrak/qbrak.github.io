@@ -49,8 +49,8 @@ jobs:
         id: game
         run: |
           npm run site
-          # Compare with the committed game. The build writes its own time into game-*.js, so that is left out.
-          plain() { rm -rf "../$1.plain" && cp -r "../$1" "../$1.plain" && sed -i -E 's/version 20[0-9-]+ [0-9:]+/version/' "../$1.plain"/game*.js; }
+          # Compare with the committed game. The build writes its own time into game-*.js and its date into index.html, so those are left out.
+          plain() { rm -rf "../$1.plain" && cp -r "../$1" "../$1.plain" && sed -i -E 's/version 20[0-9-]+ [0-9:]+/version/; s/, built [A-Z][a-z]+ [0-9]+, 20[0-9]+/, built/' "../$1.plain"/game*.js "../$1.plain/index.html"; }
           mkdir -p ../committed && git -C .. archive HEAD tarmac-stack | tar x -C ../committed
           mv ../committed/tarmac-stack ../committed-game && rmdir ../committed
           plain committed-game; plain tarmac-stack
