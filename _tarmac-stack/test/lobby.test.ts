@@ -3,7 +3,9 @@ import { DOORS, FOLD, porchDoor, roundPier, type DoorId } from '../src/lobby/doo
 import { INNER, OUTER, Swing } from '../src/lobby/leaves.ts';
 import { LIGHT, POINTS } from '../src/lobby/light.ts';
 import { unpack } from '../src/lobby/pack.ts';
-import { BLOCKS, CHAIRS, DESK, HOLE, KITCHEN, LINE, LOCKERS, SPOTS, keepIn, room } from '../src/lobby/room.ts';
+import { BLOCKS, CHAIRS, DESK, HOLE, KITCHEN, LINE, LOCKERS, SPOTS, STAND, keepIn, room } from '../src/lobby/room.ts';
+import { Build } from '../src/lobby/build.ts';
+import { TOYS, toy } from '../src/lobby/toys.ts';
 
 test('the light was baked for the lobby as it is now', () => {
   const n = [...room().parts.values()].reduce((s, p) => s + p.pos.length / 3, 0); expect(n, 'the room changed: run tools/lobby/bake.ts').toBe(POINTS); expect(unpack(LIGHT).length).toBe(POINTS * 3);
@@ -43,4 +45,8 @@ test('from the ramp the way in goes round the stone corner of the porch and to t
   // The eye keeps clear of the corners, at x -11.8 and -7.74 and z -12.86.
   for (const [id, x, k] of [['ramp', -11.8, -1], ['ramp-west', -7.74, 1]] as const) for (const from of [-11.9, -10, -7.6]) { const p = { x: from, z: -12.4 }, r = roundPier(id, p)!, o = DOORS[id].out; for (const [a, b] of [[p, r], [r, o]]) for (let t = 0; t <= 1; t += 0.05) { const q = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, dx = (q.x - x) * k, dz = q.z + 12.86; expect(Math.hypot(Math.max(0, dx), Math.max(0, dz)), `${id} ${from}`).toBeGreaterThan(0.4); } }
   expect(roundPier('ramp', { x: -14.5, z: -13.9 })).toBeNull();
+});
+test('the cabinet holds toy airplanes on every shelf, each inside it', () => {
+  for (let n = 0; n < TOYS; n++) for (const lift of STAND.includes(n) ? [0, 0.17] : [0.17]) { const b = new Build(); toy(b, n, 0.225, -0.7, lift, 0.1); for (const p of b.parts.values()) { expect(p.pos.every(Number.isFinite) && p.nor.every(Number.isFinite), `toy ${n}`).toBe(true); for (let i = 1; i < p.pos.length; i += 3) { expect(p.pos[i], `toy ${n}`).toBeGreaterThan(-0.004); expect(p.pos[i], `toy ${n}`).toBeLessThan(0.285); } } }
+  for (const n of STAND) expect(n).toBeLessThan(TOYS);
 });

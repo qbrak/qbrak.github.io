@@ -2,6 +2,7 @@ import { BAY, bayCorners } from '../render/bay.ts';
 import { BACK_DOOR, EAST_WINDOW, LINE_DOOR, PORCH as FRONT, WINDOWS } from '../render/front.ts';
 import { Build, linear, type Hole, type V3 } from './build.ts';
 import * as T from './things.ts';
+import { toy } from './toys.ts';
 
 /**
  * Inside Jacob's Jet Center: the lobby with a kitchen behind it, and the line room where the linemen sit. x is west, y up and z north,
@@ -130,7 +131,7 @@ function porch(b: Build) {
   b.wall('x', z1, x0, x1, 0, h, -1, CREAM, [[PORCH_WINDOW[0], PORCH_WINDOW[1], 0.93, 2.42]], 0.24); glazing(b, 'x', z1 + 0.2, PORCH_WINDOW[0], PORCH_WINDOW[1], 0.93, 2.42, 1);
   for (const [x, o] of [[x0, -1], [x1, 1]] as const) {
     const box = (p: number, q: number, y0: number, za: number, y1: number, zb: number, skip: string) => b.box('plain', Math.min(x + o * p, x + o * q), y0, za, Math.max(x + o * p, x + o * q), y1, zb, BLACK, skip, 1); b.wall('z', x, z0, z1, 0, h, -o as 1 | -1, CREAM, [[-14.6, -13.4, 0, 2.75]], 0.12); DAY.push(o < 0 ? { o: [x - 0.1, 0.1, -14.55], u: [0, 0, 1.1], v: [0, 2.6, 0] } : { o: [x + 0.1, 0.1, -13.45], u: [0, 0, -1.1], v: [0, 2.6, 0] });
-    for (const [a, c, k] of [[-14.62, -14.555, 'z'], [-13.445, -13.38, 'Z']] as const) box(0.1, 0.33, 0.04, a, 2.77, c, 'xXyY' + k); box(0.1, 0.33, 2.7, -14.6, 2.77, -13.4, 'xXY'); /* A small window over the door. */ box(0.22, 0.33, 2.14, -14.6, 2.2, -13.4, 'zZ'); b.flat('glass', [x + o * 0.28, 2.2, -14.555], [0, 0, 1.11], [0, 0.5, 0], '#8fa0a4', 9); b.flat('carpet', [o < 0 ? x - 0.32 : x, 0.04, -13.4], [0.32, 0, 0], [0, 0, -1.2], '#574a3c', 1);
+    for (const [a, c, k] of [[-14.62, -14.555, 'z'], [-13.445, -13.38, 'Z']] as const) box(0.1, 0.33, 0.04, a, 2.7, c, 'yY' + k); box(0.1, 0.33, 2.7, -14.62, 2.77, -13.38, 'Y'); /* A small window over the door. */ box(0.22, 0.325, 2.14, -14.6, 2.2, -13.4, 'zZ'); b.flat('glass', [x + o * 0.28, 2.2, -14.555], [0, 0, 1.11], [0, 0.5, 0], '#8fa0a4', 9); b.flat('carpet', [o < 0 ? x - 0.32 : x, 0.04, -13.4], [0.32, 0, 0], [0, 0, -1.2], '#574a3c', 1);
   }
   b.wall('x', z0, x0, x1, 0, h, 1, CREAM, [[-10.4, -8.35, 0, 2.5]], 0.0005);
   // Inner door: a side pane, and the frame of the leaf.
@@ -204,29 +205,26 @@ function lounge(b: Build) {
   plant(b, -8.12, -15.3, 1.25, 0.62, '#8a4f28', 1);
 }
 
-/** What fills the cabinet from the first day: old flying things along the back, taller than the models that come to stand in front of them. The last half shelf is all theirs. */
-function keepsakes(b: Build) {
-  const { x0, z0, z1, shelves } = CABINET, bay = [x0 + 0.3225, x0 + 0.9175], back = z0 + 0.085, put = (side: 0 | 1, shelf: number, x: number, f: () => void, z = back, yaw = 0) => b.at(bay[side] + x, shelves[shelf], z, yaw, f);
-  /** A framed picture that leans on the back. */ const frame = (w: number, h: number, cell: readonly number[], c: string) => { b.box('wood', -w / 2 - 0.012, 0, -0.008, w / 2 + 0.012, h + 0.024, 0.006, c, 'y', 0.5); b.flat('art', [-w / 2, 0.012, 0.0085], [w, 0, 0], [0, h, 0], '#ffffff', 0.4, cell as [number, number, number, number]); };
+/** What fills the cabinet from the first day: toy airplanes and nothing else. On every shelf a row stands at the back and two more fly over it, high enough for the front row below them. That row is drawn by `models` in mesh.ts: toys, which give way to the models of the aircraft the player has parked. */
+function toys(b: Build) {
+  const { x0, z0, z1, shelves } = CABINET, bay = [x0 + 0.3225, x0 + 0.9175]; let n = 0;
   b.own(0.3, () => {
-    put(0, 3, -0.17, () => T.cup(b, 0.23)); put(0, 3, -0.01, () => frame(0.12, 0.12, ART.jet, '#1c1815'), z0 + 0.05); put(0, 3, 0.14, () => T.windsock(b));
-    put(1, 3, -0.17, () => T.globe(b)); put(1, 3, 0.015, () => T.tower(b)); put(1, 3, 0.17, () => T.cup(b, 0.19, '#b9bdbf'));
-    put(0, 2, -0.16, () => T.books(b, ['#5a2a22', '#2f4a3e', '#2c4258', '#7a5a2c', '#5a2a22'])); put(0, 2, 0.1, () => frame(0.27, 0.17, ART.vista, '#5a3a20'), z0 + 0.05);
-    put(1, 2, -0.155, () => T.radial(b)); put(1, 2, 0.1, () => T.gauges(b, 3), z0 + 0.09);
-    b.at(bay[0], shelves[1] + 0.2, z0 + 0.012, 0, () => T.propeller(b, 0.5)); put(0, 1, -0.19, () => T.taxiLight(b)); put(0, 1, 0.19, () => T.mug(b, '#24482f', 0.5));
-    put(1, 1, -0.13, () => frame(0.2, 0.2, ART.emblem, '#1c1815'), z0 + 0.05); put(1, 1, 0.1, () => T.books(b, ['#2c4258', '#2c4258', '#2c4258', '#8a3324', '#2f4a3e'])); put(1, 1, 0.225, () => T.taxiLight(b));
-    put(0, 0, -0.17, () => T.mug(b, '#8a3324', 0.4)); put(0, 0, -0.04, () => T.books(b, ['#7a5a2c', '#2f4a3e', '#5a2a22', '#2c4258'])); put(0, 0, 0.16, () => T.cup(b, 0.2, '#a8743a'));
-    put(1, 0, 0.09, () => T.cowboyHat(b, '#b08a58', 0.92), z0 + 0.2, 0.35); put(1, 0, -0.16, () => T.goggles(b), z0 + 0.27, 0.25); put(1, 0, -0.17, () => frame(0.12, 0.12, ART.map, '#5a3a20'), z0 + 0.05);
+    for (const s of [3, 2, 1, 0]) for (const [k, x] of bay.entries()) {
+      const put = (dx: number, dz: number, f: () => void) => b.at(x + dx, shelves[s], z0 + dz, 0, f), t = s + k;
+      for (const [i, dx] of [-0.175, 0, 0.175].entries()) put(dx, 0.085, () => toy(b, STAND[(s * 6 + k * 3 + i) % STAND.length], 0.15, (t + i) % 2 ? -0.75 : -2.35));
+      for (const [i, dx] of [-0.13, 0.13].entries()) put(dx, 0.2, () => toy(b, FLY[n++ % FLY.length], 0.225, (t + i) % 2 ? -0.6 : -2.5, i ? 0.165 : 0.185, 0.12, 0.14, (t + i) % 2 ? 0.2 : -0.2));
+    }
     // A strip of light under every shelf, like the one at the top.
     for (const y of shelves.slice(1)) for (const x of bay) b.box('glow', x - 0.2, y - 0.0475, z1 - 0.12, x + 0.2, y - 0.0405, z1 - 0.09, '#ffe2b0', 'Y', 1);
   });
 }
+/** Toys that have wheels or floats to stand on, and those that look best in the air. */ export const STAND = [2, 12, 5, 11, 7, 17, 18, 16, 4, 14, 21, 0, 10, 6]; const FLY = [1, 0, 3, 9, 8, 6, 15, 13, 5, 19, 20, 7, 3, 1, 10, 9];
 /** South side: high table, china cabinet with the models, pine cabinet, rocking chair. */
 function south(b: Build) {
   { /* Well clear of the hangar door, next to the cabinet. */ const x = -7.7, z = S1 + 0.5; b.box('wood', x - 0.5, 1.04, z - 0.42, x + 0.5, 1.09, z + 0.36, '#1f5a40', '', 0.25); b.box('wood', x - 0.52, 1.03, z - 0.44, x + 0.52, 1.085, z + 0.38, '#a8672f', 'Y', 1); b.rod('plain', [x, 0.08, z], [x, 1.04, z], 0.045, 0.045, GREEN, 10); b.rod('plain', [x, 0.04, z], [x, 0.1, z], 0.34, 0.08, GREEN, 18); solid(x - 0.48, S1, x + 0.48, z + 0.3); stool(b, x - 0.62, z + 0.42); stool(b, x + 0.35, z + 0.72); }
   picture(b, -7.6, 1.75, S1, 0, 0.75, 0.75, ART.map, '#1c1815'); 
   const { x0, x1, z0, z1, shelves, h } = CABINET, m = (x0 + x1) / 2; b.box('wood', x0, 0.04, z0, x1, 0.56, z1, CHERRY, 'yz'); for (const s of [x0, m]) b.box('wood', s + 0.06, 0.12, z1, s + (m - x0) - 0.06, 0.5, z1 + 0.018, '#7b3720', 'z', 1); b.flat('wood', [x0, 0.56, z0 + 0.01], [x1 - x0, 0, 0], [0, h - 0.56, 0], '#54200f', 0.3); for (const y of [...shelves.map(s => s - 0.02), h - 0.02]) b.box('wood', x0 + 0.002, y - 0.02, z0, x1 - 0.002, y, z1 - 0.024, CHERRY, 'z', 0.35); for (const x of [x0, x1 - 0.05, m - 0.025]) b.box('wood', x, 0.56, z1 - 0.05, x + 0.05, h, z1, CHERRY, 'yY', 0.5); b.box('wood', x0 - 0.05, h, z0, x1 + 0.05, h + 0.1, z1 + 0.05, CHERRY, 'z', 0.4);
-  b.flat('glass', [x0, 0.56, z1 - 0.02], [x1 - x0, 0, 0], [0, h - 0.56, 0], '#8fa0a4', 9); for (const x of [x0 + 0.02, x1 - 0.02]) b.flat('glass', [x, 0.56, z0], [0, 0, z1 - z0], [0, h - 0.56, 0], '#8fa0a4', 9); b.box('glow', x0 + 0.1, h - 0.045, z1 - 0.12, x1 - 0.1, h - 0.035, z1 - 0.08, '#ffe2b0', 'Y', 1); solid(x0, S1, x1, z1); plant(b, m, z0 + 0.22, 0.55, 0.75, '#46382b', 4, h + 0.1, false); keepsakes(b);
+  b.flat('glass', [x0, 0.56, z1 - 0.02], [x1 - x0, 0, 0], [0, h - 0.56, 0], '#8fa0a4', 9); for (const x of [x0 + 0.02, x1 - 0.02]) b.flat('glass', [x, 0.56, z0], [0, 0, z1 - z0], [0, h - 0.56, 0], '#8fa0a4', 9); b.box('glow', x0 + 0.1, h - 0.045, z1 - 0.12, x1 - 0.1, h - 0.035, z1 - 0.08, '#ffe2b0', 'Y', 1); solid(x0, S1, x1, z1); plant(b, m, z0 + 0.22, 0.55, 0.75, '#46382b', 4, h + 0.1, false); toys(b);
   const pine = (x: number, w: number, ph: number) => { b.box('wood', x - w / 2, 0.04, S1, x + w / 2, ph, S1 + 0.5, PINE, 'yz'); b.box('wood', x - w / 2 - 0.05, ph, S1, x + w / 2 + 0.05, ph + 0.07, S1 + 0.56, PINE, 'z'); for (const e of [-1, 1]) { b.box('wood', x + e * w / 4 - w / 4 + 0.05, 0.16, S1 + 0.5, x + e * w / 4 + w / 4 - 0.05, ph - 0.1, S1 + 0.52, '#cfa068', 'z', 0.5); b.rod('plain', [x + e * 0.06, ph * 0.55, S1 + 0.52], [x + e * 0.06, ph * 0.55, S1 + 0.55], 0.018, 0.018, BLACK, 8); } solid(x - w / 2, S1, x + w / 2, S1 + 0.52); }; pine(-0.7, 1, 1.75); 
   { const x = 1.6; b.box('wood', x - 0.75, 0.42, S1 + 0.05, x + 0.75, 0.47, S1 + 0.5, PINE); b.box('wood', x - 0.75, 0.47, S1 + 0.04, x + 0.75, 0.95, S1 + 0.09, PINE, 'z'); for (const e of [-0.7, 0.66]) b.box('wood', x + e, 0.04, S1 + 0.08, x + e + 0.05, 0.62, S1 + 0.48, PINE); solid(x - 0.75, S1, x + 0.75, S1 + 0.5); } picture(b, 1.6, 1.75, S1, 0, 1.2, 0.75, ART.vista, '#5a3a20'); picture(b, 4.3, 1.75, S1, 0, 0.7, 0.7, ART.jet, '#1c1815');
   plant(b, -4.75, S1 + 0.45, 1.6, 0.95, '#3c3026', 8);
@@ -490,6 +488,7 @@ function lockers(b: Build) {
   { const a = x0 + 0.06, c = a + 0.32, l = -26.9, q = -24.6, m = (a + c) / 2; b.slab('wood', a, 0.435, l, c, 0.48, q, 0.012, OAK, 0, true, 0.4); for (const z of [l + 0.35, q - 0.35]) { b.turned('metal', [m, 0.04, z], [0, 1, 0], [[0.075, 0], [0.075, 0.008], [0.03, 0.016], [0.024, 0.03], [0.024, 0.37], [0.03, 0.38], [0.1, 0.392], [0.1, 0.396]], '#6d7274', 16); for (let i = 0; i < 4; i++) { const t = i * Math.PI / 2 + 0.78; b.rod('plain', [m + Math.cos(t) * 0.056, 0.05, z + Math.sin(t) * 0.056], [m + Math.cos(t) * 0.056, 0.056, z + Math.sin(t) * 0.056], 0.008, 0.007, '#8a8f91', 6); } } solid(x0, l, c, q);
     b.at(m, 0.48, -26.45, Math.PI / 2 + 0.06, () => T.holdall(b, 0.56, '#2c3a4c')); b.at(m - 0.12, 0, -25.55, Math.PI / 2, () => T.boots(b, 2, '#4a3a2a')); }
   /* What the leaf of the back door shuts against. */ { const [a, c, , top] = LOCKERS.back, z = z0 - 0.408; for (const [p, q] of [[a, a + 0.022], [c - 0.022, c]]) b.box('metal', p, 0.04, z, q, top, z + 0.02, '#6a6f71', 'yYz', 0.4); b.box('metal', a, top - 0.028, z, c, top, z + 0.02, '#6a6f71', 'YzxX', 0.4); }
+  /* The doorway goes on from the wall to that frame. */ { const [a, c, , top] = LOCKERS.back, p = z0 - 0.42, q = z0 - 0.25; b.box('metal', a - 0.03, 0.04, p, a, top + 0.03, q, '#6a6f71', 'xyYZ', 0.3); b.box('metal', c, 0.04, p, c + 0.03, top + 0.03, q, '#6a6f71', 'XyYZ', 0.3); b.box('metal', a, top, p, c, top + 0.03, q, '#6a6f71', 'YxXZ', 0.3); b.flat('vinyl', [a, 0.039, q], [c - a, 0, 0], [0, 0, p - q], '#a9a596', 0.3); }
   const RUBBER = '#232425', [o0, o1] = LOCKERS.out, [k0, k1] = LOCKERS.back; skirting(b, 'north', z0, [[x0, k0 - 0.06], [k1 + 0.06, end]], RUBBER, true); skirting(b, 'west', x0, [[z0, o0 - 0.06], [o1 + 0.06, z1]], RUBBER, true); skirting(b, 'south', z1, [[x0, LOCKERS.door[0]], [LOCKERS.door[1], from]], RUBBER, true);
   on(b, k1 + 0.22, 1.17, z0, 'north', () => T.lightSwitch(b, 2)); on(b, x0, 0.38, -24.2, 'west', () => T.outlet(b, '#e4e0d2')); b.at(-28.7, h, -25.3, 0, () => T.smoke(b)); b.at(-28.7, h, -23.0, 0, () => T.vent(b, 0.6, 0.3));
   on(b, x0 + 0.2, 0, z0, 'north', () => T.broom(b)); b.at(k1 + 0.72, 0, z0 + 0.3, 0.5, () => T.mop(b)); BLOCKS.push({ x: k1 + 0.72, z: z0 + 0.3, r: 0.24 }); solid(x0, z0, x0 + 0.34, z0 + 0.24);
@@ -564,6 +563,7 @@ const bin = (b: Build, x: number, z: number, n: number, colour?: string) => { b.
 /** What makes the line room lived in: on the walls, by the door and under the hooks. All of it is invented. The bar stays empty, and so does the wall round the marked hole. */
 function dressing(b: Build) {
   const { x0, x1, z0, z1, h } = LINE, [p, q] = HALL.door, [l, r] = LOCKERS.door, RUBBER = '#232425';
+  /* What the leaf of the ramp door shuts against. */ { const [p, q] = LINE_DOOR, z = BAY.z - 0.006; for (const [e, f] of [[p - 0.01, p + 0.034], [q - 0.034, q + 0.01]]) b.box('metal', e, 0.04, z, f, 2.16, -14.576, '#74797b', 'y', 0.4); b.box('metal', p + 0.034, 2.115, z, q - 0.034, 2.16, -14.576, '#74797b', 'xX', 0.4); }
   skirting(b, 'north', z0, [[x0, l - 0.06], [r + 0.06, x1]], RUBBER, true); skirting(b, 'west', x0, [[z0, z1]], RUBBER, true); skirting(b, 'east', x1, [[z0, p - 0.07], [q + 0.07, z1]], RUBBER, true); skirting(b, 'south', z1, [[x0, BAY.x[0]], [BAY.x[3], BAR.x0 + 0.26], [BAR.x1 - 0.03, LINE_DOOR[0]], [LINE_DOOR[1], x1]], RUBBER, true);
   lining(b, 'z', x1, HALL.x0, HALL.door, [-20.33, -19.37, 2.1], 'wood', '#4a3626'); lining(b, 'x', LOCKERS.z1, z0, LOCKERS.door, [LOCKERS.door[0] + 0.02, LOCKERS.door[1] - 0.02, 2.1], 'plain', '#4a4f4c');
   // Switches by both doors, sockets low down.

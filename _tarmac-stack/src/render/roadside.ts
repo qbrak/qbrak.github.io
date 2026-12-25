@@ -8,7 +8,7 @@ import type { Soup } from './soup.ts';
  * or two. x is west, z north. No house, gate or company number is on any of it.
  */
 type P2 = [number, number]; type Ground = (x: number, z: number) => number; type Bounds = { x0: number; x1: number; z0: number; z1: number };
-const GREEN = '#2f5c46', CREAM = '#e8e6da', PANE = '#33424b', YELLOW = '#e2b52a';
+const EDGE = '#a3a9aa', CREAM = '#e8e6da', PANE = '#33424b', YELLOW = '#e2b52a';
 
 /** The south edge of the pavement along the barriers: Aviation Place runs right up to them. */ export const SHOULDER: P2[] = [[-49, -150.6], [-215, -181]];
 /** Pavement between the road and the buildings: in front of the line crew's, and of the two big east hangars. */ export const LOTS = [[7, -133, -52, -133, -52, -154, 7, -144], [-240, -180, -240, -190, -385, -215, -374, -188]];
@@ -57,9 +57,9 @@ export function leanTo(s: Soup, area: number, z: number, ground: Ground, wall: s
   const f = FRONTS[area]; if (!f) return; const { a, b } = f, y = ground((a + b) / 2, z - LEAN.deep), y0 = y - 0.3, y1 = y + LEAN.high, y2 = y1 + 0.75, v = z - LEAN.deep, n = Math.round((a - b) / 13), at = (t: number) => a + (b - a) * t;
   for (let i = 0; i < n; i++) s.quad([at(i / n), y0, v], [at((i + 1) / n), y0, v], [at((i + 1) / n), y1, v], [at(i / n), y1, v], wall, rib);
   s.quad([a, y0, z], [a, y0, v], [a, y1, v], [a, y2, z], wall, rib); s.quad([b, y0, v], [b, y0, z], [b, y2, z], [b, y1, v], wall, rib); s.quad([a + 0.25, y1 - 0.04, v - 0.3], [b - 0.25, y1 - 0.04, v - 0.3], [b - 0.25, y2, z], [a + 0.25, y2, z], '#e9ebec');
-  s.box(b - 0.27, y1 - 0.24, v - 0.34, a + 0.27, y1 + 0.02, v - 0.24, GREEN); for (const x of [b, a - 0.2]) s.box(x, y0, v - 0.05, x + 0.2, y1 - 0.2, v, GREEN, 'Zy');
+  s.box(b - 0.27, y1 - 0.24, v - 0.34, a + 0.27, y1 + 0.02, v - 0.24, EDGE); for (const x of [b, a - 0.2]) s.box(x, y0, v - 0.05, x + 0.2, y1 - 0.2, v, EDGE, 'Zy');
   const pane = (x: number, lo: number, w: number, h: number, frame: string, fill: string, split = false) => { s.box(x - w / 2 - 0.09, y + lo - (lo > 0.2 ? 0.09 : 0), v - 0.05, x + w / 2 + 0.09, y + lo + h + 0.09, v, frame, 'Zy'); s.box(x - w / 2, y + lo, v - 0.075, x + w / 2, y + lo + h, v - 0.04, fill, 'Zy'); if (split) s.box(x - 0.035, y + lo, v - 0.1, x + 0.035, y + lo + h, v - 0.07, frame, 'Zy'); };
-  for (const t of f.windows) pane(at(t), 1, 1.15, 1.25, CREAM, PANE, true); for (const t of f.doors) { pane(at(t), 0.02, 0.98, 2.1, GREEN, '#c9cfcd'); s.box(at(t) - 0.09, y + 1.2, v - 0.1, at(t) + 0.2, y + 1.8, v - 0.07, PANE, 'Zy'); } for (const t of f.rolls) { pane(at(t), 0.02, 3.5, 2.75, GREEN, '#f1f2ef'); for (const h of [0.6, 1.15, 1.7, 2.25]) s.box(at(t) - 1.75, y + h, v - 0.085, at(t) + 1.75, y + h + 0.03, v - 0.07, '#b9bebd', 'xXZ'); }
+  for (const t of f.windows) pane(at(t), 1, 1.15, 1.25, CREAM, PANE, true); for (const t of f.doors) { pane(at(t), 0.02, 0.98, 2.1, EDGE, '#c9cfcd'); s.box(at(t) - 0.09, y + 1.2, v - 0.1, at(t) + 0.2, y + 1.8, v - 0.07, PANE, 'Zy'); } for (const t of f.rolls) { pane(at(t), 0.02, 3.5, 2.75, EDGE, '#f1f2ef'); for (const h of [0.6, 1.15, 1.7, 2.25]) s.box(at(t) - 1.75, y + h, v - 0.085, at(t) + 1.75, y + h + 0.03, v - 0.07, '#b9bebd', 'xXZ'); }
   // Lamps under the eaves, a transformer in its green box and an air conditioner.
   for (const t of [0.02, 0.37, 0.7, 0.97]) s.box(at(t) - 0.14, y1 - 0.62, v - 0.2, at(t) + 0.14, y1 - 0.44, v, '#3b4144', 'Z'); const t = area === 2032 ? 0.8 : -0.05; s.box(at(t) - 0.85, y0, v - 1.9, at(t) + 0.85, y + 1.5, v - 0.7, '#4c6b58', 'y'); s.box(at(t) + 1.5, y0, v - 1.3, at(t) + 2.3, y + 0.85, v - 0.5, '#a9aea9', 'y');
 }

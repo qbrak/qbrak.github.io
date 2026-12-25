@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SPARES } from '../src/render/people/yard.ts';
-import { block, curbs, free, settle, survey, type Block } from '../src/walk/place.ts';
+import { block, curbs, free, hits, settle, survey, type Block } from '../src/walk/place.ts';
 import { Vector3 } from 'three';
-import { ground } from '../src/render/billings.ts';
+import { airfield, ground, keepIn } from '../src/render/billings.ts';
 import { Springs } from '../src/walk/garage.ts';
 import { WAGON, wagon } from '../src/render/wagon.ts';
 import { blocks, clash, doorstep, Drive, gap, isHome, keepTug, outline, park, RIDES, stance, tidy, type Ask, type Ride } from '../src/walk/rides.ts';
@@ -50,5 +50,11 @@ describe('where they stand', () => {
   it('cannot be driven off the airport or up the walk', () => {
     const r = RIDES.get('cart')!, solid = world(r); for (let i = 0; i < 24; i++) { const d = new Drive(r.kind, { x: -20, z: 15, yaw: i * Math.PI / 12 }); for (let t = 0; t < 160; t += 1 / 20) { d.step(1 / 20, { go: 1, turn: Math.sin(t * 0.23 + i) * 0.5, brake: false }, solid); if (t % 1 < 0.05) { const p = { x: d.at.x, z: d.at.z }, q = settle(p, []); expect(Math.hypot(p.x - q.x, p.z - q.z), `out at ${p.x.toFixed(0)} ${p.z.toFixed(0)}`).toBeLessThan(0.01); } } }
   }, 60000);
+  it('goes out to the long runway, from the flight school across the taxiway and from the ramp, and stays on the airfield', () => {
+    const r = RIDES.get('wagon')!, solid = world(r); for (const x of [225, 160, 0, -200]) { const d = new Drive(r.kind, { x, z: 105, yaw: -Math.PI / 2 }); run(d, go, 60, solid); const { high } = airfield(d.at.x); expect(d.at.z, `from ${x}`).toBeGreaterThan(high - 12); expect(d.at.z).toBeLessThan(high); }
+    for (let i = 0; i < 24; i++) { const d = new Drive(r.kind, { x: [-900, -380, 240, 380, 900][i % 5], z: [-60, 118, 118, 215, 600][i % 5], yaw: i * Math.PI / 12 }); for (let t = 0; t < 160; t += 1 / 20) { d.step(1 / 20, { go: 1, turn: Math.sin(t * 0.23 + i) * 0.5, brake: false }, solid); if (t % 1 < 0.05) { const p = { x: d.at.x, z: d.at.z }, q = settle(p, []); expect(Math.hypot(p.x - q.x, p.z - q.z), `out at ${p.x.toFixed(0)} ${p.z.toFixed(0)}`).toBeLessThan(0.01); } } }
+  }, 60000);
+  it('keeps the camera where it is at an edge that nobody can see', () => { const walls = curbs().filter(b => !b.edge); for (let x = -390; x < 300; x += 5) for (const z of [100, 107, 112, 117, 125, 143, 160]) expect(hits({ x, z }, walls, 0.25), `at ${x} ${z}`).toBe(false); expect(curbs().filter(b => b.edge).length).toBeGreaterThan(9); });
+  it('brings somebody who is off the airfield back to the nearest edge', () => { for (let x = -1200; x <= 1200; x += 37) for (let z = -90; z <= 900; z += 23) { const q = keepIn(x, z), again = keepIn(q.x, q.z); expect(Math.hypot(again.x - q.x, again.z - q.z), `${x} ${z}`).toBeLessThan(1e-6); } expect(keepIn(0, 60)).toEqual({ x: 0, z: 60 }); expect(keepIn(225, 143)).toEqual({ x: 225, z: 143 }); expect(keepIn(470, 150).z).toBe(200); });
   it('leans with the ground', () => { const s = stance(RIDES.get('cart')!.kind, { x: 100, z: 60, yaw: 0 }); expect(Math.abs(s.pitch) + Math.abs(s.roll)).toBeLessThan(0.1); });
 });

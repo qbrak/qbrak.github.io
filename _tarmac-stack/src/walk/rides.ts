@@ -1,6 +1,6 @@
 import type { Object3D } from 'three';
 import { heading, rad, styledTug, TUGS, type Pose, type TugStyle } from '../engine/index.ts';
-import { ground } from '../render/billings.ts';
+import { stood } from '../render/billings.ts';
 import { CART, CART_AXLES } from '../render/golf-cart.ts';
 import { WAGON } from '../render/wagon.ts';
 import type { Block, P } from './place.ts';
@@ -32,7 +32,7 @@ export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** A point `f` ahead of the middle and `s` to the right. */ export const on = (p: Pose, f: number, s = 0): P => { const h = heading(p.yaw); return { x: p.x + h.x * f - h.z * s, z: p.z + h.z * f + h.x * s }; };
 /** The ground under it: how high the middle stands, nose up, and right side down, radians. */
 export function stance(k: Kind, p: Pose) {
-  const [a, b] = k.axles, t = k.track / 2, y = (f: number, s: number) => { const q = on(p, f, s); return ground(q.x, q.z); }, front = (y(a, -t) + y(a, t)) / 2, rear = (y(b, -t) + y(b, t)) / 2, m = (front - rear) / (a - b), left = (y(a, -t) + y(b, -t)) / 2, right = (y(a, t) + y(b, t)) / 2;
+  const [a, b] = k.axles, t = k.track / 2, y = (f: number, s: number) => { const q = on(p, f, s); return stood(q.x, q.z); }, front = (y(a, -t) + y(a, t)) / 2, rear = (y(b, -t) + y(b, t)) / 2, m = (front - rear) / (a - b), left = (y(a, -t) + y(b, -t)) / 2, right = (y(a, t) + y(b, t)) / 2;
   return { y: rear - m * b, pitch: Math.atan(m), roll: Math.atan2(left - right, k.track) };
 }
 /** Put a picture of it on the ground on all four wheels. */

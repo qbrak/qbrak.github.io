@@ -1,6 +1,6 @@
 {
   "name": "tarmac-engine",
-  "version": "0.14.2",
+  "version": "1.0.0",
   "description": "High-fidelity aircraft towing physics: tug, towbar, loose hook, nose gear steering.",
   "type": "module",
   "main": "src/engine/index.ts",
