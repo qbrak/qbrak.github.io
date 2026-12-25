@@ -17,7 +17,7 @@ You work the ramp for Jacob's Jet Center, an invented company at the real Billin
 
 **[Play Tarmac Stack](/tarmac-stack/)**
 
-It runs in the browser on a phone or a computer. The first load is about 4 MB.
+It runs in the browser on a phone or a computer. The first load is about 6 MB.
 
 - On a phone, use the on-screen steering pad and drive lever.
 - On a computer, use W and S to drive, A and D to steer, Space to brake, H to hook up and E to restart the engine if it dies.
