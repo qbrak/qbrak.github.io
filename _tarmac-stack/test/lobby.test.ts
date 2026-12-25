@@ -24,8 +24,9 @@ test('the back door inside meets the one outside', () => {
   // Where you come in is a place to stand in the small room, and the way out starts there.
   room(); const at = { x: d.in.x, z: d.in.z + FOLD }, p = keepIn(at.x, at.z); expect(p.x).toBeCloseTo(at.x, 5); expect(p.z).toBeCloseTo(at.z, 5); expect(LOCKERS.back[0]).toBeLessThan(d.in.x); expect(LOCKERS.back[1]).toBeGreaterThan(d.in.x);
 });
-test('the armchairs leave room to walk between them and the rest', () => {
-  room(); for (const c of CHAIRS) { const own = BLOCKS.filter(b => 'r' in b && b.x === c.x && b.z === c.z); expect(own.length).toBe(1); for (const b of BLOCKS) { if (b === own[0]) continue; const gap = 'r' in b ? Math.hypot(b.x - c.x, b.z - c.z) - b.r : Math.hypot(Math.max(b.x0 - c.x, 0, c.x - b.x1), Math.max(b.z0 - c.z, 0, c.z - b.z1)); expect(gap).toBeGreaterThan(0.36); } }
+test('the chairs stand along the sides and leave the middle of the line room free', () => {
+  room(); for (const c of CHAIRS) { expect(BLOCKS.filter(b => 'r' in b && b.x === c.x && b.z === c.z).length).toBe(1); for (const o of CHAIRS) if (o !== c) expect(Math.hypot(o.x - c.x, o.z - c.z)).toBeGreaterThan(1.2); }
+  for (let x = -28.9; x < -27.2; x += 0.1) for (let z = -18; z < -15.8; z += 0.1) { const p = keepIn(x, z); expect(Math.hypot(p.x - x, p.z - z), `${x}, ${z}`).toBeLessThan(1e-6); }
   // The marked hole is opposite the door to the ramp.
   expect(Math.abs(HOLE.x - DOORS['line-door'].through.x)).toBeLessThan(0.3);
 });

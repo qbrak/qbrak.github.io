@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
 /** Everyone at Jacob's, in the order they stand in the line-up. Shapes and pictures are baked by tools/people. */
-export const NAMES = ['gwen', 'dot', 'walt', 'lou', 'cody', 'roz', 'vance', 'merle', 'neil', 'dartin'] as const;
+export const NAMES = ['marlene', 'dot', 'walt', 'lou', 'cody', 'roz', 'vance', 'merle', 'neil', 'dartin'] as const;
 export type Name = (typeof NAMES)[number];
 /** Everybody who has a figure. The woman at the front desk stays in her room and is not in the line-up. */ export type Body = Name | 'reception' | `${Name}-winter`;
-/** Everybody who has a winter coat. Dot stays indoors. */ export const COATS: readonly Name[] = ['gwen', 'walt', 'lou', 'cody', 'roz', 'vance', 'merle', 'neil', 'dartin'];
+/** Everybody who has a winter coat. Dot stays indoors. */ export const COATS: readonly Name[] = ['marlene', 'walt', 'lou', 'cody', 'roz', 'vance', 'merle', 'neil', 'dartin'];
 export interface PersonBone { name: string; parent: number; head: [number, number, number] }
 export interface PersonAsset { rig: PersonBone[]; morphs: string[]; /** Left eye at rest. */ eye: [number, number, number]; palm: Record<'L' | 'R', [number, number, number]>; tall: number; /** Close, across the ramp, far off. They share their corners; only the first has a face that moves. */ levels: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial; pictures: Pictures }
 type Run = [at: number, length: number];
@@ -45,10 +45,19 @@ class Pictures {
 }
 async function picture(url: string) { const im = new Image(); im.src = url; await im.decode(); const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = 4; t.needsUpdate = true; return t; }
 
+/** The baked shoes hang two thirds on the shin, so a heel would smear along the ground with every step. Here they go on to the foot: the front bends with the toes, and only what is above the ankle follows the shin. Shoes are known by their corner of the picture. */
+export function laces(P: ArrayLike<number>, uv: ArrayLike<number>, J: Uint8Array | number[], W: Uint8Array | number[], rig: PersonBone[], rows: number) {
+  const id = (n: string) => rig.findIndex(r => r.name === n), soft = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, legs = (['R', 'L'] as const).map(s => ({ foot: id('foot' + s), toe: id('toe' + s), shin: id('shin' + s) }));
+  for (let i = 0; i < P.length / 3; i++) {
+    const u = uv[i * 2] * 1024, v = uv[i * 2 + 1] * rows; if (u < 640 || u > 768 || v < 1216 || v > 1344) continue; const { foot, toe, shin } = legs[P[i * 3 + 2] > 0 ? 0 : 1], F = rig[foot].head, T = rig[toe].head, dx = T[0] - F[0], dz = T[2] - F[2], l = Math.hypot(dx, dz), along = ((P[i * 3] - F[0]) * dx + (P[i * 3 + 2] - F[2]) * dz) / l, up = soft(F[1] + 0.01, F[1] + 0.09, P[i * 3 + 1]), front = (1 - up) * soft(l - 0.03, l + 0.02, along);
+    const a = Math.round(up * 255), b = Math.round(front * 255), k = i * 4; J[k] = shin; J[k + 1] = toe; J[k + 2] = J[k + 3] = foot; W[k] = a; W[k + 1] = b; W[k + 2] = 255 - a - b; W[k + 3] = 0;
+  }
+}
 async function unpack(name: Body): Promise<PersonAsset> {
   const from = await fetched(name), [map, normal] = await Promise.all([picture(from.map), picture(from.normal)]), h = from.head as unknown as Head, { data } = from, s = atob(data), raw = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) raw[i] = s.charCodeAt(i); const b = raw.buffer, n = h.n;
   const near = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), q = new Int16Array(b, h.P[0], n * 3), nor = new Float32Array(n * 3), qn = new Int8Array(b, h.N[0], n * 3); for (let i = 0; i < n * 3; i++) { pos[i] = q[i] * 2.2 / 32767; nor[i] = qn[i] / 127; }
   near.setAttribute('position', new THREE.BufferAttribute(pos, 3)).setAttribute('normal', new THREE.BufferAttribute(nor, 3)).setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, h.U[0], n * 2), 2, true)).setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(b, h.J[0], n * 4), 4)).setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(b, h.W[0], n * 4), 4, true));
+  laces(pos, Float32Array.from(new Uint16Array(b, h.U[0], n * 2), v => v / 65535), near.getAttribute('skinIndex').array as Uint8Array, near.getAttribute('skinWeight').array as Uint8Array, h.rig, (map.image as HTMLImageElement).height * 1024 / (map.image as HTMLImageElement).width);
   const levels = h.L.map((l, i) => { const g = i ? new THREE.BufferGeometry() : near; if (i) for (const [k, a] of Object.entries(near.attributes)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, l[0], l[1]), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5); return g; });
   const mp: THREE.BufferAttribute[] = [], mn: THREE.BufferAttribute[] = [];
   for (const k of h.morphs) { const p = new Float32Array(n * 3), o = new Float32Array(n * 3), m = h.M[k], i = new Uint16Array(b, m.i[0], m.i[1]), dp = new Int16Array(b, m.p[0], m.p[1]), dn = new Int8Array(b, m.n[0], m.n[1]); for (let j = 0; j < i.length; j++) for (let c = 0; c < 3; c++) { p[i[j] * 3 + c] = dp[j * 3 + c] * 0.1 / 32767; o[i[j] * 3 + c] = dn[j * 3 + c] / 63; } mp.push(new THREE.BufferAttribute(p, 3)); mn.push(new THREE.BufferAttribute(o, 3)); }
@@ -70,7 +79,7 @@ export function standIns() {
 /** How many ways a face can move. The shaders depend on it. */ export const FACES = 7;
 
 /** The light in a room of the main building, shared with its walls. `window` points from the person to it. */
-export interface RoomLight { lamp: { value: number }; sky: { value: THREE.Color }; window: THREE.Vector3 }
+export interface RoomLight { lamp: { value: number }; sky: { value: THREE.Color }; window: THREE.Vector3; /** Adds the soft light that comes back from walls and counter, 0 to 1. For a face that is looked at from close by. */ soft?: number }
 /** The same person, lit by a room instead of the sun. */ export const inside = (a: PersonAsset, room: RoomLight) => { const m = material(...a.pictures.now(), room); a.pictures.mats.add(m); m.addEventListener('dispose', () => a.pictures.mats.delete(m)); return m; };
 /**
  * One material for skin, cloth, hair and eyes. The second picture holds the slope of the surface in red and green and the
@@ -86,9 +95,11 @@ function material(map: THREE.Texture, normal: THREE.Texture, room?: RoomLight) {
       .replace('#include <roughnessmap_fragment>', 'vec3 slope = texture2D(normalMap, vNormalMapUv).xyz; float roughnessFactor = slope.b;')
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/vec3 mapN = texture2D\([^;]*;/, 'vec3 mapN = vec3(slope.xy * 2. - 1., 0.); mapN.z = sqrt(max(.05, 1. - dot(mapN.xy, mapN.xy)));'));
     if (room) { // The room's light is baked into its walls. Here it is made up again from the same lamps and the same sky: panels above, the window on one side, a little back from the floor.
-      s.uniforms.lamp = room.lamp; s.uniforms.sky = room.sky; s.uniforms.pane = { value: room.window }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float tall, lap;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntall = position.y; lap = smoothstep(.17, .02, abs(position.z)) * smoothstep(.62, .82, tall) * smoothstep(1.20, 1.06, tall);');
-      s.fragmentShader = s.fragmentShader.replace('uniform float skinEnd;', 'uniform float skinEnd, lamp; uniform vec3 sky, pane; varying float tall, lap;').replace('#include <opaque_fragment>', `vec3 wn = inverseTransformDirection(normal, viewMatrix); float soft = bleed.r, up = wn.y * .5 + .5, win = saturate((dot(wn, pane) + soft) / (1. + soft)), open = mix(.45, 1., smoothstep(.1, 1., tall)) * (1. - .85 * lap);
+      s.uniforms.lamp = room.lamp; s.uniforms.sky = room.sky; s.uniforms.pane = { value: room.window }; s.uniforms.gentle = { value: room.soft ?? 0 }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float tall, lap;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntall = position.y; lap = smoothstep(.17, .02, abs(position.z)) * smoothstep(.62, .82, tall) * smoothstep(1.20, 1.06, tall);');
+      s.fragmentShader = s.fragmentShader.replace('uniform float skinEnd;', 'uniform float skinEnd, lamp, gentle; uniform vec3 sky, pane; varying float tall, lap;').replace('#include <opaque_fragment>', `vec3 wn = inverseTransformDirection(normal, viewMatrix); float soft = bleed.r, up = wn.y * .5 + .5, win = saturate((dot(wn, pane) + soft) / (1. + soft)), open = mix(.45, 1., smoothstep(.1, 1., tall)) * (1. - mix(.85, .45, gentle) * lap);
         outgoingLight = diffuseColor.rgb * open * ((.10 + .62 * up * up + .12 * win) * lamp * vec3(1.24, 1.28, 1.26) + (.03 + .34 * win) * sky);
+        if (gentle > 0.) { vec3 to = normalize(vViewPosition), key = normalize(pane * .55 + vec3(0., .75, 0.) + inverseTransformDirection(to, viewMatrix) * .8); float d = dot(wn, key), k = saturate((d + soft * .8) / (1. + soft * .8)), rim = pow(1. - saturate(dot(normal, to)), 3.), gloss = 1. - slope.b, shine = pow(saturate(dot(normalize(reflect(-to, normal)), normalize((viewMatrix * vec4(key, 0.)).xyz))), mix(6., 60., gloss * gloss));
+          vec3 warm = lamp * vec3(1.26, 1.12, .95) + sky * .25; outgoingLight = mix(outgoingLight, diffuseColor.rgb * open * ((.15 + .08 * up + .14 * k * k + .27 * k) * warm + (.03 + .24 * win) * sky) + diffuseColor.rgb * soft * vec3(.09, .02, .01) * (1. - k) * lamp + (shine * gloss * .10 + rim * diffuseColor.rgb * .16) * warm * open, gentle); }
         #include <opaque_fragment>`);
     }
   };

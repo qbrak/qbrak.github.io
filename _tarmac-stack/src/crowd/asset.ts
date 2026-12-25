@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Clip } from './shape.ts';
 
 /** The bodies of the crowd, as packed by tools/crowd. The last two are children. Only the first of `CREW` have a vest, wands and ear defenders. */
-export const BODIES = ['gwen', 'dot', 'walt', 'lou', 'cody', 'roz', 'vance', 'merle', 'neil', 'dartin', 'boy', 'girl'] as const;
+export const BODIES = ['marlene', 'dot', 'walt', 'lou', 'cody', 'roz', 'vance', 'merle', 'neil', 'dartin', 'boy', 'girl'] as const;
 export type BodyName = (typeof BODIES)[number]; export const CREW: BodyName[] = ['lou', 'walt', 'cody'];
 export interface CrowdBody { /** Close, across the ramp, far off. */ levels: THREE.BufferGeometry[]; map: THREE.Texture; /** A row for every pose, three texels for every bone. */ bones: THREE.DataTexture; clips: Partial<Record<Clip, [first: number, count: number]>>; /** Metres walked in one round of `walk`. */ cycle: number; tall: number; skin: THREE.Color }
 export type CrowdAsset = Record<BodyName, CrowdBody>;

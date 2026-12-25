@@ -5,7 +5,7 @@ import type { Feeling, PoseName } from '../../render/people/poses.ts';
 /** Everyone here is invented. `rest` is how they stand when nothing happens, `habits` what they do now and then. */
 export interface Role { name: string; job: string; about: string; rest: PoseName; habits: PoseName[]; /** Seat height in metres for somebody who will not get up. */ seat?: number; /** Old bones, 0 to 1. */ creak?: number; mood: Feeling; /** What they say on the page where you meet them. */ hello: string[] }
 export const CAST: Record<Name, Role> = {
-  gwen: { name: 'Marlene Talbot', job: 'General manager', rest: 'folded', habits: ['onehip', 'watch', 'pockets'], mood: 'plain', about: 'Runs the place. Has a budget, a clipboard and a chair that nobody else sits in. Signs every repair bill slowly, so you can watch.',
+  marlene: { name: 'Marlene Talbot', job: 'General manager', rest: 'folded', habits: ['onehip', 'watch', 'pockets'], mood: 'plain', about: 'Runs the place. Has a budget, a clipboard and a chair that nobody else sits in. Signs every repair bill slowly, so you can watch.',
     hello: ['I am not checking up on you. I just happen to be standing here with a stopwatch.', 'You are doing fine. That is not a raise.', 'My door is always open. Knock first.', 'I have two rules. Don\'t bend the airplanes. I forget the other one, so that tells you something.'] },
   dot: { name: 'Dot Ferris', job: 'Front desk', rest: 'pockets', habits: ['sip', 'phone', 'onehip'], mood: 'smile', about: 'Answers the phone, the radio and most questions before they are asked. Bakes on Fridays. Knows who took the last cookie, and is waiting for you to say it.',
     hello: ['Front desk, this is Dot. Oh, it\'s you. Wipe your feet.', 'There are cookies. There were cookies.', 'I have worked here nineteen years and I still couldn\'t pick Jacob out of a crowd.', 'The courtesy car is out. The courtesy car is always out.'] },
@@ -27,14 +27,14 @@ export const CAST: Record<Name, Role> = {
     hello: DARTIN.talk.map(q => q.text) },
 };
 /** Whose airplane is it? They come out to watch. */
-export const OWNER: Record<string, Name> = { v35: 'neil', g58: 'neil', at8t: 'merle', c750: 'vance', f900: 'vance', glex: 'vance', b350: 'vance', c56e: 'gwen' };
+export const OWNER: Record<string, Name> = { v35: 'neil', g58: 'neil', at8t: 'merle', c750: 'vance', f900: 'vance', glex: 'vance', b350: 'vance', c56e: 'marlene' };
 /** Who is on the ramp for each job, besides Walt in his chair. */
 const OUT: Record<string, Name[]> = {
-  'shift-g36': ['neil', 'cody'], 'shift-g36-tie': ['neil', 'lou'], 'shift-c90': ['cody', 'lou'], 'shift-g58': ['neil', 'lou'], 'shift-c208': ['roz', 'cody'], 'shift-at8t': ['merle', 'lou'], 'shift-pc12': ['gwen', 'cody'], 'shift-b350': ['vance', 'lou'], 'shift-c560': ['roz', 'cody'], 'shift-c56e': ['gwen', 'roz', 'lou'], 'shift-f900': ['vance', 'cody'], 'shift-f18': ['cody', 'merle', 'lou'], 'shift-q400': ['cody', 'lou'], 'shift-glex': ['vance', 'gwen', 'lou'],
-  'stack-club': ['neil', 'lou'], 'stack-charter': ['cody', 'lou'], 'stack-mixed': ['roz', 'cody'], 'stack-jacob': ['gwen', 'neil'], 'stack-q400': ['cody', 'roz'], 'stack-packed': ['gwen', 'neil', 'cody'], first: ['neil', 'cody'], slot: ['neil', 'lou'], pistons: ['neil', 'cody'], triangle: ['merle', 'lou'], jets: ['vance', 'lou'], full: ['vance', 'cody'], airliners: ['lou', 'cody'], heavy: ['gwen', 'cody', 'roz'], laststand: ['roz', 'lou'], hangar: ['roz', 'cody'],
+  'shift-g36': ['neil', 'lou'], 'shift-g36-tie': ['neil', 'lou'], 'shift-c90': ['cody', 'lou'], 'shift-g58': ['neil', 'lou'], 'shift-c208': ['roz', 'cody'], 'shift-at8t': ['merle', 'lou'], 'shift-pc12': ['marlene', 'cody'], 'shift-b350': ['vance', 'lou'], 'shift-c560': ['roz', 'cody'], 'shift-c56e': ['marlene', 'roz', 'lou'], 'shift-f900': ['vance', 'cody'], 'shift-f18': ['cody', 'merle', 'lou'], 'shift-q400': ['cody', 'lou'], 'shift-glex': ['vance', 'marlene', 'lou'],
+  'stack-club': ['neil', 'lou'], 'stack-charter': ['cody', 'lou'], 'stack-mixed': ['roz', 'cody'], 'stack-jacob': ['marlene', 'neil'], 'stack-q400': ['cody', 'roz'], 'stack-packed': ['marlene', 'neil', 'cody'], first: ['neil', 'cody'], slot: ['neil', 'lou'], pistons: ['neil', 'cody'], triangle: ['merle', 'lou'], jets: ['vance', 'lou'], full: ['vance', 'cody'], airliners: ['lou', 'cody'], laststand: ['roz', 'lou'], hangar: ['roz', 'cody'],
 };
 export function crowd(id: string, types: string[]): Name[] { const own = types.map(t => OWNER[t]).find(Boolean); return OUT[id] ?? [...new Set<Name>([...(own ? [own] : []), 'cody', 'lou'])].slice(0, 2); }
 
-/** The line crew's workers: they fuel, chock and look things over while others watch the tow. */ const HANDS: Name[] = ['cody', 'roz', 'lou', 'gwen'];
+/** The line crew's workers: they fuel, chock and look things over while others watch the tow. */ const HANDS: Name[] = ['cody', 'roz', 'lou', 'marlene'];
 /** Who works out there during a job, besides those who walk with the tow. Two at most, so that a phone can draw everybody. */
 export function hands(who: Name[]): Name[] { const free = who.slice(2).filter(n => HANDS.includes(n)); return [...free, ...HANDS.filter(n => !who.includes(n))].slice(0, 2); }

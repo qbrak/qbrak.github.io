@@ -29,6 +29,7 @@ export class Quiet {
     if (on === 'wood') { this.tone(118 + r() * 22, 0.12, v * 1.5, 0, 84, 'triangle'); this.puff(520 + r() * 130, 1.2, 0.07, v * 1.2); this.puff(1500, 1.2, 0.035, v * 0.4, 'bandpass', 0.06); return; }
     if (on === 'soft') this.puff(900 + Math.random() * 500, 0.6, 0.17, v * 1.1); else { this.puff(420 + Math.random() * 120, 1.1, 0.07, v * 1.5); this.puff(2100 + Math.random() * 700, 0.8, 0.045, v * 0.5, 'bandpass', 0.03); }
   }
+  /** Out of breath: in, then out. */ breath(hard: number) { this.puff(1500, 0.7, 0.2, 0.022 + 0.022 * hard, 'bandpass'); this.puff(780, 0.7, 0.27, 0.03 + 0.03 * hard, 'bandpass', 0.3); }
   pump() { this.puff(1150, 2.5, 0.16, 0.09); this.puff(700, 2, 0.13, 0.08, 'bandpass', 0.17); this.tone(310, 0.05, 0.03, 0.15, 220, 'triangle'); }
   grab() { this.puff(3200, 3, 0.03, 0.16); this.tone(1700, 0.03, 0.05, 0, 1200, 'square'); }
   /** The keypad of the small gate, the latch, and the hinge. */
@@ -48,10 +49,16 @@ export class Quiet {
   /** A propeller aircraft climbing away: `near` 0 to 1. */
   private far: { o: OscillatorNode; g: GainNode } | null = null;
   engine(near: number) { if (!this.c) return; if (!this.far) { if (near <= 0) return; const c = this.c, o = c.createOscillator(), k = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; k.type = 'lowpass'; k.frequency.value = 520; g.gain.value = 0; o.connect(k).connect(g).connect(this.out); o.start(); this.bed.push(o); this.far = { o, g }; } this.far.o.frequency.setTargetAtTime(92 + near * 14, this.c.currentTime, 0.4); this.far.g.gain.setTargetAtTime(near * 0.07, this.c.currentTime, 0.4); }
+  /** The motor of the golf cart: a hum that climbs with the speed, and harder with the pedal down. */
+  private motor: { o: OscillatorNode[]; g: GainNode } | null = null;
+  hum(speed: number, foot: number) { if (!this.c) return; if (!this.motor) { if (!speed && !foot) return; const c = this.c, k = c.createBiquadFilter(), g = c.createGain(), o = ['triangle', 'sawtooth'].map(t => { const q = c.createOscillator(); q.type = t as OscillatorType; q.connect(k); q.start(); return q; }); k.type = 'lowpass'; k.frequency.value = 900; g.gain.value = 0; k.connect(g).connect(this.out); this.bed.push(...o); this.motor = { o, g }; } const t = this.c.currentTime, v = Math.abs(speed); this.motor.o.forEach((o, i) => o.frequency.setTargetAtTime((60 + 74 * v) * (i ? 2.01 : 1), t, 0.06)); this.motor.g.gain.setTargetAtTime(v < 0.03 ? 0 : 0.012 + 0.006 * Math.min(4, v) + 0.02 * foot, t, 0.08); }
+  /** Ran into something at `v` m/s: a dull knock, and sheet metal after it. */
+  bump(v: number) { const k = Math.min(1, v / 3); this.puff(150, 0.8, 0.2, 0.15 + 0.5 * k, 'lowpass'); this.tone(92, 0.16, 0.1 + 0.25 * k, 0, 55, 'triangle'); if (k > 0.3) { this.puff(1300, 1.4, 0.12, 0.2 * k, 'bandpass', 0.02); this.tone(330, 0.2, 0.03 * k, 0.03, 260, 'square'); } }
+  /** Sitting down on the seat, or getting up from it. */ seat(on: boolean) { this.puff(on ? 260 : 420, 0.8, 0.16, 0.16, 'lowpass'); this.puff(1500, 1.2, 0.05, 0.05, 'bandpass', on ? 0.1 : 0.02); }
   update(dt: number, spray: number) {
     if (!this.ready() || !this.c) return; const t = this.c.currentTime; this.time += dt; const gust = 0.5 + 0.3 * Math.sin(this.time * 0.37) + 0.2 * Math.sin(this.time * 0.91 + 2); const thin = this.muffled ? 0.14 + 0.86 * this.air : 1, sings = singing(AIR); this.wind.gain.setTargetAtTime(thin * (this.dusk ? 0.02 : 0.035) * (0.5 + gust), t, 0.5); this.windTone.frequency.setTargetAtTime(300 + gust * 260, t, 0.6);
     this.hiss.gain.setTargetAtTime(spray * 0.16, t, 0.03); this.hissTone.frequency.setTargetAtTime(2100 + spray * 1500, t, 0.05); this.crickets.gain.setTargetAtTime(sings.crickets && Math.sin(this.time * 2.1) > -0.25 ? 0.011 * thin : 0, t, 0.09);
     this.lark -= dt; if (this.lark < 0 && sings.larks) { if (!this.muffled) this.meadowlark(0.02 + Math.random() * 0.03); this.lark = 11 + Math.random() * 16; }
   }
-  stop() { if (!this.c) return; const c = this.c, out = this.out, bed = this.bed; out.gain.setTargetAtTime(0, c.currentTime, 0.15); setTimeout(() => { for (const s of bed) s.stop(); out.disconnect(); }, 900); this.c = null; this.bed = []; this.far = null; }
+  stop() { if (!this.c) return; const c = this.c, out = this.out, bed = this.bed; out.gain.setTargetAtTime(0, c.currentTime, 0.15); setTimeout(() => { for (const s of bed) s.stop(); out.disconnect(); }, 900); this.c = null; this.bed = []; this.far = this.motor = null; }
 }

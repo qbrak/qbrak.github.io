@@ -12,6 +12,7 @@ export type HeadMode = 'auto' | 'on' | 'off';
 /** How far the lamps are up, 0 to 1. `lamps` is AIR.lamps: how far the ramp's own lamps are lit. */
 export const wanted = (mode: HeadMode, lamps: number) => mode === 'on' ? 1 : mode === 'off' ? 0 : Math.min(1, Math.max(0, lamps / 0.8));
 /** Where the lamps sit on a tug, in its own frame: x ahead, y up, z either side. The tug's bodywork decides. */
+export interface Lamps { x: number; y: number; z: number; backY: number; backZ: number; /** Tail lamps, if they are not as far behind the middle as the front ones are ahead of it. */ backX?: number }
 export function lampsOf(s: TugSpec) { const l = headlamps(s); return { x: l.x, y: l.y, z: l.z, w: l.size, h: l.size, /** Tail lamps. */ backY: l.backY, backZ: l.backZ }; }
 
 /** Strength of the beams in the units of the picture, 1 being white paper in full sun, at one metre straight ahead. */ const FRONT = new THREE.Color(1, 0.86, 0.66).multiplyScalar(38), WORK = new THREE.Color(1, 0.72, 0.45).multiplyScalar(0.5), TAIL = new THREE.Color(1, 0.03, 0.02).multiplyScalar(0.16);
@@ -88,18 +89,18 @@ export class Headlights {
   /** The switch on the dash: whatever they are now, the other way. Back on automatic where that gives the same. */
   toggle() { const on = this.level < 0.5; this.mode = wanted('auto', AIR.lamps) >= 0.5 === on ? 'auto' : on ? 'on' : 'off'; return on; }
   /** Follow the tug. Call once a frame before drawing, with everything in its place. `now` is in seconds. */
-  update(tug: Tug, root: THREE.Object3D, bar: { head: { x: number; y: number; z: number }; aircraft: Aircraft } | null, now: number) {
+  update(tug: { spec: Tug['spec'] } | { lamps: Lamps }, root: THREE.Object3D, bar: { head: { x: number; y: number; z: number }; aircraft: Aircraft } | null, now: number) {
     const dt = Math.min(0.1, Math.max(0, now - this.then)), want = wanted(this.pick, AIR.lamps), H = HEAD; this.level = Math.abs(now - this.then) > 1 ? want : this.level + Math.max(-dt * 5, Math.min(dt * 5, want - this.level)); this.then = now; const k = this.level, dark = AIR.lamps;
     LENS.front.color.copy(DAY.front).multiplyScalar(1 + dark * (2.6 * k - 0.82 * (1 - k))); LENS.back.color.copy(DAY.back).multiplyScalar(1 + dark * (1.2 * k - 0.6 * (1 - k)));
     this.glow.visible = k > 0.01; if (k <= 0.01) { H.headTo.value.z = 0; return; }
-    const L = lampsOf(tug.spec), m = root.matrixWorld, a = this.a.set(L.x, L.y, 0).applyMatrix4(m), f = this.b.set(1, 0, 0).transformDirection(m), n = Math.hypot(f.x, f.z) || 1; this.fwd.set(f.x / n, f.z / n);
-    H.headAt.value.set(a.x, a.y, a.z, L.z); H.headTo.value.set(this.fwd.x, this.fwd.y, L.x * 2, L.backZ);
+    const L: Lamps = 'lamps' in tug ? tug.lamps : lampsOf(tug.spec), m = root.matrixWorld, a = this.a.set(L.x, L.y, 0).applyMatrix4(m), f = this.b.set(1, 0, 0).transformDirection(m), n = Math.hypot(f.x, f.z) || 1; this.fwd.set(f.x / n, f.z / n);
+    H.headAt.value.set(a.x, a.y, a.z, L.z); H.headTo.value.set(this.fwd.x, this.fwd.y, L.x - (L.backX ?? -L.x), L.backZ);
     const put = (v: THREE.Vector3, c: THREE.Color) => v.set(c.r, c.g, c.b).multiplyScalar(k); put(H.headFore.value, FRONT); put(H.headWork.value, WORK); put(H.headTail.value, TAIL);
     this.g.headBackY.value = L.backY - L.y; this.g.sight.value = AIR.sight; this.g.murk.value = Math.min(1, AIR.rain * 0.5 + AIR.snow * 0.7 + (1 - THREE.MathUtils.smoothstep(AIR.sight, 200, 3000)));
-    this.stand(bar, tug.spec.hitchHeight, L);
+    this.stand(bar, 'spec' in tug ? tug.spec.hitchHeight : 0, L);
   }
   /** Wheels and towbar in the beams, seen from the lamps. */
-  private stand(bar: { head: { x: number; y: number; z: number }; aircraft: Aircraft } | null, hitch: number, L: ReturnType<typeof lampsOf>) {
+  private stand(bar: { head: { x: number; y: number; z: number }; aircraft: Aircraft } | null, hitch: number, L: Lamps) {
     const g = HEAD.headGear.value, b = HEAD.headBar.value, o = HEAD.headAt.value, f = this.fwd, own = (x: number, z: number): [number, number] => [(x - o.x) * f.x + (z - o.z) * f.y, (z - o.z) * f.x - (x - o.x) * f.y]; for (const v of g) v.w = 0; b[0].z = 0; if (!bar) return;
     const s = bar.aircraft.spec, wheels = [[bar.aircraft.triangle ? -1e3 : s.wheelbase, 0, s.gear.noseR * 0.42, s.gear.noseR * 2], ...[-1, 1].map(e => [0, e * s.track / 2, s.gear.mainR * (s.gear.dual ? 0.9 : 0.42), s.gear.mainR * 2])];
     wheels.forEach(([x, z, r, h], i) => { const w = bar.aircraft.body.world({ x, y: 0, z }), [q, side] = own(w.x, w.z); /* How far on, as a share of the way to the wheel, its top still throws shade. */ if (q > 0.3 && q < 30) g[i].set(q, side, Math.max(0.05, r), h < o.y * 0.8 ? 1 / (1 - h / o.y) : 9); });

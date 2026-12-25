@@ -1,9 +1,11 @@
+import { DEPTH, finer } from './gfx/depth.ts';
 import { AngleDial } from './angle-dial.ts';
 import { pastEaves } from './eaves.ts';
 import type { Mood } from './driver.ts';
 import { lean } from './lean.ts';
 import { BarMesh } from './bar-mesh.ts';
 import { TugMesh, tailpipe, type Rig } from './tug-mesh.ts';
+import type { Lamps } from './headlights.ts';
 import { LoaderMesh, STACK } from '../snow/loader.ts';
 import type { Digger } from '../snow/digger.ts';
 import type { DashReading } from './dash.ts';
@@ -73,6 +75,7 @@ const ARCS = new Map<string, THREE.MeshBasicMaterial>(), arcPaint = (color: stri
 const NEEDLE = new THREE.MeshBasicMaterial({ color: '#fff', polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -6 });
 const UP = V(0, 1, 0);
 export type View = 'chase' | 'top' | 'wing' | 'pov';
+/** The nearest thing that is still drawn for somebody on foot, metres: in the lobby and out on the ramp. */ export const CLOSE = { room: 0.04, out: 0.1 };
 export class TowScene {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(48, 1, 0.1, 4000); readonly renderer: THREE.WebGLRenderer;
   private gfx: Gfx; private sky = new THREE.HemisphereLight('#c4d8ec', '#8f8270', 1.0); private dyn = new THREE.Group(); private planes: (AircraftMesh | CartMesh)[] = []; private bars = new Map<string, BarMesh>(); tug!: Rig; private sun: THREE.DirectionalLight; private zoneMat!: THREE.MeshBasicMaterial; private zoneFill!: THREE.MeshBasicMaterial;
@@ -80,7 +83,7 @@ export class TowScene {
   /** Billings Logan, around the ramp. */ private field: Airfield; private hangar: Hangar | null = null; private soft: Soft[] = []; private contact = new Contact(); /** Floodlight over the work, on at sunset. */ private flood = new THREE.PointLight('#e6f1ff', 0, 110, 1.1); private fill = 1; private env = 0.42;
   view: View = 'chase'; orbit: { az: number; el: number; zoom: number; /** Turned round to look back, on top of what a finger has turned. */ back?: number } = { az: 0, el: 0, zoom: 1 }; world!: TowWorld;
   constructor(canvas: HTMLCanvasElement) {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, ...DEPTH, powerPreference: 'high-performance' }); finer(r);
     this.field = new Airfield(r, this.scene); this.scene.environmentIntensity = 0.42;
     this.scene.add(this.sky); const sun = this.sun = new THREE.DirectionalLight('#ffd9a6', 3.4); sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; this.scene.add(sun, sun.target); this.gfx = new Gfx(r, sun);
 
@@ -258,7 +261,7 @@ export class TowScene {
   endVista() { for (const m of [this.zoneMat, this.zoneFill]) if (m) m.visible = true; this.track.visible = true; this.upright(false); this.endWalk(); this.cut(); }
   walkView(eye: THREE.Vector3, yaw: number, pitch: number, roll: number, fov: number, time: number, /** With the hangar's roof off. */ open = false) {
     for (const [, m] of this.bars) if (m.b.stowed) m.root.visible = false;
-    const c = this.camera, f = heading(yaw), cp = Math.cos(pitch); if (c.view?.enabled) c.clearViewOffset(); if (c.fov !== fov || c.near !== 0.04) { c.fov = fov; c.near = 0.04; c.updateProjectionMatrix(); } this.level(); c.position.copy(eye); c.lookAt(eye.x + f.x * cp, eye.y + Math.sin(pitch), eye.z + f.z * cp); if (roll) c.rotateZ(roll);
+    const c = this.camera, f = heading(yaw), cp = Math.cos(pitch); if (c.view?.enabled) c.clearViewOffset(); /* Out on the ramp the nearest thing is farther off than in the lobby, and what is far away gets a finer depth for it, so that it does not flicker. */ const near = this.lobby ? CLOSE.room : CLOSE.out; if (c.fov !== fov || c.near !== near) { c.fov = fov; c.near = near; c.updateProjectionMatrix(); } this.level(); c.position.copy(eye); c.lookAt(eye.x + f.x * cp, eye.y + Math.sin(pitch), eye.z + f.z * cp); if (roll) c.rotateZ(roll);
     const r = 26, sh = this.sun.shadow.camera, aim = this.sun.target.position.set(eye.x + f.x * r * 0.6, 0, eye.z + f.z * r * 0.6), texel = r * 2 / this.sun.shadow.mapSize.x, side = V(SUN.z, 0, -SUN.x).normalize(), up = side.clone().cross(SUN); for (const ax of [side, up]) { const v = aim.dot(ax); aim.addScaledVector(ax, Math.round(v / texel) * texel - v); } this.sun.position.copy(aim).addScaledVector(SUN, 130);
     if (sh.right !== r) { sh.left = sh.bottom = -r; sh.right = sh.top = r; sh.near = 1; sh.far = 290; sh.updateProjectionMatrix(); } this.sky.intensity = this.fill; this.scene.environmentIntensity = this.env; this.field.update(c, time);
     // The weather goes on outside, and stays out of the lobby.
@@ -416,6 +419,8 @@ export class TowScene {
     const h = heading(this.cam.az), ce = Math.cos(this.cam.el); /* Upright is what the buildings say, but looking down on the job it is the job's own, or the picture would be turned. */ this.level(); this.camera.up.lerp(UP, THREE.MathUtils.smoothstep(this.view === 'pov' ? 0 : this.cam.el, 0.5, 1)).normalize(); this.camera.position.set(this.target.x + h.x * ce * this.cam.dist, this.target.y + Math.sin(this.cam.el) * this.cam.dist, this.target.z + h.z * ce * this.cam.dist); if (this.rear !== null && this.view === 'chase' && !this.portrait) { /* Too close behind: look further ahead instead of down at the roof. */ const q = Math.max(0, this.rear - this.camera.position.z); this.camera.position.z += q; this.camera.lookAt(this.target.x, this.target.y, this.target.z + q * 0.55); } else {
       // Backed up to the jet center: look down over its front, from as far away as before, instead of at its roof.
       if (this.view === 'chase' && !this.portrait && !this.gaze && !this.admire && !this.close && !this.visit) { const p = this.camera.position, g = this.target, far = p.distanceTo(g), q = Math.min(pastEaves(p, t.pos, this.field.root.position), g.z - p.z - far * 0.12); if (q > 0) { p.z += q; p.y = g.y + Math.sqrt(Math.max(0, far * far - (p.x - g.x) ** 2 - (p.z - g.z) ** 2)); } }
+      // Between an aircraft and a door that is still shut: look down over the tug from this side of the door, not at its inside.
+      { const door = this.world.door; if (this.view === 'chase' && !this.portrait && !this.gaze && !this.admire && !this.visit && door && door.open < 0.95) { const p = this.camera.position, g = this.target, line = door.spec.z + 1.8; if (t.pos.z > line && p.z < line) { const far = p.distanceTo(g), z = Math.min(line, g.z - 0.6); p.z = z; p.y = g.y + Math.sqrt(Math.max(1, far * far - (p.x - g.x) ** 2 - (z - g.z) ** 2)); } } }
       this.camera.lookAt(this.target);
     }
     const pov = this.view === 'pov' && !this.portrait && !this.gaze && !this.visit, fov = pov ? (this.camera.aspect < 1 ? 78 : 56) : this.camera.aspect < 1 ? 62 : 46; this.tug.driver.pov = pov; this.tug.driver.far = !pov && !this.portrait && this.cam.dist > 9;
@@ -459,9 +464,9 @@ export class TowScene {
   /** Milliseconds the last call to the graphics driver took. */ cost = 0;
   private drawnAt = 0;
   /** Where tyres and shoes meet the ground. */
-  /** Shoes of the people who work here. Last in line, so theirs are the first to go without when there are too many. */ shoes: () => Iterable<{ x: number; z: number; yaw: number; lift: number }> = () => [];
-  private touch() { const c = this.contact; c.begin(1 - AIR.through); for (const p of this.people) if (p.root.visible) for (const f of p.gait.feet) c.put(f.x + Math.cos(f.yaw) * 0.04, f.z - Math.sin(f.yaw) * 0.04, f.yaw, 0.2, 0.1, f.lift); for (const f of this.shoes()) c.put(f.x + Math.cos(f.yaw) * 0.075, f.z - Math.sin(f.yaw) * 0.075, f.yaw, 0.2, 0.1, f.lift); c.end(); }
-  render() { /* The last picture ended with its shadows, and three.js takes this one for the same moment. It would then draw moving crowds where they stood before. */ this.renderer.info.render.frame++; this.lights(); this.touch(); this.snow?.update(this.renderer, this.camera); const began = performance.now(); this.hangar?.swing(Math.min(0.1, (began - this.drawnAt) / 1000)); this.drawnAt = began; const i = this.renderer.info, k = this.gfx.key, w = this.world, t = this.sun.target.position; k.length = 0; k.push(t.x, t.z, this.sun.shadow.camera.right, SUN.x, w.tug.body.pos.x, w.tug.body.pos.z, w.tug.body.yaw, w.door?.open ?? 0, this.climbed); for (const a of w.aircraft) k.push(a.body.pos.x, a.body.pos.z, a.body.yaw); k.push(...this.stir);
+  /** Shoes of the people who work here. Last in line, so theirs are the first to go without when there are too many. */ shoes: () => Iterable<{ x: number; z: number; yaw: number; lift: number; pitch: number }> = () => [];
+  private touch() { const c = this.contact; c.begin(1 - AIR.through); /* With the heel up only the ball of the foot is near the ground. */ const sole = (f: { x: number; z: number; yaw: number; lift: number; pitch: number }, mid: number) => { const k = Math.sin(Math.min(1.5, Math.max(0, f.pitch))), at = mid + 0.075 * k; c.put(f.x + Math.cos(f.yaw) * at, f.z - Math.sin(f.yaw) * at, f.yaw, 0.2 - 0.1 * k, 0.1, f.lift); }; for (const p of this.people) if (p.root.visible) for (const f of p.gait.feet) sole(f, 0.04); for (const f of this.shoes()) sole(f, 0.075); c.end(); }
+  render() { /* The last picture ended with its shadows, and three.js takes this one for the same moment. It would then draw moving crowds where they stood before. */ this.renderer.info.render.frame++; this.lights(); this.touch(); this.snow?.update(this.renderer, this.camera); const began = performance.now(); this.hangar?.swing(Math.min(0.1, (began - this.drawnAt) / 1000)); this.drawnAt = began; const i = this.renderer.info, k = this.gfx.key, w = this.world, t = this.sun.target.position; k.length = 0; k.push(t.x, t.z, this.sun.shadow.camera.right, SUN.x, w.tug.body.pos.x, w.tug.body.pos.z, w.tug.body.yaw, w.door?.open ?? 0, this.climbed); for (const a of w.aircraft) k.push(a.body.pos.x, a.body.pos.z, a.body.yaw); k.push(...this.stir); if (this.driven) k.push(...this.driven.root.matrixWorld.elements);
     this.gfx.shiny = FRAME.wet.value > 0.3 || !!this.hangar; this.gfx.draw(this.scene, this.camera); if (this.insets.length) this.windows(); this.drawn = { calls: i.render.calls, tris: i.render.triangles }; i.reset(); this.cost = performance.now() - began; }
   /** People on foot: where they are and what they signal. */ private crew: readonly Shown[] = []; private people: WalkerFigure[] = []; /** People take short, flat steps. */ icy = false;
   /** Show the walkers, or nobody. Call it before `warm`, so that nothing about them is built during play. */
@@ -482,7 +487,8 @@ export class TowScene {
     for (const q of this.insets) { const r0 = this.people[q.who]?.root, p = q.at ?? (r0 && { x: r0.position.x, z: r0.position.z, yaw: r0.rotation.y }); if (!p) continue; const f = heading(p.yaw), y = size.y - q.y - q.h; c.aspect = q.w / q.h; c.updateProjectionMatrix(); c.position.set(p.x + f.x * 4.4, 1.75, p.z + f.z * 4.4); c.lookAt(p.x, 1.47, p.z); r.setViewport(q.x, y, q.w, q.h); r.setScissor(q.x, y, q.w, q.h); r.setClearColor(q.ground, 1); r.clear(); r.render(this.scene, c); }
     r.setScissorTest(false); r.setViewport(0, 0, size.x, size.y); r.setClearColor(old, alpha); this.scene.background = sky;
   }
-  private lights() { const w = this.world, p = w.tug.body.pos; let b = w.hooked, d = 20; if (!b) for (const q of w.bars.values()) { const l = Math.hypot(q.head.x - p.x, q.head.z - p.z); if (!q.stowed && l < d) { d = l; b = q; } } this.heads.update(w.tug, this.tug.root, b, performance.now() / 1000); }
+  /** Something else that somebody drives on the ramp: it has the headlights then, and its shadow moves. */ driven: { root: THREE.Object3D; lamps: Lamps } | null = null;
+  private lights() { if (this.driven) { this.heads.update(this.driven, this.driven.root, null, performance.now() / 1000); return; } const w = this.world, p = w.tug.body.pos; let b = w.hooked, d = 20; if (!b) for (const q of w.bars.values()) { const l = Math.hypot(q.head.x - p.x, q.head.z - p.z); if (!q.stowed && l < d) { d = l; b = q; } } this.heads.update(w.tug, this.tug.root, b, performance.now() / 1000); }
   /** What the last frame took, with the sky's strip, reflections and shadows. */ private drawn = { calls: 0, tris: 0 };
   /** For the hidden readout. */
   get facts() { const r = this.renderer, i = r.info, c = r.domElement; return { w: c.width, h: c.height, ratio: r.getPixelRatio(), level: quality.level, ...this.drawn, textures: i.memory.textures, shapes: i.memory.geometries, programs: i.programs?.length ?? 0, view: this.view, look: `${AIR.kind} ${AIR.hour.toFixed(1)} h` }; }

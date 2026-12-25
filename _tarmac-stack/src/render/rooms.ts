@@ -7,6 +7,7 @@ import { MIRROR } from './gfx/frame.ts';
 import { DAY, SHEET, SUNSET } from './rooms-picture.ts';
 
 type V3 = readonly [number, number, number];
+/** The glass is tinted dark, as the player asked: the share of a room's light that comes out through it. From inside it is clear. */ export const TINT = { day: '.17', night: '.5' };
 /** One flat picture of a room: straight at a side of its box, everything between `near` and `far` along the way it looks. `rate` is pixels per metre. */
 export interface Slice { room: 0 | 1 | 2; look: V3; up: V3; near: number; far: number; rate: number; /** What stands nearest the windows, cut out, on its own plane at this z. */ front?: number }
 /** The insides behind the ramp windows as plain boxes, in the airport's frame (x west, z north): the lobby, the room of the line crew, and the office. */
@@ -48,10 +49,10 @@ export class LitRooms {
         float f = (FRONT[k] - p.z) / min(d.z, -1e-4); vec2 q = ((p + d * f - lo) / s).xy; if (d.z < 0. && f > 0. && f < t && q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) { vec4 o = look(b + 1, q, spread * (out0 + f)); c = mix(c, o.rgb / max(o.a, .01), o.a); }
         // The pictures hold what the screen should show, so turn them back into light: the opposite of the tone curve.
         c = pow(c, vec3(2.2)); float top = max(c.r, max(c.g, c.b)); if (top > .68) c *= (.36 + .1024 / (1. - min(top, .96))) / top;
-        // The sky in the glass: two panes throw back about an eighth straight on, and most of it along the wall. Below the horizon it is the ramp.
-        vec3 e = reflect(d, n), sky = skyMap(vec3(e.x, max(e.y, .02), e.z)); sky *= 1. - .6 * smoothstep(.0, -.06, e.y); float k0 = .12 + .65 * pow(1. - abs(dot(d, n)), 4.); /* With the real room behind the glass, only the sky in it is left. The door has glass of its own then. */ if (real > 0. && d0 > .5) k0 *= 1. - real;
+        // The sky in the glass: tinted panes throw back a twenty-fifth straight on, and nearly half of it along the wall. Below the horizon it is the ramp.
+        vec3 e = reflect(d, n), sky = skyMap(vec3(e.x, max(e.y, .02), e.z)); sky *= 1. - .6 * smoothstep(.0, -.06, e.y); float k0 = .04 + .42 * pow(1. - abs(dot(d, n)), 4.); /* With the real room behind the glass, only the sky in it is left. The door has glass of its own then. */ if (real > 0. && d0 > .5) k0 *= 1. - real;
         // Against daylight a room looks darker than it is, so by day the glass holds back a part of it.
-        float a = 1. - (1. - k0) * (1. - .38 * smoothstep(-.03, .16, sunD.y) * (real > 0. && d0 > .5 ? 1. - real : 1.)); c = c * (1. - a) + sky * k0;
+        float a = 1. - (1. - k0) * (1. - .38 * smoothstep(-.03, .16, sunD.y) * (real > 0. && d0 > .5 ? 1. - real : 1.)) * mix(1., mix(${TINT.night}, ${TINT.day}, smoothstep(-.03, .16, sunD.y)), real > 0. && d0 > .5 ? 1. - real : 1.); c = c * (1. - a) + sky * k0;
         gl_FragColor = vec4(mix(c, sky * k0 / max(a, .001), real), mix(1., a, real));${FINISH}
       }` }));
     this.mesh.name = 'lit rooms'; this.mesh.layers.enable(MIRROR); this.mesh.visible = false; this.mesh.onBeforeRender = (_r, _s, c) => { this.mesh.worldToLocal((this.mesh.material.uniforms.eye.value as THREE.Vector3).setFromMatrixPosition(c.matrixWorld)); this.mesh.material.uniformsNeedUpdate = true; };

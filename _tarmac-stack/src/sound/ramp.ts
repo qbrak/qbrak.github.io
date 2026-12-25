@@ -2,6 +2,7 @@ import { RATE, type Sig } from './dsp.ts';
 import { entry, make, type Made, type SoundId } from './catalogue.ts';
 import { hangarEcho } from './ground.ts';
 
+declare const SOUND_FILE: string; /** File name of the worker, with its content in it: see scripts/build.mjs. */
 export interface Spot { x: number; y?: number; z: number }
 /** Speed of sound on a cold day, m/s. */ const AIR = 330;
 /** The note above which the air has taken 6 dB away over this distance, Hz (rough fit for cold, dry air). */
@@ -51,7 +52,7 @@ export class Ramp {
   }
   private away(id: SoundId): Promise<Made> {
     const here = () => new Promise<Made>(done => setTimeout(() => done(make(id)), 30));
-    if (this.worker === undefined) try { const w = this.worker = new Worker(new URL('sounds.js', import.meta.url)); let alive = false; w.onmessage = (e: MessageEvent<Made & { id: SoundId }>) => { alive = true; this.waiting.get(e.data.id)?.(e.data); this.waiting.delete(e.data.id); }; /* No worker, or one that stays silent: make them here, one at a time. */ const give = () => { if (this.worker !== w) return; w.terminate(); this.worker = null; const left = [...this.waiting]; this.waiting.clear(); left.forEach(([k, f], i) => setTimeout(() => f(make(k)), 60 * i + 30)); }; w.onerror = give; setTimeout(() => { if (!alive) give(); }, 9000); } catch { this.worker = null; }
+    if (this.worker === undefined) try { const w = this.worker = new Worker(new URL(SOUND_FILE, import.meta.url)); let alive = false; w.onmessage = (e: MessageEvent<Made & { id: SoundId }>) => { alive = true; this.waiting.get(e.data.id)?.(e.data); this.waiting.delete(e.data.id); }; /* No worker, or one that stays silent: make them here, one at a time. */ const give = () => { if (this.worker !== w) return; w.terminate(); this.worker = null; const left = [...this.waiting]; this.waiting.clear(); left.forEach(([k, f], i) => setTimeout(() => f(make(k)), 60 * i + 30)); }; w.onerror = give; setTimeout(() => { if (!alive) give(); }, 9000); } catch { this.worker = null; }
     if (!this.worker) return here(); return new Promise(done => { this.waiting.set(id, done); this.worker!.postMessage(id); });
   }
   has(id: SoundId) { return this.ready.get(id) ?? null; }

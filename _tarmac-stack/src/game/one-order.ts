@@ -8,7 +8,6 @@ export const STEPS: { part: string; /** Tips are shown without asking. */ taught
     ['shift-g36', 'a plane on a tow bar'],
     ['shift-g36-tie', 'tie-downs to hit, and standing straight'],
     ['shift-at8t', 'a gap, and a plane without a nose wheel'],
-    ['heavy', '168 tonnes behind you'],
     ['shift-c90', 'pushing instead of pulling'],
     ['snow-first', 'snow, and a plow to move it'],
   ] },
@@ -22,7 +21,9 @@ export const STEPS: { part: string; /** Tips are shown without asking. */ taught
   { part: 'Who goes where', jobs: [
     ['j-low', 'two planes and a low beam'],
     ['j-corner', 'no room outside the door'],
-    ['snow-row', 'packed snow, ice, and wings beside the lane'],
+    ['j-ten', 'a bad place to start from'],
+    ['snow-tracks', 'snow that turns to ice under your wheels'],
+    ['snow-row', 'old packed snow, and wings beside the lane'],
     ['j-dig', 'getting one out again'],
     ['j-parallel', 'one free place in a row along a fence'],
   ] },
@@ -32,7 +33,6 @@ export const STEPS: { part: string; /** Tips are shown without asking. */ taught
     ['j-beam4', 'four planes'],
     ['snow-storm', 'snow that keeps coming down'],
     ['j-beside', 'a jet from wall to wall'],
-    ['j-ten', 'a bad place to start from'],
   ] },
   { part: 'Everything you know', jobs: [
     ['j-full', 'five planes, and one leaves early'],

@@ -13,7 +13,7 @@ RECT = dict(skin=(0,0,1024,832),clothes=(0,832,640,640),hair=(640,832,384,384),s
 OWN, TOP, LEGS, HAIR, SHOES, CAP, VEST, SKIN = range(8)
 lin = lambda c: np.where(c <= .04045, c/12.92, ((c+.055)/1.055)**2.4); srgb = lambda c: np.where(c <= .0031308, c*12.92, 1.055*np.maximum(c, 1e-9)**(1/2.4)-.055)
 lum = lambda a: a @ np.array([.2126,.7152,.0722])
-for name in ['gwen','dot','walt','lou','cody','roz','vance','merle','neil','dartin']:
+for name in ['marlene','dot','walt','lou','cody','roz','vance','merle','neil','dartin']:
     d = json.load(open(f'{src}/{name}.json')); h = d['head']; b = base64.b64decode(d['data']); n = h['n']
     P = np.frombuffer(b, np.int16, n*3, h['P'][0]).reshape(-1,3)*2.2/32767; U = np.frombuffer(b, np.uint16, n*2, h['U'][0]).reshape(-1,2)/65535; I = np.frombuffer(b, np.uint16, h['L'][0][1], h['L'][0][0]).reshape(-1,3).astype(int)
     im = Image.open(f'{src}/{name}.webp').convert('RGBA'); H = im.height; uv = U*[1024, H]; hip = h['rig'][0]['head'][1]
@@ -36,7 +36,7 @@ for name in ['gwen','dot','walt','lou','cody','roz','vance','merle','neil','dart
     own = np.zeros(tag.shape)
     if name == 'vance':  # Collar and tie stay; the bars on the sleeves go.
         c = a[...,:3]; gold = (c[...,0]-c[...,2] > .2) & cloth; gold = gaussian_filter(gold.astype(float), 1.5) > .08; rgb[gold] = np.median(rgb[cloth & ~gold], 0); Y = lum(rgb); own = np.where(cloth & ((Y > .16) | (c[...,2]-c[...,0] > .06)), 1., 0.)
-    if name in ('gwen','neil'):  # The shirt under the jacket stays as it is.
+    if name in ('marlene','neil'):  # The shirt under the jacket stays as it is.
         c = a[...,:3]; own = np.where(cloth & (Y > .32) & (np.ptp(c, axis=-1) < .13), 1., 0.); own[tag == LEGS] = 0; own = (gaussian_filter(own, 1.2) > .4)*1.
     if name == 'roz':  # Clean overalls and hands for somebody on holiday.
         z = np.s_[285:412, 0:285]; w = lin(a[z][...,:3]); s = np.stack([gaussian_filter(w[...,i], 9) for i in range(3)], -1); a[z][...,:3] = srgb(np.clip(w/s*np.median(w.reshape(-1,3), 0), 0, 1)); z = box('clothes'); s = gaussian_filter(Y[z], 14); Y[z] = Y[z]/np.maximum(s, 1e-3)*np.median(s[s > .02])

@@ -7,10 +7,10 @@ let seed = +start; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 
 for (const L of STACKS) {
   if (only && only !== 'all' && L.id !== only) continue;
   const z = { ...L.zone, w: L.zone.w * k, d: L.zone.d * k }, n = L.aircraft.length, S = await Stacker.create(L.aircraft, z, L.obstacles), t0 = Date.now(); let found: { ps: Pose[]; order: number[] } | null = null, best = Infinity;
-  const cost = (ps: Pose[], stop: number) => { let c = 0; for (let i = 0; i < n; i++) c += 4 * Math.max(0, S.out(i) + 0.15) + 8 * Math.max(0, Math.abs(wrap(ps[i].yaw + Math.PI / 2)) - 0.05); if (c > stop) return c;
+  const cost = (ps: Pose[], stop: number) => { let c = 0; for (let i = 0; i < n; i++) c += 4 * Math.max(0, S.out(i) + 0.15) + 8 * Math.max(0, Math.abs(wrap(ps[i].yaw - L.aircraft[i].pose.yaw)) - 0.05); if (c > stop) return c;
     for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) { const r = S.gap(i, GAP, [S.planes[j]]); if (r) c += GAP - r.distance + (r.distance < 0.02 ? 1 + 0.3 * Math.max(0, 8 - Math.hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z)) : 0); if (c > stop) return c; } return c; };
   for (let run = 0; !found && Date.now() - t0 < 100000; run++) {
-    let ps: Pose[] = L.aircraft.map(() => ({ x: z.x + g() * z.w / 3, z: z.z + g() * z.d / 3, yaw: -Math.PI / 2 + g() * 0.08 })); ps.forEach((p, i) => S.place(i, p)); let c = cost(ps, 1e9);
+    let ps: Pose[] = L.aircraft.map((_, i) => ({ x: z.x + g() * z.w / 3, z: z.z + g() * z.d / 3, yaw: L.aircraft[i].pose.yaw + g() * 0.08 })); ps.forEach((p, i) => S.place(i, p)); let c = cost(ps, 1e9);
     for (let it = 0; it < 6000; it++) {
       const T = 0.9 * (1 - it / 6000) ** 2 + 0.004, i = Math.floor(rnd() * n), s = 0.15 + 5 * T, q = ps.slice(), lim = c - T * Math.log(rnd() + 1e-9), o = ps[i];
       if (rnd() < 0.06 && n > 1) { const j = (i + 1 + Math.floor(rnd() * (n - 1))) % n; q[i] = { ...ps[j], yaw: ps[i].yaw }; q[j] = { ...ps[i], yaw: ps[j].yaw }; S.place(i, q[i]); S.place(j, q[j]); const m = cost(q, lim); if (m <= lim) { ps = q; c = m; } else { S.place(i, ps[i]); S.place(j, ps[j]); } }

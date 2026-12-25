@@ -23,7 +23,7 @@ export class Mount {
     if (world.door) all.push(...world.door.patches().filter(p => p.lo < HEAD).map(p => block(p.pts.map(q => ({ x: q.x - o.x, z: q.z - o.z }))))); if (tug) all.push(box(t.pos.x - o.x, t.pos.z - o.z, s.length, s.width, t.yaw)); return all;
   }
   /** Where the driver steps down, or with `on` where he stands to get on, or null when something is in the way there, or when the player has asked for less movement. */
-  spot(on = false): P | null { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null; const s = on ? this.host.scene.mounting : STAND, p = this.beside(s.x + 0.1, s.z); return free(p, this.solid(false)) ? p : null; }
+  spot(on = false): P | null { /* The driver only learned to climb tugs. */ if (this.host.world.tug.spec.id === 'loader' || matchMedia('(prefers-reduced-motion: reduce)').matches) return null; const s = on ? this.host.scene.mounting : STAND, p = this.beside(s.x + 0.1, s.z); return free(p, this.solid(false)) ? p : null; }
   /** Off the tug, and then `then`. False when it cannot be shown. */
   off(then: (at: P) => void) { const p = this.spot(); if (!p) return false; this.host.scene.setWalk(true); const c = this.host.scene.camera, d = V(0, 0, 0.5).unproject(c).sub(c.position).normalize(); /* Straight down there is hardly a heading to read, so there it is the camera's own. */ if (d.y < -0.9) c.getWorldDirection(d); this.begin(1, { eye: c.position.clone(), yaw: Math.atan2(-d.z, d.x), pitch: Math.asin(d.y), fov: c.fov }, () => then(p)); return true; }
   /** Back on, starting from the walker's eyes, or from the shot itself. */
@@ -31,7 +31,7 @@ export class Mount {
   private begin(dir: 1 | -1, from: Shot | null, then: (() => void) | null) {
     const { scene } = this.host; this.host.hold(true); this.active = true; this.dir = dir; this.from = from; this.then = then; this.t = 0; this.was = dir > 0 ? 0 : 1; document.body.classList.add('walking'); scene.driver.pov = scene.driver.far = false; scene.setWalk(true); this.shot = this.view();
     const e = this.sheet = document.createElement('div'); e.id = 'climb'; e.style.cssText = 'position:fixed;inset:0;z-index:1;touch-action:none'; document.body.append(e); this.keys = new AbortController(); const o = { signal: this.keys.signal }; e.addEventListener('pointerdown', () => this.skip(), o);
-    for (const k of ['keydown', 'keyup'] as const) addEventListener(k, ev => { if (ev.metaKey || ev.ctrlKey || ev.altKey) return; ev.stopPropagation(); ev.preventDefault(); if (ev.type === 'keydown' && !ev.repeat) this.skip(); }, { ...o, capture: true });
+    for (const k of ['keydown', 'keyup'] as const) addEventListener(k, ev => { if (this.host.menuUp || ev.code === 'Escape') return; if (ev.metaKey || ev.ctrlKey || ev.altKey) return; ev.stopPropagation(); ev.preventDefault(); if (ev.type === 'keydown' && !ev.repeat) this.skip(); }, { ...o, capture: true });
   }
   /** A place for the camera from which nothing hides the driver. */
   private view(): Shot {

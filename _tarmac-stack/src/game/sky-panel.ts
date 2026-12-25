@@ -1,9 +1,9 @@
-import { AIR, type Kind, type Season } from '../render/air.ts';
+import { AIR, EXTRAS, type Kind, type Season } from '../render/air.ts';
 import { sunAt, type Kept, type Weather } from '../render/weather.ts';
 
 /** The Sky button and its panel: jump to any season, weather and hour, and the settings that go with them. Makes its own markup. */
 const SEASON: [Season, string][] = [['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn']];
-const KIND: [Kind, string][] = [['clear', 'Clear'], ['fair', 'Broken cloud'], ['overcast', 'Overcast'], ['rain', 'Rain'], ['storm', 'Thunderstorm'], ['fog', 'Fog'], ['flurries', 'Flurries'], ['snow', 'Snow'], ['blizzard', 'Blizzard'], ['smoke', 'Wildfire smoke']];
+const KIND: [Kind, string][] = [['clear', 'Clear'], ['fair', 'Broken cloud'], ['overcast', 'Overcast'], ['rain', 'Rain'], ['storm', 'Thunderstorm'], ['fog', 'Fog'], ['flurries', 'Flurries'], ['snow', 'Snow'], ['blizzard', 'Blizzard'], ['smoke', 'Wildfire smoke'], ...(EXTRAS.dust ? [['dust', 'Blowing dust'] as [Kind, string]] : [])];
 const NAME = Object.fromEntries(KIND) as Record<Kind, string>, MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const CSS = `#skygo{transition:opacity .3s,visibility .3s}@media(max-width:600px),(max-height:560px){#skygo.gone{opacity:0;visibility:hidden}}#tools #skygo{padding:0 4px;font-size:12px;letter-spacing:-.01em;line-height:1.2;white-space:pre;text-align:center}#skybox{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--tar) 94%,transparent);border-radius:14px 14px 0 0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));display:grid;gap:10px;touch-action:pan-y;max-height:62vh;overflow:auto;z-index:1}
 #skybox header{display:flex;justify-content:space-between;align-items:center;gap:10px}#skynow{display:grid}#skynow b{font-size:18px}#skynow span{font-size:14px;color:var(--dim)}#skybox button{background:#3a3e3c;font-size:14px;padding:0 10px}#skybox button[aria-pressed=true]{background:var(--ink);color:#1b1d1c}#skybox #skydone{background:var(--sign);color:#17150a;font-weight:700;font-size:16px;padding:0 16px}

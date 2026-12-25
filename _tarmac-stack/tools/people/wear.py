@@ -15,6 +15,8 @@ def parka(q):
     q=q+n*np.where(low_,leg_,body_*(1-aw)+arm_*aw+puffs)[:,None]; q[:,1]-=.95*s1(2.6,1.15,cy_)*(~low_)*(1-aw)
     # An even hem: the row of corners where the shirt meets the trousers goes to one height, a little lower behind.
     lo3=low_[a]; mix_=lo3.any(1)&~lo3.all(1); hem=np.zeros(len(q),bool); hem[a[mix_].ravel()]=True; hem&=~low_; lvl=.10+.07*np.sin(np.arctan2(cx_,cz_)*2+1)-.10*(cz_<0); up=(~low_)&(aw<.4)&~hem; q[:,1]=np.where(hem,lvl,np.where(up,np.maximum(q[:,1],lvl+.10),q[:,1])); return q
+if 'slim' in c:  # Cut closer to the body, but for the collar.
+    bare_=(P[suit.ref]*suit.w[...,None]).sum(1); k_=(np.clip((qc[:,1]-.6)/.8,0,1)*(1-np.clip((qc[:,1]-5.35)/.35,0,1)*(np.abs(qc[:,0])<1.1)))[:,None]*c['slim']; q=q+(bare_-q)*k_; n=normals(q,a); q=q+n/np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-6)*.05*k_
 if 'baggy' in c: q=baggy(q,c['baggy'])
 if 'parka' in c: q=parka(q)
 dense_=np.concatenate([q,q[a].mean(1)]+[(q[a[:,i]]+q[a[:,(i+1)%3]])/2 for i in range(3)]); armw_=sw[:,[i for n,i in idx.items() if n.startswith(('armB','fore','hand'))]].sum(1); armw_=np.concatenate([armw_,armw_[a].mean(1)]+[(armw_[a[:,i]]+armw_[a[:,(i+1)%3]])/2 for i in range(3)]); worn_=np.concatenate([q,q[a].mean(1)]); wornw=np.concatenate([sw,sw[a].mean(1)]); k=qc[a].mean(1)[:,1]>-7.6; emit('clothes',q,a[k],b[k],uvto('clothes',suit.uv),sw)
@@ -91,7 +93,7 @@ else:
     dye(top,c['top'],9,.5,.6)
     if who=='dot': rib=.5+.5*np.sin(np.where(arm>.5,z*46,np.where(np.abs(z)>.9,x,z)*46)); t=np.where(top[...,None],t*(.9+.12*rib)[...,None],t)
 if c['legs'] is not None and s_!='male_worksuit01' and 'grime' not in c:
-    dye(legs,c['legs'],10,.35 if who not in('cody','merle','gwen') else 1.0,.6)
+    dye(legs,c['legs'],10,.35 if who not in('cody','merle','marlene') else 1.0,.6)
 belt=(np.abs(y-1.12)<.13)&(arm<.4)&('baggy' not in c)&('parka' not in c)&(s_ not in('male_worksuit01','male_elegantsuit01','male_casualsuit05','male_casualsuit02')); t=np.where(belt[...,None],np.array([44,32,26]),t); r=np.where(belt,.5,r)
 if 'parka' in c: ao=np.where(top&(arm<.5),np.maximum(ao,.86),ao)  # Where the hem is cut away the layer behind it is coat too, not a dark hole.
 put('clothes',np.clip(t,0,255)*(.42+.58*ao)[...,None],rough=r,normal=N1)
@@ -202,18 +204,20 @@ if 'parka' in c:
     ww_=np.array(ww_)[:,None]; emit('scarf',RV,np.array(Tt),np.array(Tu),uvto('cap',cu),only('chest')[None]*(1-ww_)*.8+only('neck')[None]*(1-(1-ww_)*.8)); print('scarf',round(y0,2),round(y1,2),round(float(RV[:,2].max()),2))
 # ---- hair
 hs,hc=c['hair']
-if hs=='bob02':  # Its fringe hangs over one eye. Combed to the side, round the edge of the face.
-    _sq=squash
-    def squash(q):
-        q=(_sq(q) if _sq else q).copy(); dy=q[:,1]-eyeP[1]; x0,z0=q[:,0],q[:,2]; e0=np.interp(dy,[-.8,-.6,-.4,-.2,0,.2,.6,.8],[-.5,-.53,-.3,-.18,.09,.13,.12,.3]); e1=np.interp(dy,[-.8,-.5,-.2,.1,.3,.45,.6,.72,.8],[-.5,-.58,-.64,-.62,-.55,-.44,-.24,.02,.3]); O=-.97
-        env=lambda v:np.interp(v,[-.97,-.86,-.78,-.7,-.6,-.5,-.3,0,.2],[.76,1.0,1.12,1.22,1.33,1.40,1.50,1.60,1.55]); t=np.clip((x0-O)/(e0-O),0,1); x1=np.where(x0<e0+.3,O+t*(e1-O),x0); k=st(.75,1.0,z0)*(x0<np.interp(dy,[.5,.8],[.45,.3])); q[:,0]=x0+(x1-x0)*k; q[:,2]=z0+(env(x1)-env(x0)-.14*st(.02,.3,x0-x1))*k; return q
-if 'snug' in c:  # Under a wool hat only the sides and the back show.
-    _hk=hatkeep
-    def hatkeep(q,a,p): d=q-cc; an_=np.abs(np.arctan2(d[:,0],d[:,2])); return _hk(q,a,p)&(an_[a].min(1)>1.0)
-fitted('hair','hair/%s/%s'%(hs,hs),'hair',w='head' if hs not in('braid01','ponytail01','long01') else None,morph=False,keep=hatkeep,squash=squash)
-h=np.asarray(Image.open(D+'hair/%s/%s_diffuse.png'%(hs,'afro' if hs=='afro01' else hs)).convert('RGBA')).astype(np.float32); A_=h[...,3]/255; L=lum(h[...,:3]); mean=(L*A_).sum()/A_.sum(); v=np.clip(.5+.62*(L/mean-0.2),.35,1.75); v=v*A_+(1-A_)*.9; col=np.array(hc,np.float32)*v[...,None]
-if c.get('temples'): print('temples')
-put('hair',np.clip(col,0,255),np.clip(A_*1.15,0,1),rough=.62)
+if c.get('loose'): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'hair.py')).read())
+if True:
+  if hs=='bob02':  # Its fringe hangs over one eye. Combed to the side, round the edge of the face.
+      _sq=squash
+      def squash(q):
+          q=(_sq(q) if _sq else q).copy(); dy=q[:,1]-eyeP[1]; x0,z0=q[:,0],q[:,2]; e0=np.interp(dy,[-.8,-.6,-.4,-.2,0,.2,.6,.8],[-.5,-.53,-.3,-.18,.09,.13,.12,.3]); e1=np.interp(dy,[-.8,-.5,-.2,.1,.3,.45,.6,.72,.8],[-.5,-.58,-.64,-.62,-.55,-.44,-.24,.02,.3]); O=-.97
+          env=lambda v:np.interp(v,[-.97,-.86,-.78,-.7,-.6,-.5,-.3,0,.2],[.76,1.0,1.12,1.22,1.33,1.40,1.50,1.60,1.55]); t=np.clip((x0-O)/(e0-O),0,1); x1=np.where(x0<e0+.3,O+t*(e1-O),x0); k=st(.75,1.0,z0)*(x0<np.interp(dy,[.5,.8],[.45,.3])); q[:,0]=x0+(x1-x0)*k; q[:,2]=z0+(env(x1)-env(x0)-.14*st(.02,.3,x0-x1))*k; return q
+  if 'snug' in c:  # Under a wool hat only the sides and the back show.
+      _hk=hatkeep
+      def hatkeep(q,a,p): d=q-cc; an_=np.abs(np.arctan2(d[:,0],d[:,2])); return _hk(q,a,p)&(an_[a].min(1)>1.0)
+  fitted('hair','hair/%s/%s'%(hs,hs),'hair',w='head' if hs not in('braid01','ponytail01','long01') else None,morph=False,keep=hatkeep,squash=squash)
+  h=np.asarray(Image.open(D+'hair/%s/%s_diffuse.png'%(hs,'afro' if hs=='afro01' else hs)).convert('RGBA')).astype(np.float32); A_=h[...,3]/255; L=lum(h[...,:3]); mean=(L*A_).sum()/A_.sum(); v=np.clip(.5+.62*(L/mean-0.2),.35,1.75); v=v*A_+(1-A_)*.9; col=np.array(hc,np.float32)*v[...,None]
+  if c.get('temples'): print('temples')
+  put('hair',np.clip(col,0,255),np.clip(A_*1.15,0,1),rough=.62)
 # ---- sleeves of the mechanic's undershirt: the arm itself, a few millimetres larger
 if 'sleeves' in wear:
     aw=W[:,[i for n,i in idx.items() if n.startswith(('armA','armB','foreA','foreB'))]].sum(1); fa=bodyf&(aw[FV].mean(1)>.62); ta,_=tris(FV[fa],FU[fa]); nn=normals(P,full); wr=np.minimum(np.linalg.norm(C-joint(C,SK['bones']['wrist.L']['head']),axis=1),np.linalg.norm(C-joint(C,SK['bones']['wrist.R']['head']),axis=1)); wob=.05*np.sin(C[:,0]*9+C[:,1]*4)*np.sin(C[:,2]*7); sv=P+nn*(.085+wob*.6)[:,None]

@@ -1,6 +1,8 @@
+import { atDepth } from './gfx/depth.ts';
 import * as THREE from 'three';
 import type { Air } from './air';
 import { HEAD as HEADLIGHTS, IN_AIR } from './headlights.ts';
+import { EXTRAS } from './air.ts';
 
 /**
  * Everything that falls or flashes near the camera: rain, its splashes, snow, snow blown along the ground, and lightning.
@@ -8,7 +10,7 @@ import { HEAD as HEADLIGHTS, IN_AIR } from './headlights.ts';
  * Colours are display colours (the caller's `ambient` is one), so no shader here converts them.
  */
 export type Shelter = { x0: number; x1: number; z0: number; z1: number; top: number };
-const DROPS = [1500, 4500, 9000], SPLASHES = [0, 800, 2000], RIBBONS = [24, 60, 110], SEGS = 20;
+/** The lowest number is what phones draw; a storm there is a matter of light and sky, not of more drops. */ const DROPS = [1250, 4500, 9000], SPLASHES = [0, 800, 2000], RIBBONS = [24, 60, 110], SEGS = 20;
 /** Drops hang in three nested boxes, L by 2/3 L high. All sizes divide SPAN, so the wind's drift can wrap there unseen; a drop's own speed is a multiple of 1/8, hence the 8. */
 const BOX = [9, 18, 36], SPAN = 36 * 8, HIGH = 24 * 8, DRIFT = 96 * 8, SHELL = 2600, BOLT = 2400;
 const clamp = THREE.MathUtils.clamp, step = THREE.MathUtils.smoothstep, wrap = (v: number, m: number) => v - Math.floor(v / m) * m;
@@ -83,19 +85,19 @@ const SPLAT = `${SOFT}${OUT}varying vec4 q;varying vec4 col;void main(){float a;
 float s=q.w*2.-1.,b=fract(q.w*17.);a+=fall(.12,.03,length(vec2(x-s*(.3+f),y-(.2+(2.2+b)*f*(1.-f)))))+.7*fall(.1,.02,length(vec2(x+s*(.2+.6*f)*b,y-(.15+(1.6+b)*f*(1.-f)))));a=min(a,1.);}
 else{float r=length(q.xy),w=clamp(1.2/max(-q.z,1.),.14,.6);a=fall(w,0.,abs(r-(1.-w)));}gl_FragColor=shown(col*a);}`;
 /** Snow blown along the ground: soft ribbons that snake downwind, torn by streaming noise. */
-const BLOWN = `${COMMON}uniform vec2 aim,off,wind;uniform float count,time,alpha;varying vec4 q;varying vec4 col;
+const BLOWN = `${COMMON}uniform vec2 aim,off,wind;uniform float count,time,alpha,sand;varying vec4 q;varying vec4 col;
 vec4 hash(float n){return fract(sin(vec4(n,n+1.7,n+3.1,n+5.3)*vec4(12.99,78.23,37.72,93.99))*vec4(4375.85,2263.21,1357.61,3571.93));}
 void main(){float i=position.z,S=mod(i,3.)<.5?32.:96.;vec4 h=hash(i+1.);float k=(6.+floor(h.w*4.))/8.;vec2 b=aim-S*.5,m=b+mod(h.xy*S+off*k-b,S),e=fall(vec2(1.),vec2(.65),abs((m-b)/S*2.-1.));
 float L=mix(12.,24.,h.z),s=(position.x-.5)*L,ph=h.w*40.,W=mix(.8,2.6,fract(h.w*17.))*(S>40.?1.5:.8);vec2 g=m+wind*s+vec2(-wind.y,wind.x)*(.42*sin(s*.36-time*1.1+ph)+.08*sin(s*.8-time*2.1+ph*2.)+position.y*W*.5*(.78+.22*sin(s*.5+ph-time*1.7)));
 float t=position.y*.5+.5,up=W*mix(.04,.28,h.y*h.y)*(.7+.3*sin(s*.9-time*3.+ph));vec3 p=vec3(g.x,.03+t*up+dot(lay,vec3(g,1.)),g.y);
 float a=alpha*e.x*e.y*clamp(count-i,0.,1.)*smoothstep(0.,.3,position.x)*fall(1.,.6,position.x)*smoothstep(.5,1.4,distance(p,cameraPosition))*fall(80.,55.,distance(g,aim));if(under(p,1.2))a=0.;
-q=vec4(s*.55-time*2.6+ph,position.y*W*1.1+ph*3.,position.y,s*2.1-time*7.);col=vec4(min(ambient*1.12+.03,1.)+lit(p)*.8,a);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`;
+q=vec4(s*.55-time*2.6+ph,position.y*W*1.1+ph*3.,position.y,s*2.1-time*7.);col=vec4(mix(min(ambient*1.12+.03,1.),vec3(.88,.70,.50)*min(ambient.g*1.12,1.),sand)+lit(p)*mix(.8,.3,sand),a);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`;
 const WISP = `${HEAD}${OUT}varying vec4 q;varying vec4 col;float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.);}float n(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}
-void main(){if(col.a<.004)discard;float e=1.-q.z*q.z,a=col.a*e*e*smoothstep(.15,1.05,n(q.xy*vec2(.7,1.))*.7+n(vec2(q.w*.35,q.y*1.8))*.4);gl_FragColor=shown(vec4(col.rgb*a,a));}`;
+void main(){if(col.a<.004)discard;float e=max(1.-q.z*q.z,0.),a=min(col.a,1.)*e*e*smoothstep(.15,1.05,n(q.xy*vec2(.7,1.))*.7+n(vec2(q.w*.35,q.y*1.8))*.4);gl_FragColor=shown(vec4(col.rgb*a,a));}`;
 /** The bolt: vertices in real metres round the camera, shrunk onto a shell inside the far plane and laid on the sky's depth. */
 const FLASH = `attribute vec3 before,after;attribute vec3 pen;uniform vec2 view;uniform float scale;varying vec3 q;vec2 at(vec4 p){return p.xy/max(p.w,1.)*view*.5;}
 void main(){mat4 m=projectionMatrix*modelViewMatrix;vec4 p=m*vec4(position,1.),b=m*vec4(before,1.),a=m*vec4(after,1.);vec2 u=normalize(at(a)-at(b)+vec2(1e-4,1e-4));bool soft=pen.z<0.;
-float m1=scale*view.y*projectionMatrix[1][1]*.5/max(p.w,1.),w=soft?min(view.y*.05,170.*m1)*pen.y:max(4.5*pen.y*m1,1.+view.y*.0016*pen.y);gl_Position=p;gl_Position.xy+=vec2(-u.y,u.x)*pen.x*w/view*2.*p.w;gl_Position.z=p.w*.99999;q=vec3(pen.x,abs(pen.z),soft?1.:0.);}`;
+float m1=scale*view.y*projectionMatrix[1][1]*.5/max(p.w,1.),w=soft?min(view.y*.05,170.*m1)*pen.y:max(4.5*pen.y*m1,1.+view.y*.0016*pen.y);gl_Position=p;gl_Position.xy+=vec2(-u.y,u.x)*pen.x*w/view*2.*p.w;${atDepth(0.99999)}q=vec3(pen.x,abs(pen.z),soft?1.:0.);}`;
 const GLOW = `${SOFT}${OUT}varying vec3 q;uniform float power;void main(){float e=1.-abs(q.x);vec3 c=q.z>.5?vec3(.42,.44,.95)*e*e*e*.38:mix(vec3(.55,.55,1.),vec3(1.),smoothstep(.2,.6,e))*smoothstep(0.,.55,e);gl_FragColor=shown(vec4(c*q.y*power,1.));}`;
 
 export class Precip {
@@ -121,7 +123,7 @@ export class Precip {
     this.rain = mesh(drops(), FALL, DROP, fall(), 8, { defines: { LEAST: '.0011' } }); this.snow = mesh(drops(), FALL, DROP, fall(), 8, { defines: { SNOW: 1, LEAST: '.0022' } });
     this.splash = mesh(drops(), SPLASH, SPLAT, { ...u, size: v3(), weight: v3(), count: one(), big: one(), alpha: one() }, 6);
     const R = RIBBONS[2], p = new Float32Array(R * (SEGS + 1) * 6), bi: number[] = []; let o = 0; for (let i = 0; i < R; i++) for (let s = 0; s <= SEGS; s++) { const v = o / 3; if (s < SEGS) bi.push(v, v + 1, v + 2, v + 2, v + 1, v + 3); for (const e of [-1, 1]) { p[o++] = s / SEGS; p[o++] = e; p[o++] = i; } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(bi); g.setDrawRange(0, 0); this.blown = mesh(g, BLOWN, WISP, { ...u, off: { value: new THREE.Vector2() }, wind: { value: new THREE.Vector2(1, 0) }, count: one(), alpha: one() }, 7);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(bi); g.setDrawRange(0, 0); this.blown = mesh(g, BLOWN, WISP, { ...u, off: { value: new THREE.Vector2() }, wind: { value: new THREE.Vector2(1, 0) }, count: one(), alpha: one(), sand: one() }, 7);
     const b = new THREE.BufferGeometry(), bx: number[] = []; for (const n of ['position', 'before', 'after', 'pen']) b.setAttribute(n, new THREE.BufferAttribute(new Float32Array(BOLT * 3), 3).setUsage(THREE.DynamicDrawUsage)); for (let i = 0; i + 3 < BOLT; i += 2) bx.push(i, i + 1, i + 2, i + 2, i + 1, i + 3); b.setIndex(bx);
     this.bolt = mesh(b, FLASH, GLOW, { view: u.view, light: u.light, scale: one(), power: one() }, 5, { blending: THREE.AdditiveBlending });
   }
@@ -131,10 +133,10 @@ export class Precip {
 
   update(camera: THREE.PerspectiveCamera, dt: number, air: Air, ambient: THREE.Color, lampAt: THREE.Vector3, lampPower: number) {
     const u = this.shared, cam = camera.position, e = camera.matrixWorld.elements, L = this.level; dt = clamp(dt, 0, 0.1); this.clock += dt; this.strobe(cam, dt);
-    const drift = Math.max(Math.hypot(air.windX, air.windZ), air.wind), blow = step(drift, 7, 16) * Math.max(air.snowRamp, air.snowLand * 0.7, air.snow * 0.9) * (1 - air.rain) * step(-air.temp, -2.5, 0);
+    const drift = Math.max(Math.hypot(air.windX, air.windZ), air.wind), blow = step(drift, 7, 16) * Math.max(air.snowRamp, air.snowLand * 0.7, air.snow * 0.9) * (1 - air.rain) * step(-air.temp, -2.5, 0), grit = air.dust * step(drift, 4, 11) * (1 - air.rain), ash = air.snow > 0 || !EXTRAS.plume ? 0 : step(air.smoke, 0.55, 0.9) * 0.012;
     // The camera's own speed slants the drops too, but a cut to another view is not speed.
     const jump = this.last.distanceTo(cam); if (dt > 0) { if (jump < 40 * dt + 0.02) this.pace.lerp(_v.copy(cam).sub(this.last).divideScalar(dt).clampLength(0, 14), 1 - Math.exp(-dt * 12)); else this.pace.set(0, 0, 0); this.last.copy(cam); }
-    const on = air.rain > 0.004 || air.snow > 0.004 || blow > 0.01; if (!on && !this.rain.visible && !this.snow.visible && !this.splash.visible && !this.blown.visible) { this.fresh = false; return; }
+    const on = air.rain > 0.004 || air.snow > 0.004 || blow > 0.01 || grit > 0.02 || ash > 0.004; if (!on && !this.rain.visible && !this.snow.visible && !this.splash.visible && !this.blown.visible) { this.fresh = false; return; }
     u.time.value = (u.time.value + dt) % 5000; u.lampAt.value.copy(lampAt); u.lamp.value = lampPower; u.ambient.value.copy(ambient).lerp(_flash, clamp(air.flash, 0, 1) * 0.5);
     camera.updateMatrixWorld(); const fx = -e[8], fy = -e[9], fz = -e[10], flat = Math.hypot(fx, fz) || 1e-3;
     // Under a roof the nearest drops are out past the door, so all three boxes move out there and grow.
@@ -151,13 +153,13 @@ export class Precip {
       m.visible = n > 6 && this.veil > 0.01; m.geometry.setDrawRange(0, Math.ceil(Math.min(n, DROPS[2])) * 6); return n;
     };
     const r = clamp(air.rain, 0, 1); fall(this.rain, r, wx * 0.8, -(4 + 4.6 * Math.sqrt(r)), wz * 0.8, 0.0022 + 0.0022 * r, 0.02 + 0.014 * r, 0.36 + 0.14 * r);
-    const s = clamp(air.snow, 0, 1); fall(this.snow, s, wx * 0.95, -(0.85 + 0.6 * s), wz * 0.95, 0.017 + 0.003 * s, 0.005 + 0.006 * step(drift, 6, 18), 0.92);
+    /* A little ash comes down out of thick wildfire smoke. */ const s = clamp(air.snow || ash, 0, 1); fall(this.snow, s, wx * 0.95, -((air.snow ? 0.85 : 0.35) + 0.6 * s), wz * 0.95, 0.017 + 0.003 * s, 0.005 + 0.006 * step(drift, 6, 18), 0.92);
 
     const w = this.splash.material.uniforms, wet = SPLASHES[L] * Math.pow(r, 0.8), n = w.count.value += ((r > 0.004 ? wet : 0) - w.count.value) * (this.fresh ? 1 : 1 - Math.exp(-dt * 3)); this.splash.visible = n > 3; this.splash.geometry.setDrawRange(0, Math.ceil(n) * 6);
     if (this.splash.visible) { const lod = Math.log2(clamp(dist * 1.1, 2.5, 90)), k = Math.floor(lod), f = lod - k; for (let i = 0; i < 3; i++) { const g = (k + i) % 3; (w.size.value as THREE.Vector3).setComponent(g, 2 ** (k + i)); (w.weight.value as THREE.Vector3).setComponent(g, i === 0 ? 1 - f : i === 1 ? 1 : f); } w.big.value = 0.75 + 0.6 * r; w.alpha.value = 0.4 + 0.25 * r; }
 
-    const q = this.blown.material.uniforms, c = q.count.value += (RIBBONS[L] * Math.sqrt(blow) - q.count.value) * (this.fresh ? 1 : 1 - Math.exp(-dt * 1.5)), o = q.off.value as THREE.Vector2, dir = q.wind.value as THREE.Vector2; this.blown.visible = c > 0.5 && blow > 0.004; this.blown.geometry.setDrawRange(0, Math.ceil(c) * SEGS * 6);
-    if (this.blown.visible) { o.set(wrap(o.x + wx * 0.7 * dt, DRIFT), wrap(o.y + wz * 0.7 * dt, DRIFT)); const a = Math.hypot(wx, wz); if (a > 1) dir.set(wx / a, wz / a); q.alpha.value = 0.42 * Math.min(1, blow * 1.6); }
+    const q = this.blown.material.uniforms, c = q.count.value += (RIBBONS[L] * Math.sqrt(Math.max(blow, grit)) - q.count.value) * (this.fresh ? 1 : 1 - Math.exp(-dt * 1.5)), o = q.off.value as THREE.Vector2, dir = q.wind.value as THREE.Vector2; this.blown.visible = c > 0.5 && Math.max(blow, grit) > 0.004; this.blown.geometry.setDrawRange(0, Math.ceil(c) * SEGS * 6);
+    if (this.blown.visible) { o.set(wrap(o.x + wx * 0.7 * dt, DRIFT), wrap(o.y + wz * 0.7 * dt, DRIFT)); const a = Math.hypot(wx, wz); if (a > 1) dir.set(wx / a, wz / a); q.alpha.value = Math.max(0.42 * Math.min(1, blow * 1.6), 0.36 * Math.min(1, grit * 1.5)); q.sand.value = grit / (grit + blow + 1e-4); }
     this.fresh = false;
   }
 

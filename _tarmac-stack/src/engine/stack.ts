@@ -25,6 +25,7 @@ export function obstaclePatch(o: Obstacle): Patch {
 }
 
 const TUG = { length: 7.5, half: 1, height: 1.5 };
+/** Floor ahead of the nose of an aircraft that was pulled in, for the bar, the tug and its turn, m. */ const DEEP = 9.5;
 /**
  * Tries out arrangements on the real collision shapes, without moving anything in the game. The plan board, the level
  * solver and the tests all use this one, so they agree on what fits.
@@ -42,11 +43,15 @@ export class Stacker {
   /** Metres that aircraft `i` sticks out of the floor lines. */
   out(i: number) { const p = this.poses[i]; return p ? overhang(this.planes[i].spec, p, this.zone) : Infinity; }
   fits(i: number, room = 0.02) { return this.out(i) <= 0 && !((this.gap(i, room)?.distance ?? 9) < room); }
-  /** Whether aircraft `i` can no longer be pushed straight back into its place once `j` is parked, or its tug could not leave. */
+  /** Which way aircraft `i` leaves: 1 nose first, because it was pushed in, -1 tail first, because it was pulled in. */
+  private wayOut(i: number): 1 | -1 { return Math.sin(this.poses[i]!.yaw) > 0.7 ? -1 : 1; }
+  /** An aircraft that was pulled in has its tug at the far end. Whether that tug has the floor to unhook there and turn round. */
+  private tugRoom(i: number) { if (this.wayOut(i) > 0) return true; const p = this.poses[i]!, tip = p.z - Math.sin(p.yaw) * noseX(this.planes[i].spec); return tip - (this.zone.z - this.zone.d / 2) >= DEEP; }
+  /** Whether aircraft `i` can no longer go straight into its place once `j` is parked, or its tug could not leave. */
   blocks(i: number, j: number, room = 0.3) {
-    const p = this.poses[i]!, a = this.planes[i], b = this.planes[j], f = { x: Math.cos(p.yaw), z: -Math.sin(p.yaw) }, far = this.runOut(i); let hit = false;
+    const p = this.poses[i]!, a = this.planes[i], b = this.planes[j], way = this.wayOut(i), f = { x: Math.cos(p.yaw) * way, z: -Math.sin(p.yaw) * way }, far = this.runOut(i); let hit = false;
     for (let s = 0.3; s < far && !hit; s += 0.3) { this.put(i, { x: p.x + f.x * s, z: p.z + f.z * s, yaw: p.yaw }); hit = (this.world.clearance(a, room, [b])?.distance ?? 9) < room; } this.put(i, p); if (hit) return true;
-    const n = noseX(a.spec), lane: Patch = { name: 'tug', lo: 0, hi: TUG.height, pts: [[n, -TUG.half], [n + TUG.length + far, -TUG.half], [n + TUG.length + far, TUG.half], [n, TUG.half]].map(([x, z]) => toWorld({ x, z }, p)) };
+    const n = noseX(a.spec), ahead = way > 0 ? TUG.length + far : DEEP, lane: Patch = { name: 'tug', lo: 0, hi: TUG.height, pts: [[n, -TUG.half], [n + ahead, -TUG.half], [n + ahead, TUG.half], [n, TUG.half]].map(([x, z]) => toWorld({ x, z }, p)) };
     return patchesHit([lane], patchesAt(b.spec, this.poses[j]!));
   }
   /** Whether `j` stands in the way of aircraft `i` rolling straight out through the door, nose or tail first. */
@@ -55,12 +60,12 @@ export class Stacker {
     for (let s = 0; s < far && !hit; s += 0.3) { this.put(i, { x: p.x + Math.cos(p.yaw) * dir * s, z: p.z + n * dir * s, yaw: p.yaw }); hit = (this.world.clearance(this.planes[i], 0.02, b)?.distance ?? 9) < 0.02; } this.put(i, p); return hit;
   }
   /** Room to the walls all the way in. */
-  wallsClear(i: number, room = 0.3) { const p = this.poses[i]!, f = { x: Math.cos(p.yaw), z: -Math.sin(p.yaw) }, far = this.runOut(i); let ok = true; for (let s = 0; s < far && ok; s += 0.4) { this.put(i, { x: p.x + f.x * s, z: p.z + f.z * s, yaw: p.yaw }); ok = !((this.world.clearance(this.planes[i], room, [])?.distance ?? 9) < room); } this.put(i, p); return ok; }
+  wallsClear(i: number, room = 0.3) { const p = this.poses[i]!, way = this.wayOut(i), f = { x: Math.cos(p.yaw) * way, z: -Math.sin(p.yaw) * way }, far = this.runOut(i); let ok = true; for (let s = 0; s < far && ok; s += 0.4) { this.put(i, { x: p.x + f.x * s, z: p.z + f.z * s, yaw: p.yaw }); ok = !((this.world.clearance(this.planes[i], room, [])?.distance ?? 9) < room); } this.put(i, p); return ok; }
   /** Distance to push aircraft `i` out through the door, tail and all. */
   private runOut(i: number) { const p = this.poses[i]!, a = this.planes[i].spec, z = this.zone; return Math.max(0, z.z + z.d / 2 - p.z) + a.length + 1; }
-  /** An order in which every placed aircraft can go straight in, tail first, with `room` metres to spare all the way, or null when there is none. */
+  /** An order in which every placed aircraft can go straight in, pushed tail first or pulled nose first, with `room` metres to spare all the way, or null when there is none. */
   order(room = 0.3): number[] | null {
-    const ids = this.planes.map((_, i) => i).filter(i => this.poses[i]); if (ids.some(i => !this.wallsClear(i, room))) return null;
+    const ids = this.planes.map((_, i) => i).filter(i => this.poses[i]); if (ids.some(i => !this.wallsClear(i, room) || !this.tugRoom(i))) return null;
     // j has to wait for i when j, once parked, is in the way of i.
     const wait = new Map(ids.map(j => [j, new Set(ids.filter(i => i !== j && this.blocks(i, j, room)))])), out: number[] = [];
     while (out.length < ids.length) { const n = ids.find(j => !out.includes(j) && [...wait.get(j)!].every(i => out.includes(i))); if (n === undefined) return null; out.push(n); }

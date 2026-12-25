@@ -9,10 +9,15 @@ import type { Level } from './levels.ts';
 export const ROWS = {
   /** Small aircraft, right in front of the building. */ small: { pitch: 12.6, wing: 2.74, ahead: 0.3, tail: 4.7 },
   /** King Airs, the PC-12, Citations of the 560's size and the like, one row further east. */ king: { pitch: 19.5, wing: 3.7, ahead: 0.3, tail: 7.2 },
+  /** The third line, at the back to the east: the working airplanes. The spots are the small ones, so an Air Tractor takes two of them, and so does the Hornet. */ back: { pitch: 12.6, wing: 2.74, ahead: 0.3, tail: 4.7 },
 };
 export type Row = keyof typeof ROWS;
+/** The one rule for the ramp, by the people who work there: which aircraft stand on which line. What is on no list, the big jets and airliners, stands on the open ramp west of the lines. Jobs and parked scenery both follow it, and the tests check them. */
+export const LINES: Record<Row, readonly string[]> = { small: ['v35', 'ttx', 'g58', 'c172', 'p28a'], king: ['c90', 'b350', 'pc12', 'c208', 'p180', 'c560', 'c56e'], back: ['at8t', 'f18'] };
+/** The line where a type of aircraft belongs, or the open ramp. */
+export const lineOf = (type: string): Row | 'apron' => (Object.keys(LINES) as Row[]).find(r => LINES[r].includes(type)) ?? 'apron';
 /** Main wheels ahead of the middle of the spot, metres, where the ropes from both wings and the tail come out equally steep: worked out by the tie-down prototype from the wing and tail rings (estimates). */
-const AHEAD: Record<Row, Record<string, number>> = { small: { v35: 0.18, ttx: -0.19, g58: 0.21 }, king: { c90: -0.43, b350: 0.35, pc12: 0.28, c208: -0.16, p180: -0.17, g58: -0.9, c560: -0.35, c56e: -0.69, at8t: 1.22 } };
+const AHEAD: Record<Row, Record<string, number>> = { small: { v35: 0.18, ttx: -0.19, g58: 0.21 }, king: { c90: -0.43, b350: 0.35, pc12: 0.28, c208: -0.16, p180: -0.17, g58: -0.9, c560: -0.35, c56e: -0.69 }, back: { at8t: 1.5 } };
 /** An aircraft tied down at spot `i` of a row, counted north from the job's own. */
 export const tied = (row: Row, type: string, i = 0): Pose => ({ x: AHEAD[row][type] ?? 0, z: i * ROWS[row].pitch, yaw: 0 });
 /** Middle of an aircraft that faces west, seen from its main wheels. */
@@ -27,10 +32,14 @@ export function onSpot(l: Level, row: Row, beside: [string, number][] = [], wide
   const pose = <T extends Pose>(p: T): T => ({ ...at(p), yaw: flat(wrap(p.yaw + a)) }), box = <T extends Box>(b: T): T => ({ ...at(b), w: b.d, d: b.w }), J = l.snow;
   const zone: Zone = { x: to.x + middle(type), z: 0, w: l.zone.d, d: Math.min(l.zone.w, wide) };
   return { ...l, site: row, zone, plan: [to], aircraft: l.aircraft.map(q => ({ ...q, pose: pose(q.pose) })), parked: beside.length ? beside.map(([t, i]) => ({ id: `parked-${t}-${i}`, type: t, pose: tied(row, t, i) })) : undefined,
-    ...(J ? { snow: { ...J, area: box(J.area), clear: J.clear.map(box), pile: J.pile.map(box), plow: pose(J.plow), park: pose(J.park), patches: J.patches?.map(([m, p]): [typeof m, typeof p] => [m, { ...at(p), yaw: (p.yaw ?? 0) + a }]) } } : {}) };
+    ...(J ? { snow: { ...J, area: box(J.area), clear: J.clear.map(box), pile: J.pile.map(box), tracks: J.tracks?.map(q => ({ ...q, from: at(q.from), to: at(q.to) })), plow: pose(J.plow), park: pose(J.park), patches: J.patches?.map(([m, p]): [typeof m, typeof p] => [m, { ...at(p), yaw: (p.yaw ?? 0) + a }]) } } : {}) };
 }
-/** Whether a job stands on the tie-downs, where a space opens to the west and not to the north. */
-export const faceWest = (site?: string): boolean => !!site && site in ROWS;
+/** The same job seen in a mirror: the aircraft comes along the lane from the north instead of from the south. */
+export const fromNorth = (l: Level): Level => ({ ...l, aircraft: l.aircraft.map(q => ({ ...q, pose: { x: q.pose.x, z: flat(-q.pose.z), yaw: flat(-q.pose.yaw) } })), hookup: l.hookup && { back: l.hookup.back, side: -l.hookup.side, yaw: -l.hookup.yaw, bar: -l.hookup.bar } });
+/** The same job on bare pavement, away from every tie-down: only a painted box. */
+export const inBox = (l: Level): Level => ({ ...l, site: 'open' });
+/** Whether a job stands on the tie-downs or on the bare pavement beside them, where a space opens to the west and not to the north. */
+export const faceWest = (site?: string): boolean => !!site && (site in ROWS || site === 'open' || site === 'stand');
 /** Room for the wings in a job's space, metres. */
 export const across = (l: Level) => (faceWest(l.site) ? l.zone.d : l.zone.w);
 

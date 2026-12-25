@@ -6,16 +6,19 @@ import { Soup, type P3 } from './soup.ts';
 
 /** Where the line crew's golf cart stands: at the metal wall between the shack and the entry, nose west. `l` and `w` are for walking round it. */
 export const CART = { x: -20.3, z: -12.75, l: 2.8, w: 1.25 };
+/** Its axles, ahead of its middle. */ export const CART_AXLES = [0.79, -0.91] as const;
 
 const RED = '#b01c1e', RUBBER = '#212427', SEAT = '#26282b', PIPING = '#4a4d51', DARK = '#1b1d1f', FRAME = '#2a2d30', METAL = '#a9aeb1', AXLES = [-0.2, 1.5], /** The middle of the cart, which `CART` gives the place of. */ MIDDLE = 0.71, TYRE = 0.245, SIDE = 0.51;
+/** Middle of the steering wheel with somebody at it, in the frame of the whole cart: a little higher and nearer than it looks without. */ export const HELM = new THREE.Vector3(0.14, 1.12, -0.27);
 
 /**
  * The line crew's golf cart, for two people, about 2.8 m long: one bench, a shallow tray for bags behind it, a red body and a white roof on thin posts.
  * Two draw calls: everything solid in one mesh, and the windshield with the soft shade on the ground in another.
  * Its own frame has the nose along +x, the driver at -z and the ground at y = 0.
+ * With `apart` it is made for driving: the wheels are groups of their own in `userData.wheels`, and the steering wheel is left out for the driver to bring. `helm` is where the middle of that goes.
  */
-export function golfCart(): THREE.Mesh {
-  const under = new Soup(), s = new Soup(), glass = new Soup(), I = new THREE.Matrix4(), put = (g: THREE.BufferGeometry, c: string, m = I) => { s.add(g, m, c); g.dispose(); };
+export function golfCart(apart = false): THREE.Mesh {
+  const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), wheels: { m: THREE.Group; r: number }[] = [], under = new Soup(), s = new Soup(), glass = new Soup(), I = new THREE.Matrix4(), put = (g: THREE.BufferGeometry, c: string, m = I) => { s.add(g, m, c); g.dispose(); };
   const tube = (a: P3, b: P3, r: number, c: string, n = 6) => { const u = new THREE.Vector3(...a), v = new THREE.Vector3(...b), d = v.clone().sub(u), l = d.length(); put(new THREE.CylinderGeometry(r, r, l, n, 1, true), c, new THREE.Matrix4().compose(u.add(v).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1))); };
   const run = (p: P3[], r: number, c: string) => { for (let i = 1; i < p.length; i++) tube(p[i - 1], p[i], r, c); };
 
@@ -50,12 +53,13 @@ export function golfCart(): THREE.Mesh {
   // A low rail round the tray.
   run([[-0.05, 0.7, -0.48], [-0.05, 0.86, -0.48], [-0.58, 0.86, -0.48], [-0.58, 0.86, 0.48], [-0.05, 0.86, 0.48], [-0.05, 0.7, 0.48]], 0.013, FRAME); for (const e of [-0.48, 0.48]) tube([-0.58, 0.68, e], [-0.58, 0.86, e], 0.013, FRAME);
   // The steering wheel on its column, in front of the driver.
-  { const hub = new THREE.Vector3(1.0, 1.0, -0.27), dir = new THREE.Vector3(-0.62, 0.78, 0), m = new THREE.Matrix4().compose(hub, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir), new THREE.Vector3(1, 1, 1)); put(new THREE.TorusGeometry(0.17, 0.014, 6, 20), DARK, m); put(new THREE.CylinderGeometry(0.04, 0.05, 0.05, 10), DARK, m.clone().multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))); for (const a of [90, 210, 330]) { const q = new THREE.Vector3(Math.cos(a * Math.PI / 180) * 0.165, Math.sin(a * Math.PI / 180) * 0.165, 0).applyMatrix4(m); tube([hub.x, hub.y, hub.z], [q.x, q.y, q.z], 0.011, DARK, 4); } tube([hub.x, hub.y, hub.z], [1.34, 0.57, -0.27], 0.022, DARK); }
+  { const hub = apart ? HELM.clone().add(new THREE.Vector3(MIDDLE, 0, 0)) : new THREE.Vector3(1.0, 1.0, -0.27), dir = new THREE.Vector3(-0.62, 0.78, 0), m = new THREE.Matrix4().compose(hub, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir), new THREE.Vector3(1, 1, 1)); if (apart) hub.y -= 0.02; else { put(new THREE.TorusGeometry(0.17, 0.014, 6, 20), DARK, m); put(new THREE.CylinderGeometry(0.04, 0.05, 0.05, 10), DARK, m.clone().multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))); for (const a of [90, 210, 330]) { const q = new THREE.Vector3(Math.cos(a * Math.PI / 180) * 0.165, Math.sin(a * Math.PI / 180) * 0.165, 0).applyMatrix4(m); tube([hub.x, hub.y, hub.z], [q.x, q.y, q.z], 0.011, DARK, 4); } } tube([hub.x, hub.y, hub.z], [1.34, 0.57, -0.27], 0.022, DARK); }
   // Wheels: a rounded tyre, an alloy rim with seven spokes, and a hub.
   const T = TYRE, tyre: P2[] = [[0.12, -0.075], [T - 0.05, -0.098], [T - 0.015, -0.085], [T, -0.055], [T, 0.055], [T - 0.015, 0.085], [T - 0.05, 0.098], [0.13, 0.08]];
   for (const x of AXLES) { s.box(x - 0.03, T - 0.03, -0.45, x + 0.03, T + 0.03, 0.45, DARK, 'zZ'); for (const e of [-1, 1]) {
-    const m = new THREE.Matrix4().makeRotationX(e * Math.PI / 2).setPosition(x, T, e * SIDE), lathe = (p: P2[], n: number) => toCreasedNormals(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), n), 0.7); put(lathe(tyre, 20), '#191b1c', m); put(lathe([[0.145, 0.078], [0.138, 0.09], [0.115, 0.07], [0.05, 0.088], [0.04, 0.1], [0.001, 0.102]], 20), METAL, m);
-    /* Seven spokes: the dark gaps between them. */ for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.3, d = e * (SIDE + 0.093), at = (r: number, o: number): P3 => [x + Math.cos(a + o) * r, T + Math.sin(a + o) * r, d], q: [P3, P3, P3, P3] = [at(0.056, -0.2), at(0.118, -0.31), at(0.118, 0.31), at(0.056, 0.2)]; if (e < 0) q.reverse(); s.quad(...q, '#26292b'); }
+    const own = apart ? new Soup() : s, put = (g: THREE.BufferGeometry, c: string, m: THREE.Matrix4) => { own.add(g, m, c); g.dispose(); }, m = new THREE.Matrix4().makeRotationX(e * Math.PI / 2).setPosition(x, T, e * SIDE), lathe = (p: P2[], n: number) => toCreasedNormals(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), n), 0.7); put(lathe(tyre, 20), '#191b1c', m); put(lathe([[0.145, 0.078], [0.138, 0.09], [0.115, 0.07], [0.05, 0.088], [0.04, 0.1], [0.001, 0.102]], 20), METAL, m);
+    /* Seven spokes: the dark gaps between them. */ for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.3, d = e * (SIDE + 0.093), at = (r: number, o: number): P3 => [x + Math.cos(a + o) * r, T + Math.sin(a + o) * r, d], q: [P3, P3, P3, P3] = [at(0.056, -0.2), at(0.118, -0.31), at(0.118, 0.31), at(0.056, 0.2)]; if (e < 0) q.reverse(); own.quad(...q, '#26292b'); }
+    if (apart) { const g = own.geometry(), hub = new THREE.Group(), roll = new THREE.Mesh(g, paint); g.translate(-x, -T, -e * SIDE); roll.castShadow = roll.receiveShadow = true; hub.position.set(x - MIDDLE, T, e * SIDE); hub.add(roll); wheels.push({ m: hub, r: T }); }
   } }
   // The roof, slightly crowned, on four thin posts; the front pair leans back with the windshield.
   { const L = 2.06, W = 1.24, cx = 0.54, y = 1.98, ring = (i: number, up: number): P3[] => ([[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]] as const).flatMap(([u, v, a]) => arc(cx + u * (L / 2 - 0.16), v * (W / 2 - 0.16), 0.16 - i, a, a + 90, 4)).map(([x, z]) => [x, y + up, z]), rings = [ring(0.05, 0.012), ring(0, 0), ring(0, 0.035), ring(0.03, 0.062), ring(0.1, 0.075)], n = rings[0].length; const g = new Soup();
@@ -66,11 +70,11 @@ export function golfCart(): THREE.Mesh {
   // The front posts stand on the sills, lean forward to the dash and then back to the roof.
   for (const e of [-1, 1]) run([[1.13, 0.36, e * 0.592], [1.33, 0.82, e * 0.578], [1.365, 0.98, e * 0.56], [1.1, 1.99, e * 0.545]], 0.024, RUBBER);
   // The windshield: two panes with a fold between them, seen from both sides.
-  { const at = (t: number, z: number): P3 => [1.372 - 0.262 * t, 0.985 + 0.98 * t, z]; for (const [a, b] of [[0, 0.5], [0.52, 0.99]]) { const q: [P3, P3, P3, P3] = [at(a, 0.51), at(a, -0.51), at(b, -0.51), at(b, 0.51)]; glass.quad(...q, '#c4d6da'); glass.quad(q[1], q[0], q[3], q[2], '#c4d6da'); } tube(at(0.51, -0.52), at(0.51, 0.52), 0.013, '#c9d0d0', 4); for (const e of [-0.4, 0.4]) s.box(1.34, 0.95, e - 0.035, 1.385, 1.01, e + 0.035, DARK); }
+  { const at = (t: number, z: number): P3 => [1.372 - 0.262 * t, 0.985 + 0.98 * t, z]; for (const [a, b] of [[0, 0.5], [0.52, 0.99]]) { const q: [P3, P3, P3, P3] = [at(a, 0.51), at(a, -0.51), at(b, -0.51), at(b, 0.51)]; glass.quad(...q, '#c4d6da'); glass.quad(q[1], q[0], q[3], q[2], '#c4d6da'); } /* Thinner for whoever sits right behind it, or it hides the way ahead. */ tube(at(0.51, -0.52), at(0.51, 0.52), apart ? 0.006 : 0.013, '#c9d0d0', 4); for (const e of [-0.4, 0.4]) s.box(1.34, 0.95, e - 0.035, 1.385, 1.01, e + 0.035, DARK); }
   // The mirror under the roof.
   s.box(1.0, 1.84, -0.16, 1.03, 1.92, 0.16, DARK);
 
   const shade: number[] = []; underShade(under, shade, 2.6, 1.1, new THREE.Matrix4().makeTranslation(MIDDLE, 0, 0));
-  const m = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 })), panes = clearMesh([[under, shade], [glass, 0.2]]);
-  for (const q of [m, panes]) q.geometry.translate(-MIDDLE, 0, 0); m.name = 'golf-cart'; m.castShadow = m.receiveShadow = true; m.position.set(CART.x, lay(CART.x, CART.z), CART.z); m.add(panes); return m;
+  const m = new THREE.Mesh(s.geometry(), paint), panes = clearMesh([[under, shade], [glass, 0.2]]);
+  for (const q of [m, panes]) q.geometry.translate(-MIDDLE, 0, 0); m.name = 'golf-cart'; m.castShadow = m.receiveShadow = true; m.position.set(CART.x, lay(CART.x, CART.z), CART.z); m.add(panes); for (const w of wheels) m.add(w.m); m.userData.wheels = wheels; return m;
 }

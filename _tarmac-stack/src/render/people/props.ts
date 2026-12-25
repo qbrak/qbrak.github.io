@@ -3,8 +3,8 @@ import type { Prop, PoseName } from './poses.ts';
 import { Soup } from '../soup.ts';
 
 /** Things in hands: a coffee mug, a clipboard, a handheld radio and a phone. Shared shapes, drawn only while held. */
-interface Fist { at: THREE.Vector3; palm: THREE.Vector3; along: THREE.Vector3 }
-export interface Props { root: THREE.Group; update(held: [Prop | null, Prop | null] | null, k: number, fist: (s: 'L' | 'R') => Fist, yaw: number, pose: PoseName, since: number): void; dispose(): void }
+interface Fist { at: THREE.Vector3; palm: THREE.Vector3; along: THREE.Vector3; /** Between the tips of thumb and index finger, and the way from there to the knuckle, for hands that have them. */ pinch?: THREE.Vector3; back?: THREE.Vector3 }
+export interface Props { root: THREE.Group; /** Where the pen lies when nobody has it, in the person's own frame. */ pen(x: number, y: number, z: number, turn: number): void; /** In a room whose light is baked, with its lamps this bright. */ indoors(lamp: number): void; update(held: [Prop | null, Prop | null] | null, k: number, fist: (s: 'L' | 'R') => Fist, yaw: number, pose: PoseName, since: number): void; dispose(): void }
 let shapes: Record<Prop, THREE.BufferGeometry> | null = null, mat: THREE.MeshStandardMaterial | null = null; const M = (x = 0, y = 0, z = 0) => new THREE.Matrix4().makeTranslation(x, y, z);
 function make(): Record<Prop, THREE.BufferGeometry> {
   const mug = new Soup(); mug.add(new THREE.CylinderGeometry(0.041, 0.038, 0.098, 20, 1, true), M(), '#1f4a3c'); mug.add(new THREE.CylinderGeometry(0.036, 0.036, 0.002, 20), M(0, 0.034), '#2b1a10'); mug.add(new THREE.CylinderGeometry(0.038, 0.038, 0.004, 20), M(0, -0.047), '#1f4a3c'); mug.add(new THREE.CylinderGeometry(0.0365, 0.034, 0.09, 20, 1, true).scale(-1, 1, 1), M(0, 0.003), '#e9e4d6'); mug.add(new THREE.TorusGeometry(0.041, 0.0022, 6, 20).rotateX(Math.PI / 2), M(0, 0.049), '#e9e4d6'); mug.add(new THREE.TorusGeometry(0.026, 0.0055, 6, 14), M(-0.055, 0, 0), '#1f4a3c');
@@ -18,20 +18,24 @@ function make(): Record<Prop, THREE.BufferGeometry> {
   const nozzle = new Soup(), pipe = (p: number[][], r: number, c: string) => nozzle.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(q => new THREE.Vector3(...q))), 10, r, 8), M(), c); pipe([[-0.13, -0.05, 0], [-0.07, 0, 0], [0.06, 0.012, 0]], 0.022, '#b9bec2'); pipe([[0.05, 0.012, 0], [0.12, 0.01, 0]], 0.031, '#b5231d'); pipe([[0.11, 0.01, 0], [0.18, -0.005, 0], [0.235, -0.07, 0], [0.25, -0.14, 0]], 0.0145, '#c9ced1'); pipe([[-0.09, -0.045, 0], [-0.02, -0.055, 0], [0.05, -0.035, 0], [0.07, 0, 0]], 0.006, '#2a2d30'); pipe([[-0.12, -0.045, 0], [-0.17, -0.10, 0], [-0.19, -0.19, 0]], 0.0175, '#191a1c');
   // Fuel for piston airplanes is blue.
   const jar = new Soup(); jar.add(new THREE.CylinderGeometry(0.033, 0.033, 0.075, 16), M(0, -0.012), '#3f9be0'); for (const y of [-0.051, 0.028, 0.07]) jar.add(new THREE.TorusGeometry(0.035, 0.0025, 5, 18).rotateX(Math.PI / 2), M(0, y), '#e4eef2'); for (let i = 0; i < 3; i++) jar.add(new THREE.CylinderGeometry(0.0015, 0.0015, 0.12, 4), M(0.035 * Math.cos(i * 2.1), 0.01, 0.035 * Math.sin(i * 2.1)), '#e4eef2'); jar.add(new THREE.CylinderGeometry(0.036, 0.036, 0.006, 16), M(0, -0.052), '#e4eef2');
-  return Object.fromEntries(Object.entries({ mug, board, radio, phone, meat, chocks, nozzle, jar }).map(([k, s]) => [k, s.geometry()])) as Record<Prop, THREE.BufferGeometry>;
+  // Its point is at the origin.
+  const pen = new Soup(); pen.add(new THREE.CylinderGeometry(0.0036, 0.0036, 0.118, 10), M(0, 0.071), '#1d2c4a'); pen.add(new THREE.CylinderGeometry(0.0036, 0.0008, 0.012, 10), M(0, 0.006), '#c9ced1'); pen.add(new THREE.CylinderGeometry(0.0038, 0.0038, 0.004, 10), M(0, 0.013), '#c9ced1'); pen.box(0.003, 0.09, -0.0012, 0.0049, 0.128, 0.0012, '#c9ced1');
+  return Object.fromEntries(Object.entries({ mug, board, radio, phone, meat, chocks, nozzle, jar, pen }).map(([k, s]) => [k, s.geometry()])) as Record<Prop, THREE.BufferGeometry>;
 }
 export function props(): Props {
-  shapes ??= make(); mat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide }); const root = new THREE.Group(), held = [0, 1].map(() => { const m = new THREE.Mesh(shapes!.mug, mat!); m.visible = false; m.castShadow = true; root.add(m); return m; }), b = new THREE.Matrix4(), up = new THREE.Vector3();
-  return { root, dispose() { root.clear(); }, update(want, k, fist, _yaw, pose, since) {
+  let room: THREE.MeshBasicMaterial | null = null, lies: THREE.Mesh<THREE.BufferGeometry, THREE.Material> | null = null;
+  shapes ??= make(); mat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide }); const root = new THREE.Group(), held: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[] = [0, 1].map(() => { const m = new THREE.Mesh(shapes!.mug, mat!); m.visible = false; m.castShadow = true; root.add(m); return m; }), b = new THREE.Matrix4(), up = new THREE.Vector3();
+  return { root, indoors(lamp) { room ??= new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); room.color.setScalar(0.35 + 0.5 * lamp); for (const m of held) m.material = room; if (lies) lies.material = room; }, pen(x, y, z, turn) { lies ??= new THREE.Mesh(shapes!.pen, room ?? mat!); lies.position.set(x, y + 0.0036, z); lies.rotation.set(0, turn, -Math.PI / 2, 'YXZ'); root.add(lies); }, dispose() { root.clear(); room?.dispose(); }, update(want, k, fist, _yaw, pose, since) {
     held.forEach((m, i) => {
       const p = want?.[i] ?? null; m.visible = !!p && k > 0.35; if (!p) return; m.geometry = shapes![p]; const f = fist(i ? 'L' : 'R'), out = f.palm.clone().negate(); m.position.copy(f.at);
       if (p === 'mug') { const tip = /sip/.test(pose) ? 0.75 * Math.min(1, Math.max(0, Math.min((since - 0.55) / 0.5, (2.3 - since) / 0.4))) : 0; up.set(-Math.sin(tip), Math.cos(tip), 0); const x = out.clone().addScaledVector(up, -out.dot(up)).normalize().negate(); b.makeBasis(x, up, x.clone().cross(up)); m.position.addScaledVector(x, 0.02); }
       else if (p === 'jar') { up.set(0, 1, 0); const x = out.clone().addScaledVector(up, -out.dot(up)).normalize().negate(); b.makeBasis(x, up, x.clone().cross(up)); m.position.addScaledVector(x, 0.012); }
       else if (p === 'chocks' || p === 'nozzle') { up.set(0, 1, 0); const x = p === 'nozzle' && f.along.y > -0.6 ? f.along.clone().setY(0) : new THREE.Vector3(1, 0, 0); if (x.lengthSq() < 0.01) x.set(1, 0, 0); x.normalize(); b.makeBasis(x, up, x.clone().cross(up)); m.position.addScaledVector(out, -0.012); }
+      else if (p === 'pen') { m.visible = m.visible && k > 0.8; if (f.pinch && f.back) { up.copy(f.back); m.position.copy(f.pinch).addScaledVector(up, -0.036); } else up.copy(out); const x = f.palm.clone().addScaledVector(up, -f.palm.dot(up)).normalize(); b.makeBasis(x, up, x.clone().cross(up)); }
       else if (p === 'meat') { up.copy(f.palm).lerp(new THREE.Vector3(0, 1, 0), 0.7).normalize(); const x = f.along.clone().addScaledVector(up, -f.along.dot(up)).normalize(); b.makeBasis(x, up, x.clone().cross(up)); m.position.addScaledVector(up, 0.012); m.visible = m.visible && f.palm.y > 0.3; }
       else if (p === 'board') { up.set(-0.55, 0.83, 0).normalize(); const z = new THREE.Vector3(0.83, 0.55, 0); b.makeBasis(up.clone().cross(z), up, z); m.position.add(new THREE.Vector3(0.05, 0.045, 0.06)); }
       else { up.copy(f.along).cross(f.palm).normalize(); if (up.y < 0) up.negate(); up.addScaledVector(f.along, p === 'phone' ? 0.6 : 0.25).normalize(); const x = f.palm.clone().addScaledVector(up, -f.palm.dot(up)).normalize(); b.makeBasis(x, up, x.clone().cross(up)); m.position.addScaledVector(up, 0.02); }
       m.quaternion.setFromRotationMatrix(b);
-    });
+    }); if (lies) lies.visible = !held.some(m => m.visible && m.geometry === shapes!.pen);
   } };
 }

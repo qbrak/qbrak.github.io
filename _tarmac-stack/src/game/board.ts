@@ -2,7 +2,7 @@ import { AIRCRAFT, Stacker, patches, rad, toWorld, wrap, type Clearance, type Ob
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const TINT = ['#e8b23a', '#5aa9e6', '#7ccf8a', '#e58a6b', '#c49be0', '#e6e0d0', '#7fd0cf'], STOP = '#ff5a45', WARN = '#ffc62b', FONT = 'B612, "Segoe UI", sans-serif';
-export interface BoardJob { zone: Zone; obstacles: Obstacle[]; aircraft: { id: string; type: string }[]; solution: Pose[]; order: number[]; /** This one must be able to roll straight out before the others. */ first?: number; /** Still in there, but on their way out to the ramp: drawn, not placed. */ others?: { type: string; pose: Pose }[]; /** Where those that are not in yet stand on the ramp. */ outside?: ({ x: number; z: number } | null)[] }
+export interface BoardJob { zone: Zone; obstacles: Obstacle[]; aircraft: { id: string; type: string; /** Pulled in nose first. */ into?: boolean }[]; solution: Pose[]; order: number[]; /** This one must be able to roll straight out before the others. */ first?: number; /** Still in there, but on their way out to the ramp: drawn, not placed. */ others?: { type: string; pose: Pose }[]; /** Where those that are not in yet stand on the ramp. */ outside?: ({ x: number; z: number } | null)[] }
 
 const reachOf = (p: { pts: { z: number }[] }) => Math.max(...p.pts.map(q => Math.abs(q.z)));
 /** The plan board: a floor plan where the player drags aircraft into place. Clearances come from the real 3D shapes. */
@@ -53,7 +53,7 @@ export class Board {
     this.draw(); $('bstat').textContent = `${this.words()}\n${this.heights()}`; const locked = this.fixed.has(this.pick) || !s.poses[this.pick]; for (const id of ['bleft', 'bright', 'bout']) $<HTMLButtonElement>(id).disabled = locked;
   }
   /** Drop a new aircraft just inside the door, nose out, beside the ones that are there if there is room. */
-  private enter(i: number) { const a = AIRCRAFT[this.job.aircraft[i].type], z = this.job.zone, nose = a.noseOverhang + (a.taildragger ? 0 : a.wheelbase); const side = Math.max(0, (z.w - a.span) / 2 - 0.2), at = (k: number) => this.s!.place(i, { x: z.x + k * side, z: z.z + z.d / 2 - nose - 0.3, yaw: -Math.PI / 2 }); for (const k of [0, -1, 1, -0.5, 0.5]) { at(k); if (this.s!.fits(i)) return; } at(0); }
+  private enter(i: number) { /* The way it waits outside: nose to the door is one to pull in. */ const into = !!this.job.aircraft[i].into, a = AIRCRAFT[this.job.aircraft[i].type], z = this.job.zone, nose = a.noseOverhang + (a.taildragger ? 0 : a.wheelbase); const side = Math.max(0, (z.w - a.span) / 2 - 0.2), at = (k: number) => this.s!.place(i, { x: z.x + k * side, z: z.z + z.d / 2 - (into ? a.length - nose : nose) - 0.3, yaw: into ? Math.PI / 2 : -Math.PI / 2 }); for (const k of [0, -1, 1, -0.5, 0.5]) { at(k); if (this.s!.fits(i)) return; } at(0); }
   private words() {
     const s = this.s!, i = this.pick, left = s.poses.filter(p => !p).length, bad = s.poses.findIndex((p, j) => p && !s.fits(j)); if (!s.poses[i]) return 'Tap an aircraft to bring it in. Drag it, and turn it by the dot at its nose.';
     if (this.fixed.has(i)) return `${this.name(i)} is already parked. To move it, hook it up again.`;

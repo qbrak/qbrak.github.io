@@ -12,12 +12,14 @@ import type { Sound } from '../sound.ts';
 import { CAST, crowd, hands } from './cast.ts';
 import { survey } from '../../walk/place.ts';
 import { SITES } from '../../render/billings.ts';
+import { AIR } from '../../render/air.ts';
 import { Mouth, Temper, type Mood } from './dartin.ts';
 import type { Cue, End, Line } from './lines.ts';
+import { Scold } from './running.ts';
 import { reading, Talk } from './talk.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
-/** Row of the sheet of faces for each feeling. */ const FACE: Record<Feeling, number> = { plain: 0, bored: 0, smile: 1, grin: 1, worry: 2, wince: 2, surprise: 2, stern: 3 };
+/** Row of the sheet of faces for each feeling. */ const FACE: Record<Feeling, number> = { plain: 0, calm: 0, bored: 0, smile: 1, welcome: 1, grin: 1, worry: 2, wince: 2, surprise: 2, stern: 3 };
 /** Which cues the people on the ramp act out. */ const SEEN: Partial<Record<Cue, 'ouch' | 'good' | 'whoa'>> = { contact: 'ouch', ram: 'ouch', brakes: 'ouch', snatch: 'ouch', coast: 'ouch', swing: 'ouch', load: 'ouch', turnpin: 'ouch', loose: 'whoa', tip: 'whoa', limit: 'whoa' };
 /** Fill in a card with somebody's face, name and words. */
 function quote(e: HTMLElement, q: Line | null) {
@@ -36,14 +38,14 @@ export class People {
   /** A job has been set up. */
   job(l: Level, w: TowWorld, lesson = false) { this.lesson = lesson; if (!$('meet').hidden) this.close(false); const types = l.aircraft.map(a => a.type); this.talk.job(types); this.show(null); this.idle = 0; this.chatAt = 45; const who = crowd(l.id, types), work = lesson || l.id === 'hookup' ? [] : hands(who); this.ramp.stage(who.filter(n => !work.includes(n)), l.aircraft.map(a => a.id), w, l.zone, this.scene.front, this.ground(w), work, faceWest(l.site)); this.level = l; this.temper.calm(); this.queue = []; this.after = null; this.crewAt = 25; if (this.hired) this.ramp.hire('dartin', l.zone); }
   /** The airport as the people see it: where things stand, and what the job needs. */
-  private ground(w: TowWorld) { this.ramp.yard.clear(); const s = this.scene, at = s.airport.position, site = SITES[s.site], open = s.site === 'ramp' || 'spot' in site, take = site.take; return { at: { x: at.x, y: at.y, z: at.z }, standing: s.standing, busy: s.busy, blocks: survey([], null, at, s.standing, w.obstacles, open ? 0 : take), ramp: open && s.front !== null }; }
+  private ground(w: TowWorld) { this.ramp.yard.clear(); const s = this.scene, at = s.airport.position, site = SITES[s.site], open = s.site !== 'east1' && s.site !== 'east2', take = site.take; return { at: { x: at.x, y: at.y, z: at.z }, standing: s.standing, busy: s.busy, blocks: survey([], null, at, s.standing, w.obstacles, open ? 0 : take), ramp: open && s.front !== null }; }
   private level!: Level; /** At the training computer nobody comments, and he stays in his chair. */ private lesson = false;
   /** Nobody about, and none of their trucks, until the next `job`: an aircraft comes in under its own power. */ clear() { this.ramp.clear(); this.queue = []; this.after = null; this.show(null); this.talk.hush(); }
   brief(e: HTMLElement) { this.opening = this.lesson ? null : this.talk.brief(this.level.id); quote(e, this.opening); }
   private opening: Line | null = null;
   /** The start card closes. If it had no room for the words, they come over the radio. */ begun() { const q = this.opening; this.opening = null; if (q && !$('jobsaid').offsetParent && this.talk.on) this.show(this.talk.say(q, 1)); }
   /** The job is over. Null when there is nothing to say about it. */
-  end(kind: End | null, e: HTMLElement) { this.queue = []; this.after = null; this.ramp.dismiss(); this.show(null); const q = kind && this.talk.end(kind); quote(e, q); if (!q) this.talk.hush(); if (kind === 'clean') this.ramp.react('good'); if (q) this.ramp.speak(q.who, reading(q.text), q.mood); }
+  end(kind: End | null, e: HTMLElement) { this.queue = []; this.after = null; this.ramp.dismiss(); this.show(null); const q = kind && this.talk.end(kind, this.level?.id); quote(e, q); if (!q) this.talk.hush(); if (kind === 'clean') this.ramp.react('good'); if (q) this.ramp.speak(q.who, reading(q.text), q.mood); }
   cue(c: Cue, key?: string) { if (this.lesson) return; if (c === 'hooked' || c === 'inside') this.temper.please(); const q = this.talk.cue(c, key), k = SEEN[c]; if (q) this.show(q); if (k) this.ramp.react(k, q?.who); }
   event(e: WorldEvent, ram: number) {
     if (e.type === 'contact') this.cue('contact'); else if (e.type === 'bar-bump') { if (e.value > ram) this.cue('ram'); else if (e.value > 0.02) this.cue('bump'); }
@@ -91,16 +93,21 @@ export class People {
     };
   })();
 
-  private met = new Map<Name, number>(); private strolled = 0;
+  private met = new Map<Name, number>(); private strolled = 0; private scold = new Scold();
+  /** Who notices somebody running: within a stone's throw, in view, and either looking that way or close enough to hear the boots. */
+  private watching(walk: { seen(from: { x: number; z: number }): boolean }) {
+    const eye = this.scene.camera.position, o = this.scene.airport.position; return this.ramp.names.filter(n => { const p = this.ramp.who(n)!, at = p.root.position, dx = eye.x - at.x, dz = eye.z - at.z, d = Math.hypot(dx, dz), yaw = p.root.rotation.y; return p.root.visible && d < 32 && (d < 12 || (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d > -0.2) && walk.seen({ x: at.x - o.x, z: at.z - o.z }); });
+  }
   /** The player is on foot: whoever they walk up to looks round and has a word with them. */
-  stroll(dt: number, walk: { room: unknown } | null) {
+  stroll(dt: number, walk: { room: unknown; hurry: boolean; seen(from: { x: number; z: number }): boolean; /** Not there yet while they are still climbing off the tug. */ garage?: { rolling: { hull: { x: number; z: number }[]; v: { x: number; z: number } } | null } } | null) {
     const indoors = !!walk?.room; if (indoors !== this.inside) { this.inside = indoors; if (!indoors || this.talk.now?.who !== 'dartin') this.talk.hush(); }
-    this.strolled += dt; this.talk.update(dt); const eye = this.scene.camera.position; this.ramp.update(dt, this.scene.camera, indoors ? null : eye); if (!indoors) {
+    { /* Something is being driven past them. */ const q = walk?.garage?.rolling, o = this.scene.airport.position; this.ramp.rolling = q ? { v: q.v, hull: q.hull.map(p => ({ x: p.x + o.x, z: p.z + o.z })) } : null; } this.strolled += dt; this.talk.update(dt); const eye = this.scene.camera.position; this.ramp.update(dt, this.scene.camera, indoors ? null : eye); if (!indoors) {
+      const told = walk && this.talk.on ? this.scold.update(dt, walk.hurry, !this.talk.now, AIR.ice > 0.12 || AIR.snowRamp > 0.25, () => this.watching(walk)) : null; if (told) { this.show(this.talk.say(told, 1)); this.met.set(told.who, this.strolled + 14); }
       if (!this.talk.now) for (const n of this.ramp.names) { const p = this.ramp.who(n)!, at = p.root.position; if (Math.hypot(at.x - eye.x, at.z - eye.z) > 2.8 || this.strolled < (this.met.get(n) ?? 0)) continue; const r = CAST[n], k = this.said.get(n) ?? 0; this.said.set(n, k + 1); this.met.set(n, this.strolled + 14); this.show(this.talk.say({ who: n, text: r.hello[k % r.hello.length], mood: r.mood === 'plain' ? 'smile' : r.mood, act: k ? 'shrug' : 'wave' }, 1)); break; } }
     this.show(this.talk.now);
   }
   private inside = false;
-  /** Back on the tug. */ home() { this.ramp.away = null; this.inside = false; this.talk.hush(); this.show(null); }
+  /** Back on the tug. */ home() { this.scold.begin(); this.ramp.rolling = null; this.ramp.away = null; this.inside = false; this.talk.hush(); this.show(null); }
 
   /** The page where you meet everyone, one at a time. */
   meet(l: Level, back: () => void) { this.leave = back; this.talk.hush(); this.show(null); $('meet').hidden = false; this.hold(true); this.scene.orbit = { az: 0, el: 0, zoom: 1 }; const z = l.zone, f = this.scene.front; this.spot = f === null ? { x: z.x - z.w / 2 - 14, z: z.z + z.d / 2 + 10 } : { x: this.scene.airport.position.x - 17, z: this.scene.airport.position.z - 9 }; void this.turnTo(this.meeting, true); }

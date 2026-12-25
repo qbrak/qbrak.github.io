@@ -1,3 +1,4 @@
+import { behind } from '../render/gfx/depth.ts';
 import * as THREE from 'three';
 import { std } from '../render/aircraft-mesh.ts';
 import { TowScene } from '../render/scene.ts';
@@ -148,6 +149,6 @@ export class FuelScene {
   }
   private push = { x: 0, y: 0 }; walking = false; /** Open part of the screen, in pixels. */ free = { x0: 8, y0: 170, x1: 278, y1: 585 };
   /** Point on the ramp to pixels, or null when it is behind the camera. */
-  project(p: THREE.Vector3) { const q = p.clone().project(this.base.camera), e = this.base.renderer.domElement; return q.z > 1 ? null : { x: (q.x + 1) / 2 * e.clientWidth, y: (1 - q.y) / 2 * e.clientHeight }; }
+  project(p: THREE.Vector3) { const q = p.clone().project(this.base.camera), e = this.base.renderer.domElement; return behind(q.z, this.base.camera) ? null : { x: (q.x + 1) / 2 * e.clientWidth, y: (1 - q.y) / 2 * e.clientHeight }; }
   render() { this.base.render(); }
 }

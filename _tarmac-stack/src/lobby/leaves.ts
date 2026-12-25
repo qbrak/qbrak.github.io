@@ -41,6 +41,8 @@ export class Swing {
 }
 
 /** The leaf itself, hinge at the origin and along x. */
+/** The pull of a glass door, from its frame round and back: x from the free edge, height, and how far out. */
+const PULL: [[number, number, number], [number, number, number]][] = (([a, b, c, d, e, f]) => [[a, b], [b, c], [c, d], [d, e], [e, f]] as [[number, number, number], [number, number, number]][])([[-0.03, 1.2, 0.02], [-0.03, 1.2, 0.07], [-0.095, 1.2, 0.09], [-0.095, 0.82, 0.09], [-0.03, 0.82, 0.07], [-0.03, 0.82, 0.02]] as [number, number, number][]);
 export function leafParts({ w, h, look }: Leaf) {
   const b = new Build(), T = 0.022, y0 = 0.055, STEEL = '#b9bdbf', BLACK = '#17191a';
   /** A leaf round a pane from x0 to x1 and y1 to y2. */
@@ -50,7 +52,7 @@ export function leafParts({ w, h, look }: Leaf) {
   };
   const lever = (y = 1.03) => { for (const s of [-1, 1]) { b.rod('plain', [w - 0.07, y, s * T], [w - 0.07, y, s * (T + 0.05)], 0.012, 0.012, STEEL, 6); b.rod('plain', [w - 0.06, y, s * (T + 0.05)], [w - 0.19, y, s * (T + 0.05)], 0.011, 0.009, STEEL, 6); } };
   const plate = (c = STEEL) => { for (const s of [-1, 1]) b.box('plain', 0.03, 0.08, Math.min(s * T, s * (T + 0.003)), w - 0.03, 0.3, Math.max(s * T, s * (T + 0.003)), c, 'xXyY', 1); };
-  if (look === 'glass') { round('plain', BLACK, 0.06, w - 0.06, 0.16, h - 0.07, 0.005); for (const s of [-1, 1]) b.box('plain', 0.05, 0.98, s > 0 ? T : -T - 0.045, w - 0.05, 1.03, s > 0 ? T + 0.045 : -T, STEEL, '', 1); }
+  if (look === 'glass') { round('plain', BLACK, 0.06, w - 0.06, 0.16, h - 0.07, 0.005); for (const s of [-1, 1]) b.box('plain', 0.05, 0.98, s > 0 ? T : -T - 0.045, w - 0.05, 1.03, s > 0 ? T + 0.045 : -T, BLACK, '', 1); /* An upright pull on the frame by the edge that opens, a little past the bar above and below. */ for (const s of [-1, 1]) for (const [p, q] of PULL) b.rod('plain', [p[0] + w, p[1], s * p[2]], [q[0] + w, q[1], s * q[2]], 0.0125, 0.0125, BLACK, 10); }
   // The line crew's doors to the ramp and out the back: bare steel, handled for years. The first has a nearly square window.
   else if (look === 'ramp' || look === 'back') {
     const C = '#8b9092', DARK = '#54585a'; if (look === 'ramp') round('metal', C, w * 0.13, w * 0.87, 1.2, 1.95); else b.box('metal', 0, y0, -T, w, h, T, C, '', 0.5); lever(1.0);

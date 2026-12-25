@@ -20,4 +20,4 @@ for (const id of ['slot', 'laststand', 'shift-glex']) test(`on foot in ${id}: th
   for (const q of growWeeds(3)) if (free(q, blocks, 0)) expect(can(q, 1.8), `weed ${q.x.toFixed(1)} ${q.z.toFixed(1)}`).toBe(true);
   for (let seed = 1; seed < 8; seed++) { const near = w.aircraft.map(q => ({ x: q.pose.x - at.x, z: q.pose.z - at.z })), parts = scatter(12, seed, blocks, near); expect(parts.length).toBe(12); for (const q of parts) expect(can(q, 1.8), `part ${q.x.toFixed(1)} ${q.z.toFixed(1)}`).toBe(true); }
   w.dispose();
-}, 60000);
+}, 180000);

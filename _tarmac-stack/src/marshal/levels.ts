@@ -1,6 +1,7 @@
 import { AIRCRAFT, noseX, rad, type Pose } from '../engine/index.ts';
 import { bestPose, LANES, ropes, type Rope, type Spot } from '../tiedown/rules.ts';
 import '../tiedown/planes.ts';
+import { lineOf } from '../game/tie-spots.ts';
 import type { PILOTS } from './pilot.ts';
 import type { Kind } from './signals.ts';
 
@@ -12,13 +13,14 @@ export type Sky = 'day' | 'dusk' | 'night' | 'rain' | 'snow' | 'wind' | 'flurrie
 /** Length, height, width in metres. */
 export const THINGS = { fueltruck: [7.6, 2.9, 2.4], gpu: [2.7, 1.5, 1.4], cone: [0.38, 0.7, 0.38], cart: [3.4, 1.7, 1.5], van: [4.9, 2.0, 1.95] } as const;
 export type Thing = keyof typeof THINGS;
-/** The open part of the ramp, where the jets go: airport coordinates of the nose wheel mark. */
-export const OPEN = { x: -26, z: 52 };
+/** Airport coordinates of the nose wheel mark for jobs that do not end on a tie-down. */ export const MARKS = { /** On the King Air line, for the smaller Citations. */ king: { x: -26, z: 52 }, /** The open ramp west of the lines, for the big jets and the Hornet when it only stops for fuel. */ stand: { x: 116, z: 80 } };
+/** Where a job stands on the airport, by the same rule as every tow job. */
+export const siteOf = (job: Job): Row | 'stand' => { const l = lineOf(job.type); return l === 'small' || l === 'king' ? l : 'stand'; };
 /** The rows of painted tie-downs, in airport coordinates: x west, z north. Every aircraft on them faces west. Places are estimates from photos and satellite. */
 export const ROWS = { small: { x: 4, z: -0.4, lane: LANES.small, /** Middle of the lane behind the row. */ behind: -11 }, king: { x: -30, z: 11, lane: LANES.wide, behind: -53 } } as const;
 export type Row = keyof typeof ROWS;
 export interface Job {
-  /** Where the nose wheel mark is on the airport. Without it, the open part of the ramp where the jets go. */ at?: { x: number; z: number }; /** Set when the aircraft ends on a tie-down: the middle of that spot, in the job's own frame. */ spot?: Spot;
+  /** Where the nose wheel mark is on the airport. Without it, the one in `MARKS`. */ at?: { x: number; z: number }; /** Set when the aircraft ends on a tie-down: the middle of that spot, in the job's own frame. */ spot?: Spot;
   id: string; name: string; brief: string; type: string; pilot: keyof typeof PILOTS; start: Pose; sky: Sky; /** x of the taxilane, when the aircraft comes in along it. */ lane?: number;
   parked: { type: string; pose: Pose }[]; things: { kind: Thing; x: number; z: number; yaw?: number }[];
   /** A fuel truck that drives across in front of the aircraft without looking. x is where it crosses. */ truck?: { x: number; from: 1 | -1; when: number };
