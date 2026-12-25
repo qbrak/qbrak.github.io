@@ -7,7 +7,9 @@ import type { Host, Walk } from './walk.ts';
  */
 export class Foot {
   walk: Walk | null = null; /** Shows the driver getting off and on. */ private mount: Mount | null = null; private busy = false; private still = 0; private last = 0; private shown = false;
-  constructor(private host: Host, private button: HTMLElement, private say: (t: string) => void) { button.onclick = () => { if (this.can) void this.start(); }; }
+  constructor(private host: Host, private button: HTMLElement, private say: (t: string) => void) { let mine = false; addEventListener('pointerdown', e => { mine = button.contains(e.target as Node); }, true);
+    // The views fold away as soon as one is touched, and this button takes their place: the click that follows was meant for them.
+    button.onclick = e => { if ((mine || e.detail === 0) && this.can) void this.start(); }; }
   get active() { return !!this.walk?.active && !this.walk.away || !!this.mount?.active; }
   /** Back on the tug at once, after an error. */ end() { try { this.mount?.stop(); this.walk?.stop(); } catch (e) { console.warn(e); } }
   frame(dt: number, ms: number) {

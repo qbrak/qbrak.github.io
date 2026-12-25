@@ -7,7 +7,7 @@
 <link rel="modulepreload" href="part-chunk-36V6P7A6.js">
 <link rel="modulepreload" href="part-chunk-2IXWMKMO.js">
 <link rel="modulepreload" href="part-chunk-FSWEYGJD.js">
-<link rel="modulepreload" href="part-chunk-DL3EPR6I.js">
+<link rel="modulepreload" href="part-chunk-C3YTUK4S.js">
 <link rel="modulepreload" href="part-chunk-Z7ZUPDZI.js">
 <link rel="modulepreload" href="part-chunk-5DKDL4SK.js">
 <link rel="modulepreload" href="part-chunk-V2VESUF6.js">
@@ -42,8 +42,8 @@
 <button id="morning" hidden></button>
 <div id="meet" hidden><div class="card"><header><div><h1 id="meetname"></h1><p id="meetjob"></p></div><span id="meetcount"></span></header><p id="meetabout"></p><p id="meetsay" role="status"></p><div class="row"><button id="meetprev" aria-label="Previous person">&#8249;</button><button id="meettalk" class="go">Say something</button><button id="meetnext" aria-label="Next person">&#8250;</button></div><div class="row"><button id="meethire" hidden></button><button id="meetback">Back to the menu</button></div></div></div>
 <div id="result" hidden><div class="dock"><div class="card"><svg class="badge" viewBox="-100 -100 200 200" aria-hidden="true"><use href="#emblem"/></svg><h1 id="verdict"></h1><div id="resultsaid" class="said" hidden><i></i><b></b><span></span></div><div id="figures"></div><div id="rows"></div><div class="row"><button id="next" class="go">Next job</button><button id="again">Again</button><button id="stay">Look around</button></div></div></div></div>
-<div id="about" role="dialog" aria-label="About" hidden><div class="card"><h1>Tarmac Stack</h1><p>Version 0.14.2, built December 25, 2026</p><p class="fine">A game about towing and stacking aircraft at Billings Logan, Montana. The people, companies and tail numbers in it are made up. It is a game, not guidance for ramp work.</p><div class="row"><button id="aboutok" class="go">Close</button></div></div></div>
-<div id="sheet" hidden><header><svg viewBox="-100 -100 200 200" aria-hidden="true"><use href="#emblem"/></svg><div><h1>Tarmac Stack</h1><button id="ver">Version 0.14.2</button></div><button id="restart">Restart</button><button id="close" class="go">Resume</button></header>
+<div id="about" role="dialog" aria-label="About" hidden><div class="card"><h1>Tarmac Stack</h1><p>Version 0.14.3, built December 25, 2026</p><p class="fine">A game about towing and stacking aircraft at Billings Logan, Montana. The people, companies and tail numbers in it are made up. It is a game, not guidance for ramp work.</p><div class="row"><button id="aboutok" class="go">Close</button></div></div></div>
+<div id="sheet" hidden><header><svg viewBox="-100 -100 200 200" aria-hidden="true"><use href="#emblem"/></svg><div><h1>Tarmac Stack</h1><button id="ver">Version 0.14.3</button></div><button id="restart">Restart</button><button id="close" class="go">Resume</button></header>
 <nav id="tabs" role="tablist"><button role="tab" data-tab="new">New</button><button role="tab" data-tab="shift">Jobs</button><button role="tab" data-tab="stacks">Hangars</button><button role="tab" data-tab="snow">Snow</button><button role="tab" data-tab="ramp">Ramp</button><button role="tab" data-tab="setup">Set-up</button><button role="tab" data-tab="keys">Keys</button></nav>
 <main>
 <section data-page="new" hidden><h2>New on the ramp</h2><div id="fresh" class="list"></div></section>
@@ -83,12 +83,12 @@
 <label>Graphics<select id="quality"><option value="">Automatic</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label>
 <label class="tick">Crew talks on the radio<input id="chatter" type="checkbox" checked></label>
 <label>Headlights<select id="heads"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></label>
-<p class="fine">Tow limits marked as estimates still need the real placard value. This is a game, not guidance for ramp work.</p><p class="fine">Airport: Billings Logan, Montana. Building heights, doors and parked aircraft are estimates. Map data © OpenStreetMap contributors and Overture Maps Foundation. Land colour contains modified Copernicus Sentinel data 2025. Heights: Mapzen terrain tiles (USGS and others).</p><p class="fine" id="version">Version 0.14.2, built December 25, 2026</p></section>
+<p class="fine">Tow limits marked as estimates still need the real placard value. This is a game, not guidance for ramp work.</p><p class="fine">Airport: Billings Logan, Montana. Building heights, doors and parked aircraft are estimates. Map data © OpenStreetMap contributors and Overture Maps Foundation. Land colour contains modified Copernicus Sentinel data 2025. Heights: Mapzen terrain tiles (USGS and others).</p><p class="fine" id="version">Version 0.14.3, built December 25, 2026</p></section>
 </main></div>
 <div id="load"><svg viewBox="-100 -100 200 200" aria-hidden="true"><use href="#emblem"/></svg><span>Rolling out the tug</span></div>
 <div id="board" hidden><div class="card"><header><h1>Plan the hangar</h1><button id="bdone" class="go">Done</button></header><div id="blist" role="group" aria-label="Aircraft"></div><canvas id="boardcv" aria-label="Floor plan of the hangar"></canvas><p id="bstat" role="status"></p><div class="row"><button id="bleft">Turn left</button><button id="bright">Turn right</button><button id="bout">Take out</button><button id="bhint">Show one way</button></div></div></div>
 <div id="fault" role="alertdialog" aria-labelledby="faultt" hidden><div class="card"><h2 id="faultt"></h2><p id="faultp"></p><textarea id="faultd" readonly rows="7" aria-label="Error details"></textarea><div class="row"><button id="faultcopy">Copy details</button><button id="faultgo" class="go">Carry on</button></div></div></div>
-<script type="module" src="game-052662eaae.js" onerror="const l=document.getElementById('load');l.textContent='The game file did not load. Check your connection, then tap here to try again.';l.onclick=()=>location.reload()"></script>
+<script type="module" src="game-1c94fd8217.js" onerror="const l=document.getElementById('load');l.textContent='The game file did not load. Check your connection, then tap here to try again.';l.onclick=()=>location.reload()"></script>
 <script>navigator.serviceWorker?.register("sw.js").catch(() => {});
 addEventListener("load", async () => { try { for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) if (new URL(r.url).pathname.startsWith("/tarmac-stack/")) await c.delete(r); } } catch {} })</script>
 </body></html>
