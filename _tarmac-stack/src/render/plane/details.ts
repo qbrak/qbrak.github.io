@@ -22,13 +22,15 @@ function blade(at: THREE.Vector3, k: 1 | -1, h: number, mat: THREE.Material) {
   const ring = (y: number, c: number, back: number) => Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return V(at.x - back - c * (1 - Math.cos(a)) / 2, at.y + k * y, Math.sin(a) * c * 0.07 * (1.2 - Math.cos(a) * -0.4)); });
   return mesh(loft([ring(-0.02, h * 0.95, 0), ring(h * 0.85, h * 0.55, h * 0.45), ring(h, h * 0.36, h * 0.6)], 'both'), mat);
 }
+/** Metres that lines stand proud of a wing. The bend between two of their corners must not dip into it, nor come within a hair of it, or line and wing flicker. */
+const PROUD = 0.004;
 /** Seams on the skin of a wing or tail: lines along the span at shares of the chord, and across it at shares of the span. */
 function seams(p: Panel, along: number[], across: number[], from: number, width: number) {
   const pos: number[] = [], idx: number[] = [], put = (q: THREE.Vector3) => pos.push(q.x, q.y, q.z), span = Math.max(0.5, Math.hypot(p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z));
   const quad = (q: THREE.Vector3[], k: number) => { const i = pos.length / 3; q.forEach(put); k > 0 === q[0].z >= 0 ? idx.push(i, i + 1, i + 2, i, i + 2, i + 3) : idx.push(i, i + 2, i + 1, i, i + 3, i + 2); };
   for (const k of [1, -1] as const) {
-    for (const u of along) { const w = width / p.root.chord; quad([wingPoint(p, from, u - w, k, 0.003), wingPoint(p, 0.97, u - w, k, 0.003), wingPoint(p, 0.97, u + w, k, 0.003), wingPoint(p, from, u + w, k, 0.003)], k); }
-    for (const t of across) { const w = width / span; for (let i = 0; i < 4; i++) { const a = 0.07 + 0.65 * i / 4, b = 0.07 + 0.65 * (i + 1) / 4; quad([wingPoint(p, t - w, a, k, 0.003), wingPoint(p, t + w, a, k, 0.003), wingPoint(p, t + w, b, k, 0.003), wingPoint(p, t - w, b, k, 0.003)], k); } }
+    for (const u of along) { const w = width / p.root.chord; quad([wingPoint(p, from, u - w, k, PROUD), wingPoint(p, 0.97, u - w, k, PROUD), wingPoint(p, 0.97, u + w, k, PROUD), wingPoint(p, from, u + w, k, PROUD)], k); }
+    for (const t of across) { const w = width / span; for (let i = 0; i < 8; i++) { const a = 0.07 + 0.65 * (i / 8) ** 1.5, b = 0.07 + 0.65 * ((i + 1) / 8) ** 1.5; quad([wingPoint(p, t - w, a, k, PROUD), wingPoint(p, t + w, a, k, PROUD), wingPoint(p, t + w, b, k, PROUD), wingPoint(p, t - w, b, k, PROUD)], k); } }
   }
   const m = mesh(surface(pos, idx), seam); m.castShadow = false; return m;
 }
@@ -59,6 +61,6 @@ export function details(s: AircraftSpec, skin: Skin, q: Details, front?: Pane) {
   }
   // Parked along the bottom of the windshield, up beside the centre post.
   const w = q.wipers ?? (L > 13 ? resting(front) : undefined);
-  if (w) for (const k of [1, -1]) { const [a, e] = w.map(([d, z]) => { const v = skin.point(d, skin.angle([d, z, 'top']), 0.03); v.z *= k; return v; }); g.add(quiet(cyl(0.009 * (big ? 1.5 : 1), a, e, dark, 5)), quiet(cyl(0.014 * (big ? 1.5 : 1), a.clone().lerp(e, 0.4), e, black, 5))); }
+  if (w) for (const k of [1, -1]) { const [a, e] = w.map(([d, z]) => { const v = skin.point(d, skin.angle([d, z, 'top']), 0.03); v.z *= k; return v; }); g.add(quiet(cyl(0.009 * (big ? 1.5 : 1), a, e, dark, 5)), quiet(cyl(0.014 * (big ? 1.5 : 1), a.clone().lerp(e, 0.4), a.clone().lerp(e, 1.01), black, 5))); }
   return g;
 }

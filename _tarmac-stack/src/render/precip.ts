@@ -17,7 +17,7 @@ const HEAD = 'precision highp float;\n#define fall(a, b, x) (1. - smoothstep(b, 
 const SOFT = HEAD.replace('highp', 'mediump');
 /** Where the scene is drawn to a bright-range picture first, that picture wants light and not display colours. `c` is multiplied by its alpha already. */
 const OUT = 'uniform float light;vec4 shown(vec4 c){if(light<.5)return c;float a=max(c.a,1e-3);return vec4(pow(min(c.rgb/a,1.),vec3(2.2))*a,c.a);}\n';
-const COMMON = `${HEAD}uniform vec4 roof;uniform float roofTop;uniform vec3 ambient,lampAt;uniform float lamp;
+const COMMON = `${HEAD}uniform vec4 roof;uniform vec3 lay;uniform float roofTop;uniform vec3 ambient,lampAt;uniform float lamp;
 ${IN_AIR}bool under(vec3 p,float m){return p.y<roofTop&&p.x>roof.x-m&&p.x<roof.y+m&&p.z>roof.z-m&&p.z<roof.w+m;}
 vec3 lit(vec3 p){vec3 q=lampAt-p,e=p-cameraPosition;float d=dot(q,q);float f=max(dot(e,q)/sqrt(max(dot(e,e)*d,1e-6)),0.);return vec3(1.,.90,.74)*lamp*(.55+1.6*f*f*f)/(1.+d/170.)+headAir(p);}`;
 /** Rain and snow: a soft capsule from where a drop is to where it was a moment ago, as the camera saw it. */
@@ -32,10 +32,16 @@ float h=6.283*r,g=.7+1.6*fract(r*7.);vec3 w=vec3(sin(time*g+h)+.4*sin(time*g*2.3
 #else
 v+=(vec3(fract(r*11.),.5,fract(r*17.))-.5)*.7;
 #endif
-gl_Position=vec4(2.,2.,2.,1.);if(a<=.004||p.y<.02||under(p,.1)||under(p-v*shut,.1))return;
+gl_Position=vec4(2.,2.,2.,1.);if(a<=.004||p.y<.02+dot(lay,vec3(p.xz,1.))||under(p,.1)||under(p-v*shut,.1))return;
 vec4 A=viewMatrix*vec4(p,1.),T=viewMatrix*vec4(p-v*shut,1.);float d=min(-A.z,-T.z);if(d<.4)return;float dist=max(length(A.xyz),d);a*=smoothstep(.55,1.3,min(d*1.15,dist));
 A=projectionMatrix*A;T=projectionMatrix*T;vec3 na=A.xyz/A.w,nt=T.xyz/T.w;vec2 half_=view*.5,sa=na.xy*half_,sd=nt.xy*half_-sa;float L=length(sd);vec2 u=L>.01?sd/L:vec2(0.,1.);len=min(L,view.y*.3);
-float px=wide*(.65+.7*r)*projectionMatrix[1][1]*half_.y/dist,least=view.y*LEAST+.75;hw=max(px,least)*.5;a*=pow(min(px/least,1.),.6)*alpha*(.45+.55*fract(r*29.));
+float px=wide*
+#ifdef SNOW
+/* Most flakes are small; now and then a clump of them comes down. */(.6+1.9*r*r*r*r)*
+#else
+(.65+.7*r)*
+#endif
+projectionMatrix[1][1]*half_.y/dist,least=view.y*LEAST+.75;hw=max(px,least)*.5;a*=pow(min(px/least,1.),.6)*alpha*(.45+.55*fract(r*29.));
 #ifdef SNOW
 a*=mix(1.,hw*2./(hw*2.+len),.62)*(.75+.25*turn);
 #endif
@@ -65,7 +71,7 @@ gl_FragColor=shown(col*a);}`;
 const SPLASH = `${COMMON}uniform vec2 aim,view;uniform vec3 size,weight;uniform float count,time,big,alpha;attribute vec4 position4;varying vec4 q;varying vec4 col;
 vec2 hash(vec2 p){vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.xx+a.yz)*a.zy);}
 void main(){int id=gl_VertexID/4,c=gl_VertexID&3,j=id%3;bool crown=(id/3)%2==0;vec4 s=position4;float S=size[j],life=crown?.16+.1*s.w:.3+.25*s.w,n=time/life+s.z*50.,f=fract(n);
-vec2 h=hash(vec2(floor(n),s.x*977.+s.y*313.)),b=aim-S*.5,g=b+mod(h*S-b,S),e=fall(vec2(1.),vec2(.7),abs((g-b)/S*2.-1.));vec3 p=vec3(g.x,.02,g.y);
+vec2 h=hash(vec2(floor(n),s.x*977.+s.y*313.)),b=aim-S*.5,g=b+mod(h*S-b,S),e=fall(vec2(1.),vec2(.7),abs((g-b)/S*2.-1.));vec3 p=vec3(g.x,.02+dot(lay,vec3(g,1.)),g.y);
 float a=alpha*weight[j]*e.x*e.y*smoothstep(0.,1.,(count-float(id))/(count*.15+20.)),d=distance(p,cameraPosition);a*=smoothstep(.5,1.,d)*fall(75.,50.,distance(g,aim));
 gl_Position=vec4(2.,2.,2.,1.);if(a<.004||under(p,.1))return;
 float px=projectionMatrix[1][1]*view.y*.5/d,r=(crown?.028:.012+.055*sqrt(f))*big*(.6+.8*s.w),l=max(r,(crown?1.6:1.3)*(view.y*.0008+.5)/px);a*=pow(r/l,.7);r=l;
@@ -81,7 +87,7 @@ const BLOWN = `${COMMON}uniform vec2 aim,off,wind;uniform float count,time,alpha
 vec4 hash(float n){return fract(sin(vec4(n,n+1.7,n+3.1,n+5.3)*vec4(12.99,78.23,37.72,93.99))*vec4(4375.85,2263.21,1357.61,3571.93));}
 void main(){float i=position.z,S=mod(i,3.)<.5?32.:96.;vec4 h=hash(i+1.);float k=(6.+floor(h.w*4.))/8.;vec2 b=aim-S*.5,m=b+mod(h.xy*S+off*k-b,S),e=fall(vec2(1.),vec2(.65),abs((m-b)/S*2.-1.));
 float L=mix(12.,24.,h.z),s=(position.x-.5)*L,ph=h.w*40.,W=mix(.8,2.6,fract(h.w*17.))*(S>40.?1.5:.8);vec2 g=m+wind*s+vec2(-wind.y,wind.x)*(.42*sin(s*.36-time*1.1+ph)+.08*sin(s*.8-time*2.1+ph*2.)+position.y*W*.5*(.78+.22*sin(s*.5+ph-time*1.7)));
-float t=position.y*.5+.5,up=W*mix(.04,.28,h.y*h.y)*(.7+.3*sin(s*.9-time*3.+ph));vec3 p=vec3(g.x,.03+t*up,g.y);
+float t=position.y*.5+.5,up=W*mix(.04,.28,h.y*h.y)*(.7+.3*sin(s*.9-time*3.+ph));vec3 p=vec3(g.x,.03+t*up+dot(lay,vec3(g,1.)),g.y);
 float a=alpha*e.x*e.y*clamp(count-i,0.,1.)*smoothstep(0.,.3,position.x)*fall(1.,.6,position.x)*smoothstep(.5,1.4,distance(p,cameraPosition))*fall(80.,55.,distance(g,aim));if(under(p,1.2))a=0.;
 q=vec4(s*.55-time*2.6+ph,position.y*W*1.1+ph*3.,position.y,s*2.1-time*7.);col=vec4(min(ambient*1.12+.03,1.)+lit(p)*.8,a);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`;
 const WISP = `${HEAD}${OUT}varying vec4 q;varying vec4 col;float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.);}float n(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}
@@ -95,13 +101,14 @@ const GLOW = `${SOFT}${OUT}varying vec3 q;uniform float power;void main(){float 
 export class Precip {
   readonly root = new THREE.Group();
   private readonly rain: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private readonly snow: typeof this.rain; private readonly splash: typeof this.rain; private readonly blown: typeof this.rain; private readonly bolt: typeof this.rain;
-  private readonly shared = { ...HEADLIGHTS, roof: { value: new THREE.Vector4(1, -1, 1, -1) }, roofTop: { value: -1e4 }, ambient: { value: new THREE.Color() }, lampAt: { value: new THREE.Vector3() }, lamp: { value: 0 }, view: { value: new THREE.Vector2(900, 500) }, time: { value: 0 }, light: { value: 0 }, base: { value: BOX.map(() => new THREE.Vector3()) }, size: { value: [...BOX] }, aim: { value: new THREE.Vector2() } };
+  private readonly shared = { ...HEADLIGHTS, roof: { value: new THREE.Vector4(1, -1, 1, -1) }, /** The ground as a plane: rise per metre along x and z, and its height at zero. */ lay: { value: new THREE.Vector3() }, roofTop: { value: -1e4 }, ambient: { value: new THREE.Color() }, lampAt: { value: new THREE.Vector3() }, lamp: { value: 0 }, view: { value: new THREE.Vector2(900, 500) }, time: { value: 0 }, light: { value: 0 }, base: { value: BOX.map(() => new THREE.Vector3()) }, size: { value: [...BOX] }, aim: { value: new THREE.Vector2() } };
   level: 0 | 1 | 2 = 1; private box: Shelter | null = null;
   /** Camera last frame, its smoothed speed, and whether the drops are out past a hangar door. `veil` hides them while that changes. */
   private readonly last = new THREE.Vector3(NaN, 0, 0); private readonly pace = new THREE.Vector3(); private inside = false; private veil = 1; private fresh = true;
   /** Bolt: seconds since the strike, second flash or none, where, and when recent flashes were. */
   private age = 9; private again = 0; private soft = false; private metres = 4000; private clock = 0; private peaks: number[] = [];
 
+  /** How the ground lies. */ lie(m: THREE.Matrix4) { const e = m.elements, a = e[4] / e[5], b = e[6] / e[5]; this.shared.lay.value.set(-a, -b, e[13] + a * e[12] + b * e[14]); }
   constructor() {
     // One static buffer serves rain, snow and splashes: four random numbers, the same for the four corners of a drop. The shader gets the corner from the vertex number.
     const N = DROPS[2], at = new Uint16Array(N * 16), ix = new Uint16Array(N * 6); for (let i = 0; i < N; i++) { for (let k = 0; k < 4; k++) { const v = Math.random() * 65535; for (let c = 0; c < 4; c++) at[i * 16 + c * 4 + k] = v; } ix.set([0, 1, 2, 2, 1, 3].map(c => c + i * 4), i * 6); }
@@ -139,12 +146,12 @@ export class Precip {
     const wx = air.windX, wz = air.windZ, rich = L === 0 ? 1.25 : L === 1 ? 1.1 : 1;
 
     const fall = (m: typeof this.rain, amount: number, vx: number, vy: number, vz: number, wide: number, shut: number, alpha: number) => {
-      const w = m.material.uniforms, off = w.off.value as THREE.Vector3, want = amount > 0.004 ? (m === this.snow && !L ? 3000 : DROPS[L]) * Math.pow(clamp(amount, 0, 1), m === this.snow ? 0.5 : 0.75) : 0, n = w.count.value += (want - w.count.value) * (this.fresh ? 1 : 1 - Math.exp(-dt * 3));
+      const w = m.material.uniforms, off = w.off.value as THREE.Vector3, want = amount > 0.004 ? (m === this.snow ? [4500, 9000, 9000][L] : DROPS[L]) * Math.pow(clamp(amount, 0, 1), m === this.snow ? 0.5 : 0.75) : 0, n = w.count.value += (want - w.count.value) * (this.fresh ? 1 : 1 - Math.exp(-dt * 3));
       off.set(wrap(off.x + vx * dt, SPAN), wrap(off.y + vy * dt, HIGH), wrap(off.z + vz * dt, SPAN)); (w.vel.value as THREE.Vector3).set(vx, vy, vz).sub(this.pace); w.wide.value = wide * rich * (this.inside ? 1.6 : 1); w.shut.value = shut; w.alpha.value = alpha * (this.inside && m === this.rain ? 1.5 : 1) * this.veil * Math.min(1, n / 60);
       m.visible = n > 6 && this.veil > 0.01; m.geometry.setDrawRange(0, Math.ceil(Math.min(n, DROPS[2])) * 6); return n;
     };
     const r = clamp(air.rain, 0, 1); fall(this.rain, r, wx * 0.8, -(4 + 4.6 * Math.sqrt(r)), wz * 0.8, 0.0022 + 0.0022 * r, 0.02 + 0.014 * r, 0.36 + 0.14 * r);
-    const s = clamp(air.snow, 0, 1); fall(this.snow, s, wx * 0.95, -(0.85 + 0.6 * s), wz * 0.95, 0.0135 + 0.002 * s, 0.005 + 0.006 * step(drift, 6, 18), 0.92);
+    const s = clamp(air.snow, 0, 1); fall(this.snow, s, wx * 0.95, -(0.85 + 0.6 * s), wz * 0.95, 0.017 + 0.003 * s, 0.005 + 0.006 * step(drift, 6, 18), 0.92);
 
     const w = this.splash.material.uniforms, wet = SPLASHES[L] * Math.pow(r, 0.8), n = w.count.value += ((r > 0.004 ? wet : 0) - w.count.value) * (this.fresh ? 1 : 1 - Math.exp(-dt * 3)); this.splash.visible = n > 3; this.splash.geometry.setDrawRange(0, Math.ceil(n) * 6);
     if (this.splash.visible) { const lod = Math.log2(clamp(dist * 1.1, 2.5, 90)), k = Math.floor(lod), f = lod - k; for (let i = 0; i < 3; i++) { const g = (k + i) % 3; (w.size.value as THREE.Vector3).setComponent(g, 2 ** (k + i)); (w.weight.value as THREE.Vector3).setComponent(g, i === 0 ? 1 - f : i === 1 ? 1 : f); } w.big.value = 0.75 + 0.6 * r; w.alpha.value = 0.4 + 0.25 * r; }

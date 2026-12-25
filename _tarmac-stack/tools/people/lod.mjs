@@ -1,0 +1,28 @@
+// Thins one person to three levels of detail that share their corners, and packs it. Usage: node lod.mjs dir name outdir   (needs meshoptimizer)
+import { MeshoptSimplifier as S } from 'meshoptimizer'; import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
+const [dir, name, out] = process.argv.slice(2); await S.ready; S.useExperimentalFeatures = true; mkdirSync(out, { recursive: true });
+const h = JSON.parse(readFileSync(`${dir}/${name}.json`)), b = readFileSync(`${dir}/${name}.raw`), ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), F = q => new Float32Array(ab, q[0], q[1]), U = q => new Uint32Array(ab, q[0], q[1]);
+/** Triangles to aim for: close, across the ramp, far off. 0 leaves the piece out. */
+const AIM = { head: [6400, 1500, 340], hands: [2600, 700, 120], eyes: [99, 40, 0], teeth: [700, 0, 0], lashes: [160, 0, 0], shoes: [1100, 260, 60], clothes: [4600, 1500, 420], cap: [2200, 420, 90], scarf: [640, 160, 40], hair: [3000, 900, 220], vest: [2200, 700, 200], beard: [3600, 420, 60], sleeves: [900, 260, 70], glasses: [900, 220, 0], lenses: [104, 52, 0], rag: [36, 18, 0] };
+/** Surface of a piece, square metres. */ const size = (I, P) => { let a = 0; for (let i = 0; i < I.length; i += 3) { const [q, r, s] = [0, 1, 2].map(k => P.subarray(I[i + k] * 3, I[i + k] * 3 + 3)), u = [0, 1, 2].map(c => r[c] - q[c]), v = [0, 1, 2].map(c => s[c] - q[c]); a += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; } return a; };
+/** The rough way can fold a sleeve or a whole shirt away to nothing, so it gets more triangles until most of the surface is still there. */
+const rough = (from, P, aim, all) => { for (const k of [1, 1.25, 1.6, 2, 2.6, 3.4]) { if (aim * k >= from.length) break; const t = S.simplifySloppy(from, P, 3, null, Math.round(aim * k / 3) * 3, 1)[0]; if (size(t, P) > all * 0.82) return t; } return from; };
+const levels = [[], [], []], parts = []; let base = 0;
+for (const p of h.pieces) {
+  const P = F(p.P), N = F(p.N), T = F(p.U), I = U(p.I), n = p.n, keys = Object.keys(p.M).filter(k => ['smile', 'jaw', 'blink', 'browUp'].includes(k)), w = 5 + keys.length * 3, A = new Float32Array(n * w), wt = [0.4, 0.4, 0.4, 1.5, 1.5, ...keys.flatMap(() => [30, 30, 30])];
+  keys.forEach((k, j) => { const d = F(p.M[k][0]); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) A[i * w + 5 + j * 3 + c] = d[i * 3 + c]; }); for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) A[i * w + c] = N[i * 3 + c]; A[i * w + 3] = T[i * 2]; A[i * w + 4] = T[i * 2 + 1]; }
+  const L = []; let from = I; for (let l = 0; l < 3; l++) { const aim = AIM[p.name][l] * 3; if (!aim) { L.push(null); continue; } if (from.length > aim) { const all = size(I, P), thin = (opts, to = aim) => S.simplifyWithAttributes(from, P, 3, A, w, wt.slice(0, w), null, to, 1, opts)[0]; let t = thin(l ? ['Prune'] : []); /* Pruning may throw a whole piece away. */ if (l && size(t, P) < all * 0.82) t = thin([]); for (const k of [1.3, 1.7, 2.2, 3]) { if (!l || size(t, P) > all * 0.82 || aim * k >= from.length) break; t = thin([], Math.round(aim * k / 3) * 3); } from = l && (t.length > aim * 3.2 || size(t, P) < all * 0.82) ? rough(from, P, aim, all) : t; } L.push(from); const k = size(from, P) / size(I, P); if (k < 0.75) console.log('THIN', name, p.name, 'level', l, k.toFixed(2)); }
+  const map = new Int32Array(n).fill(-1), used = []; for (const l of L) if (l) for (const v of l) if (map[v] < 0) { map[v] = used.length; used.push(v); }
+  L.forEach((l, k) => l && levels[k].push(...Array.from(l, v => map[v] + base))); parts.push({ p, used, P, N, T, J: U(p.J), W: U(p.W) }); base += used.length;
+}
+if (base > 65535) throw new Error('Too many corners: ' + base);
+const blobs = []; let at = 0; const put = a => { const q = [at, a.length], u = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = (4 - u.length % 4) % 4; blobs.push(u, Buffer.alloc(pad)); at += u.length + pad; return q; }, clip = (v, m) => Math.max(-m, Math.min(m, Math.round(v)));
+const pos = new Int16Array(base * 3), nor = new Int8Array(base * 3), uv = new Uint16Array(base * 2), J = new Uint8Array(base * 4), W = new Uint8Array(base * 4), M = Object.fromEntries(h.morphs.map(k => [k, { i: [], p: [], n: [] }])); let o = 0;
+for (const { p, used, P, N, T, J: j, W: w } of parts) for (const v of used) {
+  for (let c = 0; c < 3; c++) { pos[o * 3 + c] = clip(P[v * 3 + c] * 32767 / 2.2, 32767); nor[o * 3 + c] = clip(N[v * 3 + c] * 127, 127); } for (let c = 0; c < 2; c++) uv[o * 2 + c] = Math.round(T[v * 2 + c] * 65535); for (let c = 0; c < 4; c++) { J[o * 4 + c] = j[v * 4 + c]; W[o * 4 + c] = w[v * 4 + c]; }
+  for (const k in p.M) { const d = F(p.M[k][0]), e = F(p.M[k][1]), q = [0, 1, 2].map(c => d[v * 3 + c]), r = [0, 1, 2].map(c => e[v * 3 + c]); if (Math.max(...q.map(Math.abs)) > 2e-5 || Math.max(...r.map(Math.abs)) > 0.012) { M[k].i.push(o); M[k].p.push(...q.map(x => clip(x * 32767 / 0.1, 32767))); M[k].n.push(...r.map(x => clip(x * 63, 127))); } }
+  o++;
+}
+const head = { name, rig: h.rig, morphs: h.morphs, eye: h.eye, ears: h.ears, palm: h.palm, tall: h.tall, n: base, P: put(pos), N: put(nor), U: put(uv), J: put(J), W: put(W), L: levels.map(l => put(new Uint16Array(l))), M: Object.fromEntries(Object.entries(M).map(([k, m]) => [k, { i: put(new Uint16Array(m.i)), p: put(new Int16Array(m.p)), n: put(new Int8Array(m.n)) }])) };
+writeFileSync(`${out}/${name}.json`, JSON.stringify({ head, data: Buffer.concat(blobs).toString('base64') })); for (const s of ['', 'N']) copyFileSync(`${dir}/${name}${s}.webp`, `${out}/${name}${s}.webp`);
+console.log(name, base, 'corners', levels.map(l => l.length / 3).join(' / '), 'triangles', Math.round(at / 1024), 'KB');

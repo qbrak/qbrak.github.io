@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AIRCRAFT, collisionParts, fuselageRings, mainGearX, noseX, panels, propX, rad, sectionPoints, type AircraftSpec, type Panel, type Ring, type Section } from '../engine/index.ts';
+import { drawEmblem } from './sign.ts';
 
 /**
  * The aircraft that stand about on the airport: light models with no collision, all painted from one picture and joined into one
@@ -15,17 +16,19 @@ interface Dress {
   /** Fitted cloth over the windscreen and cabin. */ cloth?: string;
   /** Silver screens inside the windscreen. */ shades?: boolean; /** A cone off each wingtip. */ cones?: boolean;
 }
-export interface Parked extends Dress { type: string; paint: keyof typeof PAINTS; line: Line; /** Airport coordinates: x west, z north, under the main wheels. */ x: number; z: number; /** 0 points west. */ yaw: number; /** Here on some jobs only. */ sometimes?: boolean }
+export interface Parked extends Dress { type: string; paint: keyof typeof PAINTS; line: Line; /** Airport coordinates: x west, z north, under the main wheels. */ x: number; z: number; /** 0 points west. */ yaw: number; /** Here on some jobs only. */ sometimes?: boolean; /** Leaves only when a job needs its own place, not just the ground nearby. */ snug?: boolean }
 
 /** Holes of the two sizes of tie-down spot. */ const WIDE: P2 = [3.7, 7.2], NARROW: P2 = [2.74, 4.7];
 /** Everything parked. Move, add or take away planes here. */
 export const PARKED: Parked[] = [
+  // The jet center's own King Air: white over dark green, with the J on its tail. On the first painted spot of the King Air line, right outside the line crew's window.
+  { type: 'b350', paint: 'jacob', line: 'king', x: -30, z: 11, yaw: 0.05, snug: true },
   { type: 'b350', paint: 'ink', line: 'king', x: -30, z: 30.5, yaw: 0.02, covers: true },
   { type: 'c90', paint: 'ember', line: 'king', x: -30, z: 69.5, yaw: -0.03, covers: true, ropes: WIDE },
   { type: 'b350', paint: 'navy', line: 'king', x: -30, z: 89, yaw: 0.01, covers: true, shades: true, cones: true },
-  { type: 'p28a', paint: 'maple', line: 'small', x: 4, z: 50, yaw: -0.02, ropes: NARROW, cloth: '#8f9aa3' },
   { type: 'c172', paint: 'sky', line: 'small', x: 4, z: 62.6, yaw: 0.03, ropes: NARROW, covers: true },
-  { type: 'v35', paint: 'plum', line: 'small', x: 4, z: 87.8, yaw: 0, ropes: NARROW, shades: true },
+  { type: 'p28a', paint: 'maple', line: 'small', x: 4, z: 24.8, yaw: 0.02, ropes: NARROW, cloth: '#8f9aa3' },
+  { type: 'v35', paint: 'plum', line: 'small', x: 4, z: 75.2, yaw: 0, ropes: NARROW, shades: true },
   { type: 'v35', paint: 'maple', line: 'back', x: -98, z: -125.4, yaw: 0.04, ropes: NARROW, covers: true },
   { type: 'c172', paint: 'forest', line: 'back', x: -98, z: -112.8, yaw: -0.03, ropes: NARROW },
   { type: 'c172', paint: 'sky', line: 'back', x: -98, z: -100.2, yaw: 0.02, ropes: NARROW, straps: '#d8b52c' },
@@ -46,8 +49,9 @@ export const PARKED: Parked[] = [
 // ---- Paint -----------------------------------------------------------------------------------------------------------------------
 
 /** `body` and `fin` pick a layout below. */
-interface Scheme { base: string; main: string; trim: string; body: 'lines' | 'sweep' | 'band' | 'half' | 'plain'; fin: 'cap' | 'solid' | 'swoosh' | 'bars'; /** Top of the engine cowlings. */ cowl?: string }
+interface Scheme { base: string; main: string; trim: string; body: 'lines' | 'sweep' | 'band' | 'half' | 'plain' | 'keel'; fin: 'cap' | 'solid' | 'swoosh' | 'bars' | 'foot'; /** Top of the engine cowlings. */ cowl?: string; /** The J of Jacob's sign on both sides of the fin, and a made-up registration under the rear windows. */ emblem?: boolean }
 const PAINTS = {
+  jacob: { base: '#f6f6f2', main: '#174a39', trim: '#26332e', body: 'keel', fin: 'foot', cowl: '#174a39', emblem: true },
   ink: { base: '#f7f7f4', main: '#17181b', trim: '#c08a2c', body: 'lines', fin: 'cap', cowl: '#1b1c1f' }, ember: { base: '#f6f4ee', main: '#d4501f', trim: '#2a2c30', body: 'sweep', fin: 'swoosh' }, navy: { base: '#f5f6f6', main: '#1c3358', trim: '#a9b2ba', body: 'half', fin: 'solid', cowl: '#1c3358' },
   maple: { base: '#f3efe3', main: '#9c2f24', trim: '#d9a441', body: 'band', fin: 'bars' }, sky: { base: '#f7f7f5', main: '#2f73b4', trim: '#17324f', body: 'sweep', fin: 'swoosh' }, plum: { base: '#f4f1ec', main: '#5a2440', trim: '#b79a5a', body: 'lines', fin: 'solid' },
   forest: { base: '#f2f0e6', main: '#1f5540', trim: '#c39a3e', body: 'half', fin: 'cap', cowl: '#f2f0e6' }, rust: { base: '#f1ead9', main: '#b4591f', trim: '#5a3420', body: 'band', fin: 'bars' }, slate: { base: '#eef0f1', main: '#3d4a57', trim: '#c4352a', body: 'sweep', fin: 'solid' },
@@ -81,7 +85,7 @@ export const specOf = (type: string) => EXTRA[type] ?? AIRCRAFT[type];
 /** The picture: rows of 96 pixels. The first holds wing skins and plain white. Every other row is one scheme on one type: the body from belly to roof (both sides are alike), the fin, and an engine cowling. */
 const W = 1024, H = 2048, ROW = 96, PAD = 2, BODY = 820, FIN = 830, COWL = 928, SQ = 94;
 type Box = [x: number, y: number, w: number, h: number];
-const SKIN: Record<'boot' | 'metal' | 'light' | 'tail', Box> = { boot: [2, 2, 250, 92], metal: [258, 2, 250, 92], light: [514, 2, 250, 92], tail: [770, 2, 120, 92] }, WHITE: Box = [940, 40, 0, 0];
+const SKIN: Record<'boot' | 'metal' | 'light' | 'tail', Box> = { boot: [2, 2, 250, 92], metal: [258, 2, 250, 92], light: [514, 2, 250, 92], tail: [770, 2, 120, 92] }, WHITE: Box = [899, 48, 0, 0], /** The J, turned an eighth so that the diamond fills a square. */ EMBLEM: Box = [928, 2, 92, 92], /** The strip left under the last row. */ REG: Box = [2, H - 30, 140, 28];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)), smooth = (t: number) => t * t * (3 - 2 * t);
 const along = (p: P2[], t: number) => { if (t <= p[0][0]) return p[0][1]; for (let i = 1; i < p.length; i++) if (t <= p[i][0]) return mix(p[i - 1][1], p[i][1], smooth((t - p[i - 1][0]) / (p[i][0] - p[i - 1][0]))); return p[p.length - 1][1]; };
 
@@ -94,6 +98,8 @@ class Hull {
   point(d: number, deg: number, side: number, off = 0) { const r = this.at(d), a = rad(deg); return new THREE.Vector3(this.nx - d, r.y + Math.sin(a) * (r.ry + off), side * Math.cos(a) * (r.rz + off)); }
 }
 
+/** Top edge of the dark belly, as degrees up the side by share of the length. */
+const KEEL: P2[] = [[0, -30], [0.12, -24], [0.4, -21], [0.66, -14], [0.8, 0], [0.9, 24], [1, 58]];
 function paintRow(g: CanvasRenderingContext2D, row: number, s: AircraftSpec, c: Scheme, h: Hull, dress: Dress) {
   const L = s.length, y0 = row * ROW + PAD, hh = ROW - 2 * PAD, X = (d: number) => PAD + d / L * (BODY - 2 * PAD), Y = (deg: number) => y0 + (0.5 - deg / 180) * hh, glass = GLASS[s.id];
   const clip = (x: number, w: number, f: () => void) => { g.save(); g.beginPath(); g.rect(x, row * ROW, w, ROW); g.clip(); f(); g.restore(); };
@@ -105,6 +111,7 @@ function paintRow(g: CanvasRenderingContext2D, row: number, s: AircraftSpec, c: 
     if (c.body === 'sweep') { const p: P2[] = [[0, -60], [0.2, -48], [0.45, -34], [0.66, -12], [0.8, 26], [0.88, 80], [1, 95]]; stripe(belly, p, c.main); stripe(up(p, 5), up(p, 10), c.trim, 0.03, 0.9); }
     if (c.body === 'band') { const p: P2[] = [[0, -12], [0.5, -14], [0.75, -8], [1, 14]]; stripe(p, up(p, 17), c.main, 0.03); stripe(up(p, -9), up(p, -4), c.trim, 0.05); stripe(up(p, 20), up(p, 23), c.trim, 0.05); }
     if (c.body === 'half') { const p: P2[] = [[0, -30], [0.35, -24], [0.65, -14], [0.85, 10], [1, 40]]; stripe(belly, p, c.main); stripe(up(p, 4), up(p, 8), c.trim); }
+    if (c.body === 'keel') { const p = KEEL; stripe(belly, p, c.main); stripe(up(p, 4), up(p, 6), c.trim, 0.03, 0.97); stripe(up(p, 9), up(p, 10.4), c.main, 0.05, 0.94); }
     if (c.body === 'plain') stripe(belly, [[0, -52], [0.7, -50], [1, -30]], '#c3c9d0');
     // Skin joints, and shade where the belly turns under.
     g.fillStyle = 'rgba(30,36,42,.13)'; for (let d = L * 0.13; d < L * 0.95; d += L / 11) g.fillRect(X(d), y0, 1, hh); { const q = g.createLinearGradient(0, Y(-20), 0, Y(-90)); q.addColorStop(0, 'rgba(30,34,40,0)'); q.addColorStop(1, 'rgba(30,34,40,.38)'); g.fillStyle = q; g.fillRect(0, Y(-20), BODY, hh); }
@@ -119,12 +126,14 @@ function paintRow(g: CanvasRenderingContext2D, row: number, s: AircraftSpec, c: 
   clip(FIN - PAD, SQ + 2, () => {
     const x = (u: number) => FIN + u * SQ, y = (v: number) => y0 + (1 - v) * hh, poly = (p: P2[], color: string) => { g.fillStyle = color; g.beginPath(); for (const [u, v] of p) g.lineTo(x(u), y(v)); g.fill(); }; g.fillStyle = c.fin === 'solid' ? c.main : c.base; g.fillRect(FIN - PAD, row * ROW, SQ + 4, ROW);
     if (c.fin === 'solid') poly([[-0.1, 0.16], [1.1, 0.3], [1.1, 0.37], [-0.1, 0.23]], c.trim); if (c.fin === 'cap') { poly([[-0.1, 0.8], [1.1, 0.72], [1.1, 1.1], [-0.1, 1.1]], c.main); poly([[-0.1, 0.73], [1.1, 0.65], [1.1, 0.69], [-0.1, 0.77]], c.trim); }
+    if (c.fin === 'foot') { poly([[0.3, -0.1], [1.1, -0.1], [1.1, 0.17], [0.72, 0.06]], c.main); poly([[-0.1, 0.915], [1.1, 0.895], [1.1, 0.915], [-0.1, 0.935]], c.trim); }
     if (c.fin === 'swoosh') { poly([[-0.1, 0.05], [0.35, 0.05], [1.1, 0.7], [1.1, 1.1], [0.55, 1.1]], c.main); poly([[0.43, 0.05], [0.52, 0.05], [1.1, 0.52], [1.1, 0.61]], c.trim); } if (c.fin === 'bars') for (const [v, color] of [[0.2, c.main], [0.42, c.trim], [0.58, c.main]] as const) poly([[-0.1, v], [1.1, v], [1.1, v + 0.12], [-0.1, v + 0.12]], color);
     g.fillStyle = 'rgba(30,36,42,.5)'; g.fillRect(x(0.68), y0, 1.5, hh);
   });
   // Cowling: front at the left, underside at the bottom.
   clip(COWL - PAD, W - COWL + PAD, () => {
     g.fillStyle = c.base; g.fillRect(COWL - PAD, row * ROW, 100, ROW); g.fillStyle = c.cowl ?? (s.group === 'Airliners' ? c.main : c.base); g.fillRect(COWL - PAD, row * ROW, 100, ROW * 0.56); g.fillStyle = c.trim; g.fillRect(COWL - PAD, y0 + hh * 0.56, 100, 3); g.fillStyle = c.main; g.fillRect(COWL - PAD, y0 + hh * 0.62, 100, 5);
+    if (c.body === 'keel') { g.fillStyle = c.main; g.fillRect(COWL - PAD, row * ROW, 100, ROW); g.fillStyle = c.base; g.fillRect(COWL - PAD, y0 + hh * 0.4, 100, 1.5); }
     g.fillStyle = 'rgba(30,36,42,.35)'; for (const u of [0.12, 0.38, 0.6]) g.fillRect(COWL + u * SQ, y0, 1, hh); const q = g.createLinearGradient(0, y0 + hh * 0.7, 0, y0 + hh); q.addColorStop(0, 'rgba(30,34,40,0)'); q.addColorStop(1, 'rgba(30,34,40,.4)'); g.fillStyle = q; g.fillRect(COWL - PAD, y0 + hh * 0.7, 100, hh * 0.3 + PAD);
   });
 }
@@ -134,6 +143,10 @@ function paintSkins(g: CanvasRenderingContext2D) {
     if (k === 'boot' || k === 'tail') { g.fillStyle = '#1b1d20'; g.fillRect(x - 2, y + (k === 'boot' ? h * 0.36 : 0), w * 0.065 + 2, h); } if (k === 'metal') { g.fillStyle = '#b4bac0'; g.fillRect(x - 2, y, w * 0.07 + 2, h); }
     g.strokeStyle = 'rgba(40,46,52,.6)'; g.lineWidth = 1.5; for (const [u, a, b] of k === 'tail' ? [[0.64, 0.06, 0.96]] : [[0.72, 0.12, 0.56], [0.75, 0.58, 0.95]]) g.strokeRect(x + u * w, y + a * h, w, (b - a) * h); g.strokeStyle = 'rgba(40,46,52,.16)'; if (k !== 'tail') for (const v of [0.25, 0.5, 0.75]) { g.beginPath(); g.moveTo(x, y + v * h); g.lineTo(x + w * 0.7, y + v * h); g.stroke(); }
   }
+  const [x, y, w, h] = EMBLEM; g.save(); g.beginPath(); g.rect(x - 2, y - 2, w + 4, h + 4); g.clip(); g.fillStyle = '#1b2320'; g.fillRect(x - 2, y - 2, w + 4, h + 4); g.translate(x + w / 2, y + h / 2); g.rotate(-Math.PI / 4); drawEmblem(g, 0, 0, w / Math.SQRT2); g.restore();
+  // US registrations never begin with a zero, so this one belongs to nobody. Its ground carries the same shade as the belly around it.
+  { const [x, y, w, h] = REG, c = PAINTS.jacob, at = (deg: number) => y + (REG_AT.high - deg) / (REG_AT.high - REG_AT.low) * h; g.fillStyle = c.main; g.fillRect(x - 2, y - 2, w + 4, h + 4); const q = g.createLinearGradient(0, at(-20), 0, at(-90)); q.addColorStop(0, 'rgba(30,34,40,0)'); q.addColorStop(1, 'rgba(30,34,40,.38)'); g.fillStyle = q; g.fillRect(x - 2, y - 2, w + 4, h + 4);
+    g.fillStyle = '#e9ebe6'; g.font = 'bold 30px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N0245J', x + w / 2, y + h / 2 + 1.5, w - 8); }
 }
 
 // ---- Shapes ----------------------------------------------------------------------------------------------------------------------
@@ -173,6 +186,27 @@ function surface(k: Kit, p: Panel, color: string, place?: (u: number, t: number)
   // A narrower last row rounds the tip.
   rows.push(end.map(q => V(mix(m.x, q.x, 0.86), mix(m.y, q.y, 0.45), mix(m.z, q.z, 0.45)).addScaledVector(out, p.tip.chord * 0.05))); const all = [...ts, 1]; k.skin(rows, color, place && ((j, i) => place(chordAt(i), all[j])), false, true);
 }
+/** The J on both sides of the fin, reading the right way round on each: a diamond `r` from middle to corner that follows the skin a little proud of it. */
+function emblem(k: Kit, fin: Panel, r: number, u = 0.57, t = 0.6) {
+  const m = cut(fin, t), cx = m.le.x - m.chord * u, cy = m.le.y, n = 8, [x0, y0, w, h] = EMBLEM;
+  const skin = (x: number, y: number, side: number) => { const p = sectionPoints(cut(fin, (y - fin.root.le.y) / (fin.tip.le.y - fin.root.le.y)), N).filter(q => q.z * side > -1e-6).sort((a, b) => a.x - b.x), i = clamp(p.findIndex(q => q.x >= x), 1, p.length - 1), a = p[i - 1], b = p[i]; return side * (Math.abs(mix(a.z, b.z, clamp((x - a.x) / (b.x - a.x || 1)))) + 0.015); };
+  for (const side of [-1, 1]) {
+    // `i` runs from the left corner to the bottom one and `j` from the left corner to the top one, as seen from this side.
+    const pos: number[] = [], idx: number[] = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const a = (i + j) / n - 1, b = (j - i) / n, x = cx + side * a * r, y = cy + b * r; pos.push(x, y, skin(x, y, side)); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); k.add(g, '#fff', q => { const i = q % (n + 1), j = Math.floor(q / (n + 1)); return [x0 + i / n * w, y0 + (1 - j / n) * h]; });
+  }
+}
+/** The registration on both sides of the dark belly: metres aft of the nose, then degrees up the side. */
+const REG_AT = { from: 8.5, to: 10.25, low: -46, high: -21 };
+function registration(k: Kit, h: Hull) {
+  const { from, to, low, high } = REG_AT, [x0, y0, w, t] = REG, n = 12, m = 3; for (const side of [-1, 1]) {
+    // `i` runs the way it is read, so from the tail forward on the right side.
+    const pos: number[] = [], idx: number[] = []; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) pos.push(...h.point(side > 0 ? mix(to, from, i / n) : mix(from, to, i / n), mix(low, high, j / m), side, 0.012).toArray());
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); k.add(g, '#fff', q => [x0 + q % (n + 1) / n * w, y0 + (1 - Math.floor(q / (n + 1)) / m) * t]);
+  }
+}
 const onSkin = ([x, y, w, h]: Box) => (u: number, t: number): P2 => [x + u * w, y + t * h];
 
 /** Blades stand edge on to the wind on a turboprop that has been shut down, and nearly flat across it on a piston engine. */
@@ -185,10 +219,10 @@ function propeller(k: Kit, hub: THREE.Vector3, s: AircraftSpec, start: number) {
   }
   return { R, tip: (i: number, t: number) => { const a = start + i / n * Math.PI * 2; return hub.clone().add(V(0, Math.cos(a) * R * t, Math.sin(a) * R * t)); } };
 }
-const streamer = (k: Kit, p: THREE.Vector3, l = 0.5) => { k.box(V(p.x, p.y - l / 2, p.z), 0.012, l, 0.055, RED, 0.5); k.box(V(p.x, p.y - l * 0.55, p.z), 0.014, l * 0.5, 0.02, '#f3e9e6', 0.5); };
+const streamer = (k: Kit, p: THREE.Vector3, l = 0.5) => { k.box(V(p.x, p.y - l / 2, p.z), 0.012, l, 0.055, RED, 0.5); k.box(V(p.x, p.y - l * 0.55, p.z), 0.024, l * 0.5, 0.02, '#f3e9e6', 0.5); };
 function wheel(k: Kit, at: THREE.Vector3, r: number, w: number) {
   const seg = 14, ring = (z: number, q: number) => Array.from({ length: seg + 1 }, (_, i) => { const a = i / seg * Math.PI * 2; return V(at.x + Math.cos(a) * q, at.y + Math.sin(a) * q, at.z + z); }), h = w / 2; k.skin([ring(-h * 0.9, r * 0.52), ring(-h, r * 0.8), ring(-h * 0.55, r), ring(h * 0.55, r), ring(h, r * 0.8), ring(h * 0.9, r * 0.52)], RUBBER, undefined, true);
-  for (const f of [-1, 1]) { const hub = new THREE.CircleGeometry(r * 0.54, 12); if (f < 0) hub.rotateY(Math.PI); hub.translate(at.x, at.y, at.z + f * h * 0.88); k.add(hub, '#c6cacd'); const cap = new THREE.CircleGeometry(r * 0.17, 8); if (f < 0) cap.rotateY(Math.PI); cap.translate(at.x, at.y, at.z + f * h * 0.9); k.add(cap, '#6e7479'); }
+  for (const f of [-1, 1]) { const hub = new THREE.CircleGeometry(r * 0.54, 12); if (f < 0) hub.rotateY(Math.PI); hub.translate(at.x, at.y, at.z + f * h * 0.86); k.add(hub, '#c6cacd'); const cap = new THREE.CircleGeometry(r * 0.17, 8); if (f < 0) cap.rotateY(Math.PI); cap.translate(at.x, at.y, at.z + f * (h * 0.86 + 0.005)); k.add(cap, '#6e7479'); }
 }
 
 function nacelle(k: Kit, s: AircraftSpec, side: number, c: Scheme, art: (t: number, deg: number) => P2, dress: Dress) {
@@ -235,9 +269,10 @@ function build(k: Kit, s: AircraftSpec, c: Scheme, row: number, dress: Dress) {
   }
   const skin = s.group === 'Pistons' ? SKIN.light : s.group === 'Turboprops' ? SKIN.boot : SKIN.metal, tint = s.group === 'Jets' || s.group === 'Airliners' ? '#dfe2e5' : c.base, fin = flat.find(p => p.name === 'fin'), onFin = (u: number, t: number): P2 => [FIN + u * SQ, y0 + (1 - t) * hh], T = s.stab.y > s.height * 0.85;
   for (const p of flat) {
-    if (p === fin) surface(k, p, '#fff', onFin); else if (p.name.includes('V-tail')) surface(k, p, '#fff', onFin); else if (p.name.includes('wingtip')) surface(k, p, c.main, undefined, [0, 1]); else if (p.name.includes('strut')) surface(k, p, c.base, undefined, [0, 1]);
+    if (p === fin) surface(k, p, '#fff', onFin); else if (p.name.includes('V-tail')) surface(k, p, '#fff', onFin); else if (p.name.includes('wingtip')) surface(k, p, c.body === 'keel' ? c.base : c.main, undefined, [0, 1]); else if (p.name.includes('strut')) surface(k, p, c.base, undefined, [0, 1]);
     else if (p.name.includes('tailplane')) surface(k, p, T ? c.main === '#17181b' ? '#3a3c40' : c.base : c.base, onSkin(s.group === 'Pistons' ? [SKIN.tail[0] + 10, SKIN.tail[1], SKIN.tail[2] - 10, SKIN.tail[3]] : SKIN.tail)); else surface(k, p, tint, onSkin(skin));
   }
+  if (fin && c.emblem) { emblem(k, fin, 0.36); registration(k, h); }
   if (fin) { // The fillet in front of the fin, and the fairing where a tailplane sits on top.
     const r = fin.root, q = cut(fin, 0.3), run = Math.min(r.chord * 0.75, L * 0.13); surface(k, { name: 'fillet', root: { le: { x: r.le.x + run, y: r.le.y, z: 0 }, chord: run * 1.3, thick: 0.05, up: r.up }, tip: { le: { x: q.le.x + 0.02, y: q.le.y, z: 0 }, chord: 0.2, thick: 0.1, up: r.up } }, c.base, undefined, [0, 1]);
     if (T) { const w = s.stab.rootChord; k.turned(V(fin.tip.le.x - fin.tip.chord * 0.4, s.stab.y, 0), [[w * 0.75, 0.02], [w * 0.5, w * 0.1], [0, w * 0.13], [-w * 0.55, w * 0.07], [-w * 0.8, 0.02]], c.main, 10, 0.8, 1); }
@@ -246,7 +281,7 @@ function build(k: Kit, s: AircraftSpec, c: Scheme, row: number, dress: Dress) {
   if (s.id === 'b350') for (const side of [-1, 1]) { const a = h.at(12.2); surface(k, { name: 'strake', root: { le: { x: h.nx - 11.9, y: a.y - a.ry * 0.55, z: side * a.rz * 0.55 }, chord: 1.7, thick: 0.03, up: { x: 0, y: 0.6, z: side * 0.8 } }, tip: { le: { x: h.nx - 12.7, y: a.y - a.ry * 0.7 - 0.36, z: side * (a.rz * 0.55 + 0.28) }, chord: 0.85, thick: 0.03, up: { x: 0, y: 0.6, z: side * 0.8 } } }, c.base, undefined, [0, 1]); }
   if (s.id === 'c208') k.turned(V(1.7, h.at(4.4).y - h.at(4.4).ry - 0.02, 0), [[2.3, 0.05], [1.9, 0.5], [1.2, 0.72], [-1.8, 0.72], [-2.8, 0.45], [-3.4, 0.05]], c.base, 14, 0.42, 1);
   // The wing passes under or over the body in a rounded fairing.
-  if (!big && s.group !== 'Pistons' && s.wing.y < s.fuselage.centreY) { const w = s.wing.rootChord * 0.72, r = h.at(h.nx - s.wing.rootLeX + w * 0.7), low = r.y - r.ry; k.turned(V(s.wing.rootLeX - w * 0.72, low + 0.2, 0), [[w, 0.05], [w * 0.8, r.rz * 0.72], [w * 0.4, r.rz * 0.98], [-w * 0.5, r.rz * 0.98], [-w * 0.9, r.rz * 0.6], [-w * 1.1, 0.05]], c.body === 'half' || c.body === 'sweep' ? c.main : c.base, 14, 0.36, 1); }
+  if (!big && s.group !== 'Pistons' && s.wing.y < s.fuselage.centreY) { const w = s.wing.rootChord * 0.72, r = h.at(h.nx - s.wing.rootLeX + w * 0.7), low = r.y - r.ry; k.turned(V(s.wing.rootLeX - w * 0.72, low + 0.2, 0), [[w, 0.05], [w * 0.8, r.rz * 0.72], [w * 0.4, r.rz * 0.98], [-w * 0.5, r.rz * 0.98], [-w * 0.9, r.rz * 0.6], [-w * 1.1, 0.05]], c.body === 'half' || c.body === 'sweep' || c.body === 'keel' ? c.main : c.base, 14, 0.36, 1); }
   gear(k, s, h);
   if (s.engines.z) for (const side of [-1, 1]) nacelle(k, s, side, c, art, dress);
   else {
@@ -260,7 +295,7 @@ function build(k: Kit, s: AircraftSpec, c: Scheme, row: number, dress: Dress) {
   if (dress.cloth) { const [f, r] = GLASS[s.id].screen, sides = GLASS[s.id].side, a = f - 0.12, b = sides[sides.length - 1][1] + 0.2, n = 14, low = s.wing.y > s.fuselage.centreY ? 4 : -2, rows = Array.from({ length: n + 1 }, (_, i) => { const d = mix(a, b, i / n); return Array.from({ length: 15 }, (_, j) => { const q = mix(low, 180 - low, j / 14), v = h.point(d, q > 90 ? 180 - q : q, q > 90 ? -1 : 1, 0.028 + (i % 2) * 0.012); if (s.wing.y > s.fuselage.centreY && d > r) v.y = Math.min(v.y, s.wing.y + 0.13); return v; }); }); k.skin(rows, dress.cloth); for (const d of [mix(a, b, 0.3), mix(a, b, 0.75)]) for (const q of [-1, 1]) k.rod(h.point(d, low + 2, q, 0.03), h.point(d, -70, q, 0.02), 0.02, '#3a3f44', 4); }
   const w = s.gear.mainR * 1.5; if (!big) { chocks(k, s.wheelbase, 0, s.gear.noseR, s.gear.noseR * 1.6); for (const side of [-1, 1]) chocks(k, 0, side * s.track / 2, s.gear.mainR, w); }
   if (dress.ropes) { const [half, aft] = dress.ropes, slope = Math.tan(rad(s.wing.dihedral)), hole = (x: number, z: number) => { k.box(V(x, 0.03, z), 0.1, 0.05, 0.1, '#6d7276'); return V(x, 0.05, z); }; for (const side of [-1, 1]) { const z = s.wing.strut ? s.span * 0.24 : Math.min(half + 0.25, s.span * 0.36); k.rod(hole(0.3, side * half), V(s.wing.rootLeX - s.wing.rootChord * 0.4, s.wing.y + z * slope - 0.06, side * z), dress.straps ? 0.035 : 0.014, dress.straps ?? ROPE, 4); } k.rod(hole(-aft, 0), V(h.nx - L * 0.93, h.at(L * 0.93).y - h.at(L * 0.93).ry, 0), 0.014, ROPE, 4); }
-  if (dress.cones) for (const side of [-1, 1]) { const x = s.wing.rootLeX - 0.4, z = side * (s.span / 2 + 0.9); k.rod(V(x, 0.03, z), V(x, 0.7, z), 0.17, '#e8622a', 9, 0.03); k.rod(V(x, 0.34, z), V(x, 0.48, z), 0.108, '#f1efe9', 9, 0.08); k.box(V(x, 0.02, z), 0.4, 0.04, 0.4, '#e8622a'); }
+  if (dress.cones) for (const side of [-1, 1]) { const x = s.wing.rootLeX - 0.4, z = side * (s.span / 2 + 0.9); k.rod(V(x, 0.03, z), V(x, 0.7, z), 0.17, '#e8622a', 9, 0.03); k.rod(V(x, 0.34, z), V(x, 0.48, z), 0.112, '#f1efe9', 9, 0.084); k.box(V(x, 0.02, z), 0.4, 0.04, 0.4, '#e8622a'); }
 }
 
 // ---- On the airport ----------------------------------------------------------------------------------------------------------------
@@ -309,11 +344,11 @@ export class ParkedPlanes {
   }
   /** Leave out planes that would stand in a job's way. `seed` decides who is visiting. */
   /** Those that are there now. */ standing: Parked[] = [];
-  clear(busy: Area[], hidden: Line[] = [], seed = 0) {
+  clear(busy: Area[], hidden: Line[] = [], seed = 0, tight: Area[] = busy) {
     const shade: number[] = []; this.standing = [];
     for (const [line, { mesh, index, planes }] of this.lines) {
       const at = mesh.geometry.index!, out = at.array as Uint32Array; let n = 0;
-      for (const o of planes) { const { x, z } = o.p; if (hidden.includes(line) || o.p.sometimes && seed % 2 || busy.some(a => Math.hypot(Math.max(0, a.x0 - x, x - a.x1), Math.max(0, a.z0 - z, z - a.z1)) < o.reach + 3)) continue; this.standing.push(o.p); out.set(index.subarray(o.from, o.from + o.count), n); n += o.count; shade.push(...this.shadeAt.subarray(o.quad, o.quad + 6)); }
+      for (const o of planes) { const { x, z } = o.p; if (hidden.includes(line) || o.p.sometimes && seed % 2 || (o.p.snug ? tight : busy).some(a => Math.hypot(Math.max(0, a.x0 - x, x - a.x1), Math.max(0, a.z0 - z, z - a.z1)) < o.reach + (o.p.snug ? 1 : 3))) continue; this.standing.push(o.p); out.set(index.subarray(o.from, o.from + o.count), n); n += o.count; shade.push(...this.shadeAt.subarray(o.quad, o.quad + 6)); }
       at.needsUpdate = true; mesh.geometry.setDrawRange(0, n); mesh.visible = n > 0;
     }
     const q = this.shade.geometry.index!; (q.array as Uint16Array).set(shade); q.needsUpdate = true; this.shade.geometry.setDrawRange(0, shade.length); this.shade.visible = shade.length > 0;

@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error The project carries no types for Node.
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { CAST, crowd, hands } from '../src/game/people/cast.ts';
+import { BRIEFS, ENDS, LINES, type Line } from '../src/game/people/lines.ts';
+import { DARTIN, Mouth, Temper } from '../src/game/people/dartin.ts';
+import { Gait } from '../src/render/walker/figure-gait.ts';
+import { reading, Talk } from '../src/game/people/talk.ts';
+import { JOB_LEVELS } from '../src/game/jobs/levels.ts';
+import { SNOWS } from '../src/snow/jobs.ts';
+import { LEVELS, SHIFT, STACKS, type Level } from '../src/game/levels.ts';
+import { COATS, NAMES } from '../src/render/people/asset.ts';
+import { around, gapTo, stepAside } from '../src/render/people/ramp.ts';
+import { FEELINGS, POSES } from '../src/render/people/poses.ts';
+
+const all = (): Line[] => { const out: Line[] = []; for (const set of [BRIEFS, LINES, ENDS] as Record<string, Line[]>[]) for (const l of Object.values(set)) for (const q of l) for (let k: Line | undefined = q; k; k = k.then) out.push(k); return out; };
+const who = (l: Level) => crowd(l.id, l.aircraft.map(a => a.type));
+const wait = (t: Talk, s: number) => { const said: Line[] = []; for (let i = 0; i < s * 20; i++) { const q = t.update(0.05); if (q) said.push(q); } return said; };
+
+describe('people', () => {
+  it('has a baked shape and pictures for everyone, with the bones the figure needs', () => {
+    for (const n of NAMES) { for (const f of ['.json', '.webp', 'N.webp', '-s.webp', 'N-s.webp']) expect(existsSync(`public/people/${n}${f}`)).toBe(true); const h = JSON.parse(readFileSync(`public/people/${n}.json`, 'utf8')).head; const bones = h.rig.map((r: { name: string }) => r.name); for (const b of ['hips', 'spine', 'chest', 'neck', 'head', 'eyeL', 'eyeR', ...['L', 'R'].flatMap(s => ['clav', 'armA', 'armB', 'foreA', 'foreB', 'hand', 'fingA', 'fingB', 'thumbA', 'thumbB', 'thighA', 'thighB', 'shin', 'foot', 'toe'].map(k => k + s))]) expect(bones).toContain(b); const [a, b, c] = h.L.map((l: number[]) => l[1] / 3); expect(a).toBeLessThan(24000); expect(b).toBeLessThan(6500); expect(c).toBeLessThan(2000); expect(statSync(`public/people/${n}.json`).size).toBeLessThan(800e3); }
+  });
+  it('has winter clothes for whoever works outside, on the same bones', () => {
+    for (const n of COATS) { for (const f of ['.json', '.webp', 'N.webp', '-s.webp', 'N-s.webp']) expect(existsSync(`public/people/${n}-winter${f}`)).toBe(true); const rig = (f: string) => JSON.parse(readFileSync(`public/people/${f}.json`, 'utf8')).head.rig.map((r: { name: string; parent: number }) => `${r.name} ${r.parent}`); expect(rig(`${n}-winter`)).toEqual(rig(n)); }
+    for (const l of [...SHIFT, ...STACKS, ...LEVELS, ...JOB_LEVELS, ...SNOWS]) for (const n of [...who(l), ...hands(who(l))]) expect([...COATS, 'dot'], `${l.id} ${n}`).toContain(n);
+  });
+  it('gives two people work, and never the first two of a job, who wait with the player', () => { for (const l of LEVELS) { const c = who(l), h = hands(c); expect(h.length).toBe(2); expect(new Set([...c.slice(0, 2), ...h]).size).toBe(c.slice(0, 2).length + 2); } });
+  it('keeps its steps short at the coarsest time step it is given', () => {
+    for (const ice of [false, true]) { const g = new Gait(0.3); let x = 0; for (let i = 0; i < 60; i++) for (let k = 0; k < 4; k++) { x += 1.3 * 0.05; g.update(0.05, x, 0, 0, false, ice); expect(Math.hypot(g.feet[0].x - g.feet[1].x, g.feet[0].z - g.feet[1].z)).toBeLessThan(ice ? 0.8 : 1); } }
+  });
+  it('keeps every line short, in plain characters, and never said twice in the script', () => {
+    const seen = new Set<string>(); for (const q of all()) { expect(CAST[q.who]).toBeTruthy(); expect(q.text.length, q.text).toBeLessThanOrEqual(108); expect(q.text).toMatch(/^[\x20-\x7e]+$/); expect(seen.has(q.text), q.text).toBe(false); seen.add(q.text); if (q.mood) expect(FEELINGS[q.mood]).toBeTruthy(); if (q.act) expect(POSES[q.act]).toBeTruthy(); } expect(seen.size).toBeGreaterThan(130);
+  });
+  it('has a brief and a small crowd for every job', () => { for (const l of [...SHIFT, ...STACKS, ...LEVELS, ...JOB_LEVELS, ...SNOWS]) { expect(BRIEFS[l.id], l.id).toBeTruthy(); const c = crowd(l.id, l.aircraft.map(a => a.type)); expect(c.length).toBeLessThanOrEqual(3); expect(new Set(c).size).toBe(c.length); } });
+  it('leaves quiet between remarks, and lets an accident cut in', () => {
+    const t = new Talk(() => 0.3); t.job(['v35']); expect(t.cue('hooked')).toBeNull(); wait(t, 5); const q = t.cue('hooked')!; expect(q).toBeTruthy(); expect(t.cue('tight')).toBeNull(); const c = t.cue('contact')!; expect(LINES.contact).toContain(c); expect(t.now).toBe(c); wait(t, reading(c.text) + 1); expect(t.now).toBeNull(); expect(t.cue('tight')).toBeNull(); wait(t, 9); expect(t.cue('tight', 'x')).toBeTruthy(); wait(t, 30); expect(t.cue('tight', 'x')).toBeNull();
+  });
+  it('answers a question, and drops the answer when something happens first', () => {
+    const t = new Talk(() => 0); t.job(['c208']); wait(t, 30); const q = t.cue('chat')!; expect(q.then).toBeTruthy(); expect(wait(t, 10)).toEqual([q.then]); wait(t, 40); const r = t.cue('chat')!; expect(r.then).toBeTruthy(); t.cue('ram'); expect(wait(t, 12)).toEqual([]);
+  });
+  it('goes through all the remarks before it repeats one', () => { const t = new Talk(() => 0.6), seen = new Set<Line>(); t.job(['c208']); const n = LINES.ram.length; for (let i = 0; i < n; i++) { wait(t, 12); seen.add(t.cue('ram')!); } expect(seen.size).toBe(n); });
+  it('is silent when switched off', () => { const t = new Talk(); t.on = false; wait(t, 60); expect(t.cue('contact')).toBeNull(); expect(t.cue('chat')).toBeNull(); });
+  const box = (x: number, z: number, w: number, d: number) => [{ x: x - w, z: z - d }, { x: x + w, z: z - d }, { x: x + w, z: z + d }, { x: x - w, z: z + d }];
+  it('steps out of the way and walks round things', () => {
+    expect(gapTo({ x: 0, z: 0 }, box(0, 0, 1, 1))).toBe(0); expect(gapTo({ x: 3, z: 0 }, box(0, 0, 1, 1))).toBeCloseTo(2); const h = [box(0, 0, 2, 2)], q = stepAside({ x: 2.5, z: 0 }, h, 3)!; expect(gapTo(q, h[0])).toBeGreaterThanOrEqual(3);
+    let p = { x: -6, z: 0.2 }; const to = { x: 6, z: 0 }; for (let i = 0; i < 400 && Math.hypot(p.x - to.x, p.z - to.z) > 0.3; i++) { const g = around(p, to, h), d = Math.hypot(g.x - p.x, g.z - p.z) || 1, s = Math.min(d, 0.2); p = { x: p.x + (g.x - p.x) / d * s, z: p.z + (g.z - p.z) / d * s }; expect(gapTo(p, h[0])).toBeGreaterThan(0.2); } expect(Math.hypot(p.x - to.x, p.z - to.z)).toBeLessThanOrEqual(0.3);
+  });
+  it('lets Male Dartin swear, with stars in it and in short lines', () => {
+    for (const [k, list] of Object.entries(DARTIN) as [string, Line[]][]) { expect(new Set(list.map(q => q.text)).size, k).toBe(list.length); for (const q of list) { expect(q.who).toBe('dartin'); expect(q.text.length, q.text).toBeLessThanOrEqual(108); expect(q.text).toMatch(/^[\x20-\x7e]+$/); expect(q.text).not.toMatch(/fuck|shit/i); if (q.act) expect(POSES[q.act]).toBeTruthy(); } }
+  });
+  it('gives the answers he is known for first, and then all the others before one comes back', () => {
+    const m = new Mouth(() => 0.4), said = DARTIN.talk.map(() => m.next('talk').text); expect(said.slice(0, 4)).toEqual(['F*** off.', 'I wanna go fishin.', 'Would you like some bear meat?', 'There is not enough guys here.']); expect(new Set(said).size).toBe(said.length); expect(said).toContain(m.next('talk').text);
+    expect(m.next('spray').text).toMatch(/^Get this .* out of here! People eat here!$/); m.next('spray'); m.restart('spray'); expect(m.next('spray').text).toMatch(/People eat here/);
+  });
+  it('has him come out when you are slow, sooner if you stand about, and not again soon', () => {
+    const until = (t: Temper, moving: boolean) => { let s = 0; while (!t.step(0.1, moving) && s < 999) s += 0.1; return s; }; expect(until(new Temper(), true)).toBeGreaterThan(100); expect(until(new Temper(), false)).toBeLessThan(60); const t = new Temper(), a = until(t, true); expect(until(t, true)).toBeGreaterThan(a * 2); const p = new Temper(); for (let i = 0; i < 1000; i++) p.step(0.1, true); p.please(); expect(until(p, true)).toBeGreaterThan(40);
+  });
+});

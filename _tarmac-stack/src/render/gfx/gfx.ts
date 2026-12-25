@@ -24,11 +24,14 @@ export class Gfx {
    * Build every shader and send every picture and shape to the graphics chip before play starts, hidden things included, so nothing has
    * to be built while driving. The shaders are built side by side where the browser can.
    */
-  async warm(scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
-    this.r.compile(scene, cam); for (let end = performance.now() + 8000; performance.now() < end && !this.r.info.programs!.every(p => (p as unknown as { isReady(): boolean }).isReady());) await new Promise(f => setTimeout(f, 10)); const hidden: THREE.Object3D[] = [], culled: THREE.Object3D[] = [], bare: THREE.Object3D[] = [], fades: THREE.Material[] = [], flip = () => { for (const m of fades) { m.transparent = !m.transparent; m.needsUpdate = true; } };
+  async warm(scene: THREE.Scene, cam: THREE.PerspectiveCamera, seen = false) {
+    if (seen) { /* Only what stands in view, for the first screen. The rest follows while it is looked at. */ const some = new THREE.Group(), list: THREE.Object3D[] = []; scene.traverseVisible(o => { if ((o as THREE.Mesh).material) list.push(o); }); some.traverse = f => list.forEach(f); this.r.compile(some, cam, scene); await this.built(); this.warming = true; this.beat = 1; this.still = 0; this.draw(scene, cam); this.warming = false; return; }
+    this.r.compile(scene, cam); await this.built(); const hidden: THREE.Object3D[] = [], culled: THREE.Object3D[] = [], bare: THREE.Object3D[] = [], fades: THREE.Material[] = [], flip = () => { for (const m of fades) { m.transparent = !m.transparent; m.needsUpdate = true; } };
     scene.traverse(o => { if ((o as THREE.Light).isLight) return; const fade = (o as THREE.Mesh).material as THREE.Material | undefined; if (fade?.userData?.fades && !fades.includes(fade)) fades.push(fade); if (!o.visible) { hidden.push(o); o.visible = true; } /* The driver throws a shadow in some views only. */ if ((o as THREE.SkinnedMesh).isSkinnedMesh && !o.castShadow && !o.renderOrder) { bare.push(o); o.castShadow = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
     const shiny = this.shiny; this.shiny = true; this.warming = true; this.beat = 1; this.still = 0; this.draw(scene, cam); if (fades.length) { flip(); this.draw(scene, cam); flip(); } this.shiny = shiny; for (const o of hidden) o.visible = false; for (const o of culled) o.frustumCulled = true; for (const o of bare) o.castShadow = false; this.beat = 1; this.still = 0; /* Only the last picture of the two reaches the screen. */ this.draw(scene, cam); this.warming = false;
   }
+  /** Where the browser builds shaders side by side: until all of them are there. */
+  private async built() { for (const end = performance.now() + 8000; performance.now() < end && !this.r.info.programs!.every(p => (p as unknown as { isReady(): boolean }).isReady());) await new Promise(f => setTimeout(f, 10)); }
   draw(scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
     const r = this.r, k = this.key, same = k.length === this.was.length && k.every((v, i) => Math.abs(v - this.was[i]) < 1e-4); this.still = same ? this.still + 1 : 0; this.was = k.slice(); this.beat++;
     // Lean levels redraw shadows on every other frame, and once in a while when nothing drives, for the driver's own small movements.

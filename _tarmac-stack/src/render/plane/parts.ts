@@ -6,7 +6,7 @@ export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 export const std = (color: THREE.ColorRepresentation, roughness = 0.4, metalness = 0, extra: object = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 
 /** Says what a surface is made of, for the renderer. */
-export const finish = <T extends THREE.Material>(m: T, f: 'paint' | 'glass' | 'metal' | 'rubber' | 'plain' | 'keep') => { m.userData.finish = f; return m; };
+export const finish = <T extends THREE.Material>(m: T, f: 'paint' | 'glass' | 'metal' | 'rubber' | 'plain' | 'worn' | 'keep') => { m.userData.finish = f; return m; };
 
 const paints = new Map<string, THREE.MeshStandardMaterial>();
 /** One shared material per colour and finish, so that parts can be joined. Never change one after creating it; use `std` for that. */
@@ -62,7 +62,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const sectionAt = (p: Panel, t: number): Section => ({ le: { x: lerp(p.root.le.x, p.tip.le.x, t), y: lerp(p.root.le.y, p.tip.le.y, t), z: lerp(p.root.le.z, p.tip.le.z, t) }, chord: lerp(p.root.chord, p.tip.chord, t), thick: lerp(p.root.thick, p.tip.thick, t), up: t < 0.5 ? p.root.up : p.tip.up });
 /** Point on the skin of a wing or tail: `t` along the span, `u` along the chord, k = 1 top or -1 bottom, `off` metres proud. */
 export function wingPoint(p: Panel, t: number, u: number, k: 1 | -1, off = 0) {
-  const s = sectionAt(p, t), h = (s.thick * s.chord * foil(u) * (k > 0 ? 1.15 : 0.85) + off) * k; return V(s.le.x - u * s.chord, s.le.y + s.up.y * h, s.le.z + s.up.z * h);
+  const s = sectionAt(p, t), /* As the skin runs, straight from root to tip. */ deep = lerp(p.root.thick * p.root.chord, p.tip.thick * p.tip.chord, t), h = (deep * foil(u) * (k > 0 ? 1.15 : 0.85) + off) * k; return V(s.le.x - u * s.chord, s.le.y + s.up.y * h, s.le.z + s.up.z * h);
 }
 const two = (mat: THREE.MeshStandardMaterial) => { const m = mat.clone(); m.side = THREE.DoubleSide; return m; };
 const lineTwo = two(line);
@@ -77,7 +77,7 @@ export function hinge(p: Panel, u = 0.72, from = 0.12, to = 0.97, cuts: number[]
   for (const k of [1, -1] as const) {
     const at = (t: number, v: number, dx = 0) => { const q = wingPoint(p, t, v, k, 0.004); q.x += dx; return q; };
     quad(at(from, u, width), at(to, u, width), at(to, u, -width), at(from, u, -width));
-    for (const c of [from, ...cuts, to]) { const w = width / Math.max(0.5, Math.hypot(p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z)); for (let i = 0; i < 3; i++) { const a = lerp(u, 0.99, i / 3), b = lerp(u, 0.99, (i + 1) / 3); quad(at(c - w, a), at(c + w, a), at(c + w, b), at(c - w, b)); } }
+    for (const c of [from, ...cuts, to]) { const w = width / Math.max(0.5, Math.hypot(p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z)); for (let i = 0; i < 5; i++) { const a = lerp(u, 0.99, i / 5), b = lerp(u, 0.99, (i + 1) / 5); quad(at(c - w, a), at(c + w, a), at(c + w, b), at(c - w, b)); } }
   }
   const m = mesh(surface(pos, idx), lineTwo); m.castShadow = false; return m;
 }

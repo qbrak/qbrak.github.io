@@ -4,9 +4,10 @@ import { add, cross, len, quatFromYaw, sub, v3, type V3 } from './math.ts';
 import { AIRCRAFT, SURFACES, TUGS, styledTug, type AircraftSpec, type Surface, type TugSpec, type TugStyle } from './specs.ts';
 import { Towbar, type HitchEvent } from './towbar.ts';
 import { Aircraft, Tug, type Gear, type Pose } from './vehicles.ts';
+import type { Pull } from './apron.ts';
 import { Door, type DoorSpec, type DoorState } from './door.ts';
 
-export interface Obstacle { x: number; z: number; yaw?: number; w: number; d: number; h: number; name: string }
+export interface Obstacle { x: number; z: number; yaw?: number; w: number; d: number; h: number; /** Height of its underside, for beams and door heads. Left out, it stands on the ground. */ lo?: number; name: string; /** Something else draws it. */ unseen?: boolean }
 export type WorldEvent =
   | { type: 'contact'; a: string; b: string; partA: string; partB: string; speed: number; at: V3 }
   | { type: 'tail-tip'; aircraft: string }
@@ -42,22 +43,45 @@ export class TowWorld {
   }
   setTug(type: string | TugSpec, pose: Pose) {
     const spec = typeof type === 'string' ? TUGS[type] : type; if (!spec) throw new Error(`Unknown tug: ${type}`);
-    if (this.tug) { this.owner.delete(this.tug.collider.handle); this.physics.removeRigidBody(this.tug.body.rb); }
+    if (this.tug) { for (const [h, o] of this.owner) if (o.body === this.tug) this.owner.delete(h); this.physics.removeRigidBody(this.tug.body.rb); }
     this.tug = new Tug(RAPIER, this.physics, spec, pose);
     this.owner.set(this.tug.collider.handle, { id: 'tug', part: 'tug', body: this.tug });
     this.bars.clear(); for (const a of this.aircraft) this.bars.set(a.id, new Towbar(a, this.tug));
     this.extraPlay = this.play;
     return this.tug;
   }
+  /** Machines standing on the ramp beside the one that is driven, by name. They are solid, and stay where they were left. */
+  private yard = new Map<string, { tug: Tug; bars: Map<string, Towbar>; tows: boolean }>(); /** The machine that is driven, when it came from `park`. */ driving = '';
+  /** Stand a machine on the ramp, ready to `board`. Only one that `tows` gets bars. */
+  park(name: string, spec: TugSpec, pose: Pose, tows = false) {
+    const tug = new Tug(RAPIER, this.physics, spec, pose), bars = new Map(this.aircraft.map(a => [a.id, new Towbar(a, tug)])); if (!tows) for (const b of bars.values()) b.stowed = true;
+    this.owner.set(tug.collider.handle, { id: name, part: name, body: tug }); tug.body.rb.setBodyType(RAPIER.RigidBodyType.Fixed, true); this.yard.set(name, { tug, bars, tows }); return tug;
+  }
+  /** Get out of the machine that is driven, which stays where it stands, and into another one from `park`. */
+  board(name: string) {
+    const next = this.yard.get(name); if (!next) throw new Error(`No such machine: ${name}`); if (this.driving === name) return next.tug; /* What it tows stands still with it, or it would roll on out of reach of the pin. */ const tow = this.hooked?.aircraft.body.rb; if (tow) { tow.setLinvel({ x: 0, y: 0, z: 0 }, false); tow.setAngvel({ x: 0, y: 0, z: 0 }, false); } this.unhook();
+    const now = this.yard.get(this.driving); if (now) { const t = now.tug; t.throttle = t.steer = 0; t.brake = 1; t.body.rb.setLinvel({ x: 0, y: 0, z: 0 }, false); t.body.rb.setAngvel({ x: 0, y: 0, z: 0 }, false); t.body.load(); t.body.rb.setBodyType(RAPIER.RigidBodyType.Fixed, true); this.rename(t, this.driving); }
+    else if (this.tug) { for (const [h, o] of this.owner) if (o.body === this.tug) this.owner.delete(h); this.physics.removeRigidBody(this.tug.body.rb); }
+    next.tug.body.rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true); next.tug.body.load(); this.rename(next.tug, 'tug'); this.driving = name; this.tug = next.tug; this.bars.clear(); for (const [k, b] of next.bars) this.bars.set(k, b); this.extraPlay = this.play; return next.tug;
+  }
+  /** Everything solid on a machine reports under its name; the one that is driven is always `tug`. */ private rename(t: Tug, id: string) { for (const [h, o] of this.owner) if (o.body === t) this.owner.set(h, { ...o, id, part: id }); }
+  /** The machine of that name, driven or not. */ machine(name: string) { return this.yard.get(name)?.tug ?? null; }
+  /** What the machines that are not driven take up, for planning a way past them. */
+  get standing(): Obstacle[] { return [...this.yard].filter(([n]) => n !== this.driving).map(([name, { tug: t }]) => ({ name, x: t.body.pos.x, z: t.body.pos.z, yaw: t.body.yaw, w: t.spec.length, d: t.spec.width, h: t.spec.height })); }
   /** Change the concrete on board, keeping position and hook. */
   setBallast(kg: number) {
     const t = this.tug.body, gear = this.tug.gear, id = this.hooked?.aircraft.id;
     this.setTug({ ...this.tug.spec, ballast: kg }, { x: t.pos.x, z: t.pos.z, yaw: t.yaw }); this.tug.gear = gear; if (id) this.bars.get(id)!.hook();
   }
   addObstacle(o: Obstacle) {
-    const c = this.physics.createCollider(RAPIER.ColliderDesc.cuboid(o.w / 2, o.h / 2, o.d / 2).setTranslation(o.x, o.h / 2, o.z).setRotation(quatFromYaw(o.yaw ?? 0)));
+    const c = this.physics.createCollider(RAPIER.ColliderDesc.cuboid(o.w / 2, (o.h - (o.lo ?? 0)) / 2, o.d / 2).setTranslation(o.x, (o.h + (o.lo ?? 0)) / 2, o.z).setRotation(quatFromYaw(o.yaw ?? 0)));
     this.owner.set(c.handle, { id: o.name, part: o.name }); this.obstacles.push(o);
   }
+  /** Called in every step after the tyres, for other forces on the bodies. */ extra: ((dt: number) => void) | null = null;
+  /** Take an obstacle away again. */
+  removeObstacle(name: string) { for (const [h, o] of this.owner) if (!o.body && o.id === name) { this.physics.removeCollider(this.physics.getCollider(h), false); this.owner.delete(h); } for (let i = this.obstacles.length - 1; i >= 0; i--) if (this.obstacles[i].name === name) this.obstacles.splice(i, 1); }
+  /** Something fixed to the tug that can touch things, as a box in the tug's own frame. Move it with `setTranslationWrtParent`. */
+  addToTug(name: string, l: number, h: number, w: number, at: V3) { const c = this.physics.createCollider(RAPIER.ColliderDesc.cuboid(l / 2, h / 2, w / 2).setTranslation(at.x, at.y, at.z).setDensity(0).setFriction(0.3).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), this.tug.body.rb); this.owner.set(c.handle, { id: 'tug', part: name, body: this.tug }); return c; }
   /** The hangar door, where the job has one. */ door: Door | null = null;
   addDoor(spec: DoorSpec, s?: DoorState) { return this.door = new Door(this, spec, s); }
   /** Something solid that is moved from outside, such as a door. */
@@ -80,13 +104,16 @@ export class TowWorld {
     if (n === maxSteps) this.acc = 0;
     return n;
   }
+  /** The slope of the ground, or null for a level one. */ slope: Pull | null = null;
   step() {
-    const hooked = this.hooked;
+    const hooked = this.hooked, S = this.slope;
     this.tug.body.load();
-    const awake = this.aircraft.filter(a => { const b = this.bars.get(a.id)!; if (hooked?.aircraft === a || !hooked && !b.stowed && b.touching) a.body.rb.wakeUp(); return !a.body.rb.isSleeping(); });
+    const awake = this.aircraft.filter(a => { const b = this.bars.get(a.id)!; if (hooked?.aircraft === a || !hooked && !b.stowed && b.beside || S && !a.parkingBrake /* A slow start down a slope is not rest. */) a.body.rb.wakeUp(); return !a.body.rb.isSleeping(); });
     for (const a of awake) a.body.load();
+    for (const b of [this.tug.body, ...awake.map(a => a.body)]) b.pull = S?.(b.pos.x, b.pos.z) ?? null;
     this.tug.solve(this.surface, STEP, hooked?.aligning ?? false);
     for (const a of awake) { a.support(STEP); a.solveMains(this.surface, STEP); this.bars.get(a.id)!.solve(this.surface, STEP); }
+    this.extra?.(STEP);
     for (const a of awake) a.body.flush(false);
     this.tug.body.flush(true);
     for (const b of this.bars.values()) while (b.events.length) this.events.push({ ...b.events.shift()!, aircraft: b.aircraft.id });
@@ -126,6 +153,15 @@ export class TowWorld {
       for (const c1 of a.colliders) for (const c2 of o.colliders) test(c1, c2);
     }
     for (const [h, o] of this.owner) if (!o.body && o.id !== 'ground') for (const c1 of a.colliders) test(c1, this.physics.getCollider(h));
+    return best;
+  }
+  /** The same for the tug on its own, leaving out what it is towing. */
+  tugClearance(range = 12, skip = new Set<string>()): Clearance | null {
+    let best: Clearance | null = null; const me = this.tug.collider;
+    for (const [h, o] of this.owner) {
+      if (o.id === 'ground' || o.id === 'tug' || skip.has(o.id)) continue; const r = me.contactCollider(this.physics.getCollider(h), best ? Math.max(0.001, (best as Clearance).distance) : range);
+      if (r && (!best || r.distance < (best as Clearance).distance)) best = { distance: r.distance, from: { ...r.point1 }, to: { ...r.point2 }, a: 'tug', b: o.id, partA: 'tug', partB: o.part };
+    }
     return best;
   }
   save(): SavedState {

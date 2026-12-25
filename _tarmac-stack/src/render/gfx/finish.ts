@@ -7,10 +7,10 @@ import { onQuality } from './quality.ts';
  * What things are made of. Models keep using plain MeshStandardMaterial and may say what a part is with `material.userData.finish`;
  * `dress` then gives it gloss, reflections, hangar light and raindrops. 'keep' leaves the maker's own shader alone.
  */
-export type Finish = 'paint' | 'glass' | 'metal' | 'rubber' | 'plain' | 'keep';
+export type Finish = 'paint' | 'glass' | 'metal' | 'rubber' | 'plain' | 'worn' | 'keep';
 /** Gloss, metal, strength of reflections, share of mirrored light seen face on, and how well water stands on it. */
 const LOOK: Record<Exclude<Finish, 'keep'>, [rough: number, metal: number, env: number, face: number, drops: number]> = {
-  paint: [0.27, 0, 1.0, 0.045, 1], glass: [0.05, 0, 1.3, 0.07, 1], metal: [0.24, 0.95, 1.05, 0.04, 0.6], rubber: [0.88, 0, 0.45, 0.025, 0], plain: [0.72, 0, 0.7, 0.035, 0.35],
+  paint: [0.27, 0, 1.0, 0.045, 1], glass: [0.05, 0, 1.3, 0.07, 1], metal: [0.24, 0.95, 1.05, 0.04, 0.6], rubber: [0.88, 0, 0.45, 0.025, 0], plain: [0.72, 0, 0.7, 0.035, 0.35], /* Brushed-on paint of tow bars, chocks and hitches, knocked about for years. */ worn: [0.5, 0, 0.8, 0.04, 0.6],
 };
 const KINDS = Object.keys(LOOK) as (keyof typeof LOOK)[];
 const guess = (m: THREE.MeshStandardMaterial): Finish => m.userData.finish ?? (m.metalness > 0.5 ? 'metal' : m.roughness >= 0.85 ? 'rubber' : m.roughness <= 0.41 ? 'paint' : 'plain');
@@ -59,6 +59,12 @@ const SURFACE = (kind: string) => /* glsl */`
       // A tyre, axle along z: grooves round the tread, faint rings on the wall, dust where it meets the ground.
       float tread = smoothstep(.75, .35, side_.z), near_ = 1. - smoothstep(.002, .010, pix), g = abs(fract(fP.z / .034) - .5) * 2., groove = smoothstep(.78, .92, g) * tread * near_, ring = sin(length(fP.xy) * 420.) * (1. - tread) * near_, n = noise1(fP.xy * 23. + fP.z * 31.);
       diffuseColor.rgb = mix(diffuseColor.rgb * (1. + .25 * ring), vec3(.125, .118, .108), (tread * .22 + lowDust * .16) * (.35 + n) * (1. - .75 * dry)) * (1. - .75 * groove); roughnessFactor = mix(roughnessFactor + .1 * n, .55, dry * .8); }
+    else if (kind > 4.5) {
+      // Chipped down to primer and bare steel, scuffed along its length, faded where the sun gets at it.
+      float near_ = 1. - smoothstep(.002, .009, pix), far_ = 1. - smoothstep(.02, .07, pix), patch_ = noise1(vec2(fP.x * 2.1 + 3., across * 9.)), chip = noise1(vec2(fP.x * 31., across * 45.)) * .62 + noise1(vec2(fP.x * 83., across * 95.)) * .38, bare = smoothstep(.0, .035, chip - .895 + .13 * patch_) * near_, rim = smoothstep(-.05, .0, chip - .895 + .13 * patch_) * near_ - bare;
+      float scuff = smoothstep(.62, .95, noise1(vec2(fP.x * 5., across * 150.))) * near_ * patch_, dust_ = (.10 + .22 * max(out_.y, 0.) + .35 * lowDust) * (.4 + .9 * patch_) * mix(.7, 1., far_);
+      diffuseColor.rgb = mix(diffuseColor.rgb * mix(.80, 1.02, patch_), vec3(.36, .33, .29), dust_ * .42 + scuff * .28); diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * rim), mix(vec3(.17, .165, .16), vec3(.20, .095, .045), smoothstep(.45, .7, noise1(fP.xy * 31. + fP.z * 17.))), bare);
+      roughnessFactor = mix(roughnessFactor + dust_ * .35 + scuff * .15, .42, bare * .6); metalnessFactor = bare * .35; roughnessFactor = mix(roughnessFactor, .3, dry * .5); diffuseColor.rgb *= 1. - .15 * dry; }
     else if (kind > 3.5) { roughnessFactor = mix(roughnessFactor, .5, dry * .6); diffuseColor.rgb *= 1. - .22 * dry; }
     float hold = dry * (${KINDS.map((k, i) => (i < KINDS.length - 1 ? `kind < ${i}.5 ? ${LOOK[k][4].toFixed(2)} : ` : LOOK[k][4].toFixed(2))).join('')}) * smoothstep(-.45, .0, out_.y);
     if (hold > .02) {

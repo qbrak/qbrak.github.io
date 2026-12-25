@@ -5,6 +5,7 @@ import { SKY_MAP, SKY_MAP_GLSL } from './sky-map.ts';
 import { GROUND, HEAD, ON_GROUND } from '../headlights.ts';
 import { RUNWAY_GLSL } from '../runways.ts';
 import { LAND, YEAR } from '../sky.ts';
+import { SNOW, SNOW_GLSL } from '../../snow/look.ts';
 /** Most lamps that can draw a streak on the wet ramp when there is no mirrored picture. */ export const STREAKS = 8; /** Buildings that phones mirror in wet ground, as plain boxes. */ export const BOXES = 5;
 /** Smooth tiling noise added into `to`: an `m` by `m` lattice stretched over the picture. Row and column weights are worked out once, which makes it quick. */
 function noise(to: Float32Array, n: number, m: number, gain: number, r: () => number) {
@@ -68,10 +69,10 @@ export class Ground {
   private hook(mat: THREE.Material, q: GroundInputs, stone: THREE.Texture) {
   const lean = mat === this.plain, O = `vec2(${q.area.x.toFixed(1)},${q.area.z.toFixed(1)})`; mat.customProgramCacheKey = () => `ground ${lean ? 'lean' : this.level}`;
   mat.onBeforeCompile = p => {
-    Object.assign(p.uniforms, FRAME, SKY_MAP, YEAR, HEAD, { tSat: { value: q.sat }, tPic: { value: q.pic }, tDet: { value: q.detail }, tStone: { value: stone }, tShade: { value: q.shade }, shadeK: q.shadeK, dusk: q.dusk, boxes: q.boxes, boxTop: q.boxTop, lampDir: q.lampDir, lampCol: q.lampCol });
+    Object.assign(p.uniforms, FRAME, SKY_MAP, YEAR, HEAD, SNOW, { tSat: { value: q.sat }, tPic: { value: q.pic }, tDet: { value: q.detail }, tStone: { value: stone }, tShade: { value: q.shade }, shadeK: q.shadeK, dusk: q.dusk, boxes: q.boxes, boxTop: q.boxTop, lampDir: q.lampDir, lampCol: q.lampCol });
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 turf; varying vec2 gUv, gTurf; varying vec3 gP, gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv = uv; gTurf = turf; gP = position; gW = (modelMatrix * vec4(position, 1.)).xyz;');
-    p.fragmentShader = `#define TAPS ${this.level > 1 ? 5 : 3}\n#define SHORE ${lean ? '.08\n#define PLAIN' : '.02'}\n` + p.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LAND}${PAVE}${GROUND}
+    p.fragmentShader = `#define TAPS ${this.level > 1 ? 5 : 3}\n#define SHORE ${lean ? '.08\n#define PLAIN\n#define SOAK .25\n#define DEEP 1.\n#define NEAR 1.\n#define GLOSS .34' : '.02\n// In steady rain water covers all of the ramp, not only the hollows.\n#define SOAK mix(.25, .62, smoothstep(.65, .95, wet))\n#define GLOSS mix(.34, .78, smoothstep(.65, .95, wet))\n#define DEEP mix(1., .66, smoothstep(.65, .95, wet))\n#define NEAR mix(1., .26, smoothstep(.65, .95, wet))'}\n` + p.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LAND}${PAVE}${GROUND}${SNOW_GLSL}
       /** x: how much of the surface is water film, y: standing water, zw: slope of the surface. */ vec4 gWet = vec4(0.); float gRough = .95;`)
     .replace('#include <color_fragment>', `{
         vec2 P = gP.xz, q = (P - ${O}) / ${q.area.size.toFixed(1)}; vec2 e = min(q, 1. - q); float inside = smoothstep(0., .04, min(e.x, e.y)); vec4 pic = texture2D(tPic, q); vec2 rwy = runway(P); float strip = rwy.x; pic.rgb = mix(pic.rgb, vec3(.170,.165,.155) * (1. - .72 * rwy.y), strip); float pave = max(pic.a * inside, strip), r = length(P);
@@ -99,7 +100,7 @@ export class Ground {
         { vec2 t = h.x > .5 ? vec2(-in_.y, in_.x) : in_; if (h.y > .5) t.x = -t.x; /* Where two squares meet the card picks a blurred copy, in which no crack is left, under the seam. */ vec4 a = texture2D(tDet, t / 36.6 + h.zx * 7.); mark = a.g + (m.b - .5) * .10 - .22 * smoothstep(.45, .9, k.x) - .6 * (1. - seen); }
         if (old < .99) { // Asphalt: paver widths with their seams, some sealed; cut-out patches; sealed cracks.
           float w = wob.x / ${(CELL / 4).toFixed(3)}, id = floor(w + .5), d = abs(w - id) * ${(CELL / 4).toFixed(3)}; vec3 s1 = hash3(vec2(id, 5.)); float seam = ln(d, s1.x > .6 ? .032 : .006, fw.x); seal = seam * (s1.x > .6 ? 1. : .55); tone = .955 + .09 * hash3(vec2(floor(w), 11.)).y;
-          float cut = .85 + .04 * k.x, soft = clamp(fm * 28. * .16, .05, .5); seal = max(seal, smoothstep(cut - soft, cut + soft, mark + soft * .5) * (1. - .6 * smoothstep(.1, .5, soft)));
+          float cut = .85 + .04 * k.x, soft = clamp(fm * 28. * .16, .05, .5); seal = max(seal, smoothstep(cut - soft, cut + soft, mark + soft * .5) * (1. - .35 * smoothstep(.1, .5, soft)));
           if (k.y > .45) { vec2 half_ = vec2(.8 + 1.5 * h.z, .6 + 3. * k.z * k.z), o = abs(in_ - ${CELL} * (.25 + .5 * vec2(h.y, k.x)) + (m.rg - .5) * .03) - half_; float far = max(o.x, o.y), on = clamp(.5 - far / fm, 0., 1.); tone *= mix(1., k.y > .72 ? .80 : 1.10, on); seal = max(seal * (1. - on), ln(abs(far), .028, fm)); }
           tone *= .90 + .20 * wear; }
         float dark = seal * (1. - old), joint = 0.;
@@ -110,7 +111,9 @@ export class Ground {
           float hair = smoothstep(.93 - clamp(fm * 3., .02, .4), .97, mark) * step(.45, k.z) * (1. - clamp(fm * 4., 0., .8)); joint = max(joint, max(crack, hair) * .75); float own = .86 + .22 * s1.x; own = mix(own, .97, smoothstep(2., 9., fm)); tone = mix(tone, own * (.95 + .10 * wear), old); joint *= old; bare *= old; }
         // Tone: stones, blotches, then marks left by use. Each kind has its own places, so the ramp is not dirty all over.
         // Asphalt that has lain in the sun for years is a warm light grey, not blue: the binder has worn off the stones.
-        c *= mix(vec3(1.30, 1.25, 1.17), vec3(1.), old); c *= tone * (1. + grain * mix(.82, .55, old)) * (.93 + .14 * b.b); c *= mix(vec3(1.), vec3(1.05,1.,.93), old * (b.b - .3));
+        c *= mix(vec3(1.30, 1.25, 1.17), vec3(1.), old); c *= tone * (1. + grain * mix(.82, .55, old));
+        // Worn asphalt is mottled: ragged light patches where the fines are gone, darker where the binder still holds.
+        float bald = smoothstep(.34, .66, b.b + (f.b - .5) * .22 + (wear - .5) * .16); c *= mix(.86 + .25 * bald, .93 + .14 * b.b, old); c *= mix(vec3(1.), vec3(1.05,1.,.93), old * (b.b - .3));
         float rub = b.r * smoothstep(.35, .75, use) * (.55 + .9 * f.a), oil = b.a * smoothstep(.62, .25, use + (wear - .5) * .5); c *= 1. - min(rub * .85, .62) * mix(.62, 1., old); vec3 spill = mix(vec3(.30,.27,.24), vec3(.74,.46,.27), step(.86, k.x) * old); c *= mix(vec3(1.), spill, smoothstep(.04, .75, oil));
         c = mix(c, vec3(.026,.026,.028), dark * .74); c = mix(c, vec3(.030,.029,.028), joint * .80); c *= 1. + bare * .28;
         gRough = mix(.93, .88, old) - .12 * rub - .10 * smoothstep(.1, .8, oil) - .10 * dark; gRough = mix(.96, gRough, pave);
@@ -122,9 +125,10 @@ export class Ground {
         // Water stands only in shallow trails along the paving and in a few hollows, broken up by the stones. All the rest is dark, damp and dull.
         vec2 T = vec2(P.x * .951 + P.y * .309, P.y * .951 - P.x * .309); float trail = texture2D(tDet, T * vec2(.0067, .034) + .61).b * .72 + b.b * .28;
         float brim = trail + (hollow - .5) * .10 - (f.a - .5) * .05 - mix(.80, .575, smoothstep(.45, 1., wet)); pool = smoothstep(-.012, max(SHORE, fm * .5), brim) * step(.5, pave);
-        film = max(damp * smoothstep(.30, .75, wet) * (.25 + .75 * smoothstep(-.16, .02, brim)), pool); damp = max(damp, pool);
-        c *= mix(vec3(1.), mix(vec3(.50,.50,.53), vec3(.56,.54,.53), old), damp); gRough = mix(gRough, mix(.85, .70, film), damp); }
-        if (lieV.y + lieV.z > .002) { vec2 n = vec2(texture2D(tDet, round_(P * vec2(.021, .0062) + .11)).b, texture2D(tDet, round_(P / 7.3)).b); lying(c, gRough, film, n.x, b.b * .5 + n.y * .5, f.a, pave); slope *= 1. - .8 * smoothstep(0., .5, lieV.y); }
+        film = max(damp * smoothstep(.30, .75, wet) * mix(SOAK, 1., smoothstep(-.16, .02, brim)), pool); damp = max(damp, pool);
+        c *= mix(vec3(1.), mix(vec3(.50,.50,.53) * DEEP, vec3(.56,.54,.53) * DEEP, old), damp); gRough = mix(gRough, mix(.85, .70, film), damp); }
+        if (snowK.x > .5) { onSnow(gW.xz, c, gRough, film, pool, b.b, f.b * .45 + m.b * .55, pave); slope *= 1. - .6 * film; }
+        else if (lieV.y + lieV.z > .002) { vec2 n = vec2(texture2D(tDet, round_(P * vec2(.021, .0062) + .11)).b, texture2D(tDet, round_(P / 7.3)).b); lying(c, gRough, film, n.x, b.b * .5 + n.y * .5, f.a, pave); slope *= 1. - .8 * smoothstep(0., .5, lieV.y); }
         pool = min(pool, film);
         diffuseColor.rgb = mix(land, c, pave) * mix(vec3(1.), vec3(.40, .43, .50), texture2D(tShade, q).r * shadeK * inside); gWet = vec4(film, pool, slope * (1. - .92 * pool) * (1. - .25 * film)); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
@@ -134,7 +138,9 @@ export class Ground {
         #endif
         #include <lights_fragment_end>`)
     .replace('#include <opaque_fragment>', `${ON_GROUND}
-        if (gWet.x > .01) { vec3 off = gW - cameraPosition, e = normalize(off), N = inverseTransformDirection(normalize(vNormal), viewMatrix); float up = max(-dot(e, N), .002), pool = gWet.y, film = gWet.x * (1. - pool), low = pow(1. - up, 5.), F = mix(.012 + .34 * low * film, .02 + .80 * low, pool); vec2 rip = gWet.zw; vec3 m = vec3(0.);
+        // The two floodlights on the roof of the jet center throw a warm pool on the ramp in front of it.
+        if (dusk > .01 && abs(gP.z - 15.) < 45. && abs(gP.x + 8.) < 55.) { vec4 d = vec4(gP.x + 17.85, gP.x - 1.95, gP.z + 13.1, 7.8); vec2 r = d.xy * d.xy + d.z * d.z + 61.; vec2 k = 61. * 7.8 / (r * sqrt(r)) * (1. + .10 * max(d.z, 0.)); float rim = smoothstep(45., 30., abs(gP.z - 15.)) * smoothstep(55., 40., abs(gP.x + 8.)); outgoingLight += diffuseColor.rgb * vec3(1., .72, .38) * (k.x + k.y) * rim * dusk * 1.5; }
+        if (gWet.x > .01) { vec3 off = gW - cameraPosition, e = normalize(off), N = inverseTransformDirection(normalize(vNormal), viewMatrix); float up = max(-dot(e, N), .002), pool = gWet.y, film = gWet.x * (1. - pool), low = pow(1. - up, 5.), F = mix(.012 + GLOSS * low * gWet.x, .02 + .80 * low, pool); vec2 rip = gWet.zw; vec3 m = vec3(0.);
           #ifdef PLAIN
           { // No mirrored picture. Damp ground only takes on the mean light of the sky at low angles; it draws no image.
             m = vUp * upLight; float t = (hall.w - gW.z) / min(e.z, -1e-4), front = e.z < 0. && gW.z > hall.w ? 1. : 0.;
@@ -147,7 +153,7 @@ export class Ground {
           #else
           // Where the ground tilts or lies above the ramp the picture is off by twice the tilt; \`deg\` turns an angle into screen heights at any zoom.
           float deg = px.y / max(length(dFdy(e)), 1e-6), rise = max(reflect(e, N).y, .006), to = (-e.y - rise) * deg;
-          if (mirrorOn > .5) { if (pool < .99) m = smear(vec2(rip.x * .030, -abs(rip.y) * .05) * (1. - .6 * up), to, (.16 + .30 * (1. - up)) * deg, max(rise - .012, 0.) * deg); if (pool > .01) m = mix(m, textureLod(tMirror, vec2(1. - gl_FragCoord.x * px.x, gl_FragCoord.y * px.y) + rip * .02 * (1. + rain * 6.) + vec2(0., to), .8).rgb, pool); }
+          if (mirrorOn > .5) { if (pool < .99) m = smear(vec2(rip.x * .030, -abs(rip.y) * .05) * (1. - .6 * up), to, (.16 + .30 * (1. - up)) * NEAR * deg, max(rise - .012, 0.) * deg); if (pool > .01) m = mix(m, textureLod(tMirror, vec2(1. - gl_FragCoord.x * px.x, gl_FragCoord.y * px.y) + rip * .02 * (1. + rain * 6.) + vec2(0., to), .8).rgb, pool); }
           else { float still = 1. - .8 * pool; rip *= (.10 + .25 * up) * still; vec3 v = normalize(vec3(e.x + rip.x, up + (.07 * still + abs(rip.y)) , e.z + rip.y)); m = skyMap(v);
             for (int i = 0; i < ${STREAKS}; i++) { vec3 l = lampDir[i].xyz; float u = (e.x * l.z - e.z * l.x) * lampDir[i].w + rip.x * 6.; if (abs(u) < 2.6 && dot(e.xz, l.xz) > 0.) { float k = e.y - l.y; m += lampCol[i] * dusk * exp(-u * u - abs(k) / (k < 0. ? .16 : .05)) * .5; } } }
           #endif

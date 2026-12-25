@@ -1,0 +1,30 @@
+// Plays jobs in the built page on a phone-sized screen: real touch events on the pads and buttons, and the page's own clock and loop. There is no graphics card
+// here, so the page draws only now and then; everything else runs as it does on a phone. Usage: node scripts/jobs/play.mjs outDir id [id ...]
+import { build } from 'esbuild'; import { mkdirSync, readFileSync } from 'node:fs'; import { open, done } from './page.mjs';
+const [out, ...ids] = process.argv.slice(2), W = +(process.env.W ?? 390), H = +(process.env.H ?? 844); mkdirSync(out, { recursive: true });
+const defs = readFileSync('src/game/jobs/defs.ts', 'utf8'), name = id => defs.match(new RegExp(`id: '${id}'.*?name: '(.*?)'`))[1];
+const bot = readFileSync('scripts/jobs/bot.ts', 'utf8').replace(/this\.log\.events\.push\([^;]*;/, '').replace(/ {2}(?:private )?run\(s: number\) \{.*\n/, '').replace(/ {2}private ease\(.*\n/, '').replace(/(?:tug|t)\.speedLimit/g, 'this.lim').replace(/(?:tug|t)\.gear = ([^;]+);/g, 'await this.shift($1);')
+  .replace(/(?:tug|t)\.throttle = 0; (?:tug|t)\.brake = [^;]+;/g, 'this.hold();').replace(/tug\.brake = 0;/g, 'this.hold();').replace(/this\.(run|stop|leg|off|back|tow|hook|drive|drop|pinIn|unpin|brakes)\(/g, 'await this.$1(')
+  .replace(/^ {2}(private )?(stop|tow|leg|drive|hook|drop|off|back|tick)\((.*?)\)(: boolean)? \{/gm, '  async $2($3) {');
+const js = (await build({ entryPoints: ['scripts/jobs/play.ts'], bundle: true, format: 'iife', write: false, logLevel: 'error', plugins: [{ name: 'bot', setup(b) { b.onResolve({ filter: /^thumb-bot$/ }, () => ({ path: 'thumb-bot', namespace: 'bot' })); b.onLoad({ filter: /.*/, namespace: 'bot' }, () => ({ contents: bot, loader: 'ts', resolveDir: 'scripts/jobs' })); } }] })).outputFiles[0].text;
+const say = process.env.TALK ? m => console.log(((Date.now() - T0) / 1000).toFixed(1), m) : () => {}, T0 = Date.now();
+for (const id of ids) {
+  const p = await open(W, H), cdp = await p.context().newCDPSession(p), snap = async n => { await p.evaluate(() => new Promise(go => { window.sharp = true; requestAnimationFrame(() => requestAnimationFrame(go)); })); await p.screenshot({ path: `${out}/${id}-${n}.jpg`, type: 'jpeg', quality: 80 }).catch(() => {}); await p.evaluate(() => { window.sharp = false; }); };
+  // Drawing in software stalls the whole page, which no phone does. So it draws every two seconds and coarsely, and sharp only for a picture.
+  await p.evaluate(() => { window.hold = false; const S = window.tow.game.scene, r = S.render.bind(S); let at = 0; S.render = () => { const n = performance.now(); if (window.sharp || n - at > 2000) { at = n; const k = window.sharp ? 1 : 0.25; if (S.renderer.getPixelRatio() !== k) S.renderer.setPixelRatio(k); r(); } }; });
+  const mid = async sel => { const b = await p.locator(sel).boundingBox(); return b && { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height }; }, send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  say('open'); await p.locator('#play').waitFor(); await p.evaluate(id => { const g = window.tow.game; g.opening.close(); void g.start(id); }, id); await p.waitForFunction(() => !document.getElementById('job').hidden); await p.waitForTimeout(400); await snap('0-card'); say('card'); await p.locator('#begin').tap(); say('begun'); await p.evaluate(() => document.getElementById('precise').click()); await p.addScriptTag({ content: js });
+  const S = await mid('#steer'), D = await mid('#drive'), K = await mid('#brake'); await p.evaluate(id => { void window.play(id); }, id); say('playing'); let held = false, note = '', n = 1, brake = false; const t0 = Date.now(); let said = 0; /* Chrome lifts all fingers at once, so the others are put back down straight away. */
+  const pos = v => Math.abs(v) < 0.004 ? 0 : -Math.sign(v) * (0.06 + 0.94 * Math.abs(v) ** (1 / 1.9)), clampPad = (c, half, v) => c + v * (half - 36);
+  for (;;) {
+    const q = await p.evaluate(() => ({ ...window.thumbs, taps: window.thumbs.taps.slice(0, 1) })); if (q.done) { await p.waitForTimeout(1200); if (held) await send('touchEnd', []); await p.waitForTimeout(1500); await snap('9-end'); console.log(JSON.stringify(q.done)); break; } if (Date.now() - t0 > 17 * 60e3) { console.log(id, 'gave up'); break; }
+    const pts = [{ x: clampPad(S.x, S.w / 2, pos(q.steer)), y: S.y, id: 1 }, { x: D.x, y: clampPad(D.y, D.h / 2, pos(q.drive)), id: 2 }]; if (!held) { await send('touchStart', pts); held = true; } else if (!brake) await send('touchMove', pts);
+    if (q.brake !== brake) { brake = q.brake; if (brake) await send('touchStart', [...pts, { x: K.x, y: K.y, id: 3 }]); else { await send('touchEnd', []); await send('touchStart', pts); } }
+    else if (brake) await send('touchMove', [...pts, { x: K.x, y: K.y, id: 3 }]);
+    if (q.taps.length) { const at = p.locator(`#${q.taps[0]}`); await at.waitFor({ timeout: 1500 }).catch(() => {}); /* A tap right after a button changed is taken as meant for the old one. */ await p.waitForTimeout(450); const b = await at.isVisible() ? await mid(`#${q.taps[0]}`) : null; if (b) { const more = brake ? [...pts, { x: K.x, y: K.y, id: 3 }] : pts; await send('touchStart', [...more, { x: b.x, y: b.y, id: 4 }]); await p.waitForTimeout(60); await send('touchEnd', []); await send('touchStart', more); } await p.evaluate(() => { window.thumbs.taps.shift(); }); }
+    if (process.env.TALK && Date.now() - said > 4000) { said = Date.now(); console.log(await p.evaluate(() => { const g = window.tow.game, t = g.world.tug; return `${g.stats.time.toFixed(0)}s ${window.thumbs.note} v ${t.forwardSpeed.toFixed(2)} gear ${t.gear} pad ${window.thumbs.drive.toFixed(2)} ${window.thumbs.steer.toFixed(2)} game ${g.pad.drive.toFixed(2)} ${g.pad.steer.toFixed(2)} ${g.pad.brake} | ${document.getElementById('goal').textContent} | ${document.getElementById('hook').textContent} ${window.thumbs.taps}`; })); }
+    if (q.note !== note) { note = q.note; if (process.env.PICS) await snap(`${n++}-${note.replace(/ /g, '-')}`); } await p.waitForTimeout(25);
+  }
+  await p.context().close();
+}
+await done();

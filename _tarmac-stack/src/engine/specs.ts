@@ -33,6 +33,8 @@ export interface AircraftSpec {
   /** Fuel tanks slung under the wings (mirrored) or the body (z = 0), or the fairing at the top of a T-tail. Centre of each. */ pods?: { name: string; x: number; y: number; z: number; r: number; length: number }[];
   gear: { mainR: number; noseR: number; mainAxles: number; axleGap: number; /** Two wheels side by side on each main leg. */ dual?: boolean };
   towbar: TowbarSpec;
+  /** A trailer on a drawbar instead of an aircraft. The front axle turns with the bar, as a nose gear does. Its solid parts, in its own frame. */ cart?: { name: string; from: [number, number, number]; to: [number, number, number] }[];
+  /** Share of the weight on the front wheels, where it is not that of the aircraft group. */ noseShare?: number;
 }
 export interface TowbarSpec {
   length: number; mass: number;
@@ -45,17 +47,18 @@ export interface TugSpec {
   /** Mass without ballast. */ chassis: number;
   /** Concrete cast into the body. It sits low and presses the tyres down, which is where the pull comes from. */ ballast: number;
   length: number; width: number; height: number;
-  wheelbase: number; track: number; wheelR: number;
+  wheelbase: number; track: number; wheelR: number; /** How far the middle between the axles lies ahead of the middle of the body. 0 when left out. */ axle?: number;
   /** Peak tractive effort at the wheels. */ maxForce: number;
   power: number; maxSpeed: number; brakeForce: number; maxSteer: number;
   /** Diameter of the pin that joins the rings. */ pintle: number; /** Hole diameter of the tug's own ring. */ ringBore: number;
   hitchHeight: number;
   /** Which of the three tugs this is. Burgundy when left out. */ style?: TugStyle;
   /** How quickly speed and pull build, as a share of the burgundy tug's. 1 when left out. */ response?: number;
+  /** Set for a machine that bends in the middle to steer, as a wheel loader does: metres from the middle to the pivot. The front axle and all ahead of it swing round it. */ hinge?: number;
 }
 /** Three tugs of the same shape, in every size. */
 export type TugStyle = 'burgundy' | 'green' | 'white';
-export interface Surface { id: string; name: string; mu: number; rolling: number }
+export interface Surface { id: string; name: string; mu: number; rolling: number; /** Share of the grip left once a tyre slips; all of it when left out. */ slide?: number; /** Set when the surface differs from place to place, as under snow. Returns the one at a point. */ at?: (x: number, z: number) => Surface }
 
 const LB = 0.45359237, G = 9.81;
 /** Nose gear design tow load, 14 CFR 25.509(a)(3). Mass in kg, result in N. */
@@ -64,6 +67,9 @@ export function towLoad(rampMass: number): number {
   const f = w < 30000 ? 0.3 * w : w <= 100000 ? (6 * w + 450000) / 70 : 0.15 * w;
   return f * LB * G;
 }
+/** So small that nobody walks at its wingtips. */
+export const light = (s: AircraftSpec) => s.group === 'Pistons';
+
 /** 18,900 lbf is the published shear value for a Hall 737/A320 bar. Other bars keep the same share of the 25.509 load (estimate). */
 const PIN_A320 = 18900 * LB * G;
 const PIN_SHARE = PIN_A320 / towLoad(79000);

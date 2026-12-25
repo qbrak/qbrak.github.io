@@ -1,0 +1,4 @@
+// Joins the SVG plans into one picture. Usage: node sheet.mjs dir out.jpg id,id,... [columns]
+import { chromium } from 'playwright-core'; import { readFileSync } from 'node:fs';
+const [dir, out, ids, cols = '4'] = process.argv.slice(2), b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] }), p = await b.newPage({ viewport: { width: 1500, height: 400 }, deviceScaleFactor: 2 });
+await p.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${cols},1fr);gap:4px;background:#111">${ids.split(',').map(i => `<img style="width:100%;display:block" src="data:image/svg+xml;base64,${readFileSync(`${dir}/${i}.svg`).toString('base64')}">`).join('')}</body>`); await p.screenshot({ path: out, type: 'jpeg', quality: 85, fullPage: true }); await b.close();

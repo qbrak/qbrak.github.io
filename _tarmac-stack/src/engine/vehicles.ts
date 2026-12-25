@@ -1,8 +1,9 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { collisionParts, headX, noseX, tailX } from './airframe.ts';
-import { BodyState, makeTyre, solveTyre, supportTyre, windTyre, type Tyre } from './body.ts';
+import { BodyState, START, makeTyre, slide, solveTyre, supportTyre, windTyre, under, type Tyre } from './body.ts';
 import { clamp, quatFromYaw, rad, v3, type V3 } from './math.ts';
 import type { AircraftSpec, Surface, TugSpec } from './specs.ts';
+import { REACH } from './towbar.ts';
 
 type R = typeof RAPIER;
 export interface Pose { x: number; z: number; yaw: number }
@@ -19,15 +20,16 @@ const NOSE_SHARE = { Pistons: 0.2, Turboprops: 0.13, Jets: 0.1, Airliners: 0.08 
 export class Aircraft {
   readonly body: BodyState; readonly nose: Tyre; readonly mains: Tyre[]; readonly parts = new Map<number, string>();
   readonly colliders: RAPIER.Collider[] = []; readonly outline: V3[]; readonly radius: number;
-  /** Picks one of the type's paint jobs: any text, the same text always giving the same one. */ paint?: string; parkingBrake = true; /** 0..1, someone's feet on the brakes, as a share of the grip. */ pedal = 0;
+  /** Picks one of the type's paint jobs: any text, the same text always giving the same one. */ paint?: string; parkingBrake = true; /** 0..1, someone's feet on the brakes, as a share of the grip. */ pedal = 0; /** A job works on it on foot: that job sets its own chocks, and the propellers can turn. Set before it is drawn. */ served = false;
   /** Nose wheel angle relative to the airframe, set by the towbar. */ steer = 0;
   constructor(R: R, world: RAPIER.World, readonly id: string, readonly spec: AircraftSpec, pose: Pose, readonly mass = spec.oew) {
-    const noseShare = NOSE_SHARE[spec.group], s = spec, g = 9.81, sag = clamp(s.length * 0.005, 0.04, 0.14);
+    const noseShare = spec.noseShare ?? NOSE_SHARE[spec.group], s = spec, g = 9.81, sag = clamp(s.length * 0.005, 0.04, 0.14);
     const com = v3(noseShare * s.wheelbase, s.fuselage.centreY * 0.85, 0);
     const k = (r: number, d: number) => mass * (r * d / 2) ** 2;
     this.body = makeBody(R, world, pose, mass, com, v3(k(0.25, s.span), k(0.39, (s.span + s.length) / 2), k(0.38, s.length)), true);
     this.nose = makeTyre(v3(s.wheelbase, 0, 0), mass * g * noseShare, sag * 0.6, 0);
     this.mains = [-1, 1].map(z => makeTyre(v3(0, 0, z * s.track / 2), mass * g * (1 - noseShare) / 2, sag, s.gear.mainR * 0.35 + s.gear.axleGap * 0.55));
+    for (const t of [this.nose, ...this.mains]) t.start = START.aircraft;
     const parts = collisionParts(s);
     for (const p of parts) {
       const desc = R.ColliderDesc.convexHull(new Float32Array(p.points.flatMap(q => [q.x, q.y, q.z])));
@@ -41,22 +43,32 @@ export class Aircraft {
   get triangle() { return !!this.spec.taildragger; }
   /** World position of the towbar head: the nose gear axle, or midway between the main axles for a triangle bar. */
   get towPoint() { return this.body.world(v3(headX(this.spec), this.triangle ? this.spec.gear.mainR : this.spec.gear.noseR, 0)); }
-  support(dt: number) { for (const t of [this.nose, ...this.mains]) windTyre(this.body, t, dt); for (const t of [this.nose, ...this.mains]) supportTyre(this.body, t, dt); }
+  support(dt: number) { for (const t of [this.nose, ...this.mains]) windTyre(this.body, t, dt); slide(this.body, dt); for (const t of [this.nose, ...this.mains]) supportTyre(this.body, t, dt); }
   solveMains(surface: Surface, dt: number) {
-    for (const t of this.mains) { t.brake = t.load * surface.mu * (this.parkingBrake ? 1 : this.pedal); solveTyre(this.body, t, surface.mu, surface.rolling, dt); }
+    for (const t of this.mains) { const s = under(surface, this.body, t); t.brake = t.load * s.mu * (this.parkingBrake ? 1 : this.pedal); solveTyre(this.body, t, s.mu, s.rolling, dt, undefined, s.slide); }
   }
   /** Nose-up pitch in radians. */
   get pitch() { const q = this.body.rot; return Math.asin(clamp(2 * (q.x * q.y + q.w * q.z), -1, 1)); }
   /** True once the nose wheel has lifted and the aircraft is rocking back on its tail. */ tipped = false;
   get speed() { return Math.hypot(this.body.vel.x, this.body.vel.z); }
   get pose(): Pose { return { x: this.body.pos.x, z: this.body.pos.z, yaw: this.body.yaw }; }
+  /** Its engines can run: the propellers are built so that they turn. Set it before the aircraft is drawn. */ live = false;
 }
 
-/** Hand-picked gears, the same in forward and reverse: share of top speed and share of peak pull (estimate). */
+/** Three gears forward and one back, as in the automatic of a real ramp tug. The driver picks the forward ones. */
 export type Gear = 1 | 2 | 3;
-export const GEARS: Record<Gear, { speed: number; pull: number }> = { 1: { speed: 0.11, pull: 1 }, 2: { speed: 0.24, pull: 0.6 }, 3: { speed: 0.5, pull: 0.32 } };
+/** Where the shift lever stands: reverse or a forward gear. */
+export type Lever = 'R' | Gear;
+/** Share of top speed, share of peak pull, how briskly it gathers speed, and how hard it holds back with the pedal up (estimates). First is strong and holds the tug back, third comes on softly and coasts far. Reverse lies between first and second. */
+export const GEARS: Record<Lever, { speed: number; pull: number; brisk: number; hold: number }> = { 1: { speed: 0.11, pull: 1, brisk: 1, hold: 0.18 }, 2: { speed: 0.24, pull: 0.6, brisk: 0.85, hold: 0.15 }, 3: { speed: 0.5, pull: 0.32, brisk: 0.65, hold: 0.1 }, R: { speed: 0.24, pull: 0.85, brisk: 1, hold: 0.18 } };
 /** Seconds without drive while the gears change over. */
-const SHIFT_TIME = 0.35;
+const SHIFT_TIME = 0.35, /** The same between forward and reverse. */ TURN_TIME = 0.25;
+/** The gear that would suit the work better, or 0 when this one is right. */
+export function betterGear(t: Tug, towing: boolean): Gear | 0 {
+  const v = Math.abs(t.forwardSpeed), foot = Math.abs(t.throttle), top = t.gearSpeed; if (t.lever === 'R' || t.brake > 0.05 || t.forwardSpeed * t.throttle < 0) return 0;
+  if (t.gear < 3 && foot > 0.75 && v > top * 0.85 && top < t.speedLimit * 0.99 && !(towing && t.throttle > 0)) return (t.gear + 1) as Gear;
+  return t.gear > 1 && foot > 0.6 && v < top * 0.25 && t.load > 0.85 ? (t.gear - 1) as Gear : 0;
+}
 /** How quickly full pedal builds speed, in m/s², when the pull is there to do it (estimate of a careful driver). */
 export const PICK_UP = 0.28;
 
@@ -78,22 +90,26 @@ export class Tug {
     const com = v3(0, (s.chassis * s.height * 0.46 + s.ballast * s.height * 0.3) / m, 0);
     this.speedLimit = s.maxSpeed;
     this.body = makeBody(R, world, pose, m, com, v3((W2 + H2) * m / 12, (L2 + W2) * m / 12, (L2 + H2) * m / 12), false);
-    const at = (fx: number, z: number) => makeTyre(v3(fx * s.wheelbase / 2, 0, z * s.track / 2), m * 9.81 / 4, 0.03, 0.08);
+    const ahead = s.axle ?? 0, at = (fx: number, z: number) => makeTyre(v3(ahead + fx * s.wheelbase / 2, 0, z * s.track / 2), m * 9.81 / 4 * (1 - fx * 2 * ahead / s.wheelbase), 0.03, 0.08);
     this.wheels = [at(1, -1), at(1, 1), at(-1, -1), at(-1, 1)];
-    const desc = R.ColliderDesc.cuboid(s.length / 2, (s.height - 0.3) / 2, s.width / 2).setTranslation(0, 0.3 + (s.height - 0.3) / 2, 0)
+    const nose = s.hinge ?? s.length / 2 /* What swings in front is added by the machine itself. */, desc = R.ColliderDesc.cuboid((nose + s.length / 2) / 2, (s.height - 0.3) / 2, s.width / 2).setTranslation((nose - s.length / 2) / 2, 0.3 + (s.height - 0.3) / 2, 0)
       .setDensity(0).setFriction(0.4).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
     this.collider = world.createCollider(desc, this.body.rb);
   }
   /** Pintle position. end = 1 is the front bumper, -1 the rear. */
-  hitch(end: 1 | -1) { return this.body.world(v3(end * (this.spec.length / 2 + 0.12), this.spec.hitchHeight, 0)); }
+  hitch(end: 1 | -1) { return this.body.world(v3(end * (this.spec.length / 2 + REACH), this.spec.hitchHeight, 0)); }
   get forwardSpeed() { const c = Math.cos(this.body.yaw), s = -Math.sin(this.body.yaw); return this.body.vel.x * c + this.body.vel.z * s; }
   get gear() { return this.inGear; }
   /** Changing gear cuts drive briefly, so the slack can run in or out. */
-  set gear(g: Gear) { if (g !== this.inGear) { this.inGear = g; this.shift = SHIFT_TIME; } }
+  set gear(g: Gear) { if (g !== this.inGear) { this.inGear = g; if (!this.back) this.shift = SHIFT_TIME; } }
+  private back = false;
+  /** Where the lever stands. It follows the pedal into reverse and out of it. The forward gear is kept in mind meanwhile. */
+  get lever(): Lever { return this.back ? 'R' : this.inGear; }
+  private get ratio() { return GEARS[this.lever]; }
   /** Top speed in the current gear, in m/s. */
-  get gearSpeed() { return Math.min(this.speedLimit, this.spec.maxSpeed * Math.min(1, GEARS[this.inGear].speed * this.pace)); }
+  get gearSpeed() { return Math.min(this.speedLimit, this.spec.maxSpeed * Math.min(1, this.ratio.speed * this.pace)); }
   /** 0 at idle, 1 at the governor. */ private revs = 0;
-  /** How hard the engine works, 0 to 1. */ get load() { return clamp(Math.abs(this.effort) / (this.spec.maxForce * GEARS[this.inGear].pull), 0, 1); }
+  /** How hard the engine works, 0 to 1. */ get load() { return clamp(Math.abs(this.effort) / (this.spec.maxForce * this.ratio.pull), 0, 1); }
 /** Engine speed between idle (0) and the governor (1). It runs ahead of the wheels, climbs with them, and sags when the tug pulls hard and hardly moves. */
   get revShare() { const pace = clamp(Math.abs(this.forwardSpeed) / Math.max(0.1, this.gearSpeed), 0, 1); return Math.max(0.2 * pace, this.revs * (0.62 + 0.38 * pace) * (1 - 0.35 * this.load * (1 - pace))); }
   /** The same in rpm. */ get rpm() { return REVS.idle + (REVS.top - REVS.idle) * this.revShare; }
@@ -105,32 +121,35 @@ export class Tug {
     const s = this.spec, v = this.forwardSpeed;
     const target = rad(s.maxSteer) * clamp(this.steer, -1, 1);
     this.steerAngle += clamp(target - this.steerAngle, -rad(38) * dt, rad(38) * dt);
-    this.shift = Math.max(0, this.shift - dt); if (this.shift > 0) this.effort = 0;
+    if (Math.abs(this.throttle) > 0.02 && this.throttle < 0 !== this.back) { this.back = this.throttle < 0; this.shift = Math.max(this.shift, TURN_TIME); }
+    const g = this.ratio; this.shift = Math.max(0, this.shift - dt); if (this.shift > 0) this.effort = 0;
     // The pedal asks for a speed, and that speed is approached gradually however light the load is.
     // It also caps the effort, which builds with a short lag. A heavy aircraft still gets the full pull.
     const foot = Math.abs(this.throttle); this.revs += (foot - this.revs) * Math.min(1, dt / (foot > this.revs ? REVS.rise / (s.response ?? 1) : REVS.fall)); const pedal = Math.sign(this.throttle) * Math.min(foot, this.revs * 1.1 + 0.04);
     const goalSpeed = pedal * this.gearSpeed, idle = Math.abs(this.throttle) < 0.02 || this.brake > 0.05;
     // Slowing down answers quicker than speeding up, so a lever pulled back while rolling checks the tug at once.
-    const slowing = goalSpeed * v < 0 && Math.abs(v) > 0.05 || Math.abs(goalSpeed) < Math.abs(v) && Math.abs(this.asked) > Math.abs(goalSpeed), quick = s.response ?? 1, step = (slowing ? Math.max(this.pickUp * quick, 0.9) : this.pickUp * quick) * dt;
+    const slowing = goalSpeed * v < 0 && Math.abs(v) > 0.05 || Math.abs(goalSpeed) < Math.abs(v) && Math.abs(this.asked) > Math.abs(goalSpeed), quick = s.response ?? 1, step = (slowing ? Math.max(this.pickUp * quick, 0.9) : this.pickUp * quick * g.brisk) * dt;
     if (slowing && Math.abs(this.asked) > Math.abs(v) && this.asked * v > 0) this.asked = v;
     if (idle) this.asked = v; else this.asked += clamp(goalSpeed - this.asked, -step, step);
     // The driver also feeds in what it takes to keep rolling: the tug's own drag at once, the load's drag by feel.
     const slow = this.asked - v; this.trim = idle || this.shift > 0 || freewheel ? 0 : clamp(this.trim + slow * 0.9 * dt, -0.45, 0.45);
-    const roll = Math.sign(this.throttle) * surface.rolling * this.mass * 9.81 * (1 + 1.2 * Math.exp(-Math.abs(v) / 0.04));
-    const want = roll + clamp(slow / (0.3 + 0.05 * this.gearSpeed) + this.trim, -1, 1) * (0.4 + 0.6 * Math.abs(pedal)) * Math.min(s.maxForce * GEARS[this.inGear].pull, s.power / Math.max(Math.abs(v), 0.3));
+    let drag = surface.rolling; if (surface.at) { drag = 0; for (const t of this.wheels) drag += under(surface, this.body, t).rolling / 4; }
+    const roll = Math.sign(this.throttle) * drag * this.mass * 9.81 * (1 + 1.2 * Math.exp(-Math.abs(v) / 0.04));
+    const want = roll + clamp(slow / (0.3 + 0.05 * this.gearSpeed) + this.trim, -1, 1) * (0.4 + 0.6 * Math.abs(pedal)) * Math.min(s.maxForce * g.pull, s.power / Math.max(Math.abs(v), 0.3));
     const goal = freewheel || this.shift > 0 || this.brake > 0.05 || Math.abs(this.throttle) < 0.02 ? 0 : want;
     // Lifting off acts faster than pressing on, so speed settles instead of surging.
     this.effort += (goal - this.effort) * Math.min(1, dt / (goal * this.effort < 0 || Math.abs(goal) < Math.abs(this.effort) ? 0.12 : 0.45 / quick));
-    const hold = Math.abs(this.throttle) < 0.02 && !freewheel ? 0.18 : 0;
+    const hold = Math.abs(this.throttle) < 0.02 && !freewheel ? g.hold : 0;
     const wb = s.wheelbase, a = this.steerAngle;
-    for (const t of this.wheels) windTyre(this.body, t, dt);
+    for (const t of this.wheels) windTyre(this.body, t, dt); slide(this.body, dt);
+    if (s.hinge !== undefined) { const c = Math.cos(a), n = Math.sin(a), x = wb / 2 - s.hinge; for (let i = 0; i < 2; i++) { const z = (i ? 1 : -1) * s.track / 2, at = this.wheels[i].at; at.x = s.hinge + x * c + z * n; at.z = -x * n + z * c; } }
     for (const t of this.wheels) supportTyre(this.body, t, dt);
     this.wheels.forEach((t, i) => {
       const front = i < 2, z = i % 2 ? 1 : -1;
       // Ackermann: the inside wheel turns tighter. In a left turn (a > 0) that is the left wheel (z < 0).
-      t.steer = !front || Math.abs(a) < 1e-4 ? 0 : Math.atan(wb / (wb / Math.tan(a) + z * s.track / 2));
+      t.steer = !front || Math.abs(a) < 1e-4 ? 0 : s.hinge !== undefined ? a : Math.atan(wb / (wb / Math.tan(a) + z * s.track / 2));
       t.drive = this.effort / 4; t.brake = Math.max(this.brake, hold) * s.brakeForce / 4;
-      solveTyre(this.body, t, surface.mu, surface.rolling, dt);
+      const g = under(surface, this.body, t); solveTyre(this.body, t, g.mu, g.rolling, dt, undefined, g.slide);
     });
   }
 }

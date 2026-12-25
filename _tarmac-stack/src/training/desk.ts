@@ -1,14 +1,12 @@
 import * as THREE from 'three';
 import { LATER, LESSONS, type Lesson } from './course.ts';
 import { FILMS, Set as Stage, type Crew, type Film } from './films.ts';
+import { done, load, store, type Mark } from './marks.ts';
 import { picture } from './pictures.ts';
 import type { School } from './school.ts';
 import { CSS } from './style.ts';
 
-const KEY = 'tarmac-training', /** Set by the first minute of the game once somebody has been through it. */ FIRST = 'tarmac-first';
-type Mark = { quiz?: boolean; tried?: boolean };
-const load = (): Record<string, Mark> => { try { const m = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return m && typeof m === 'object' ? m : {}; } catch { return {}; /* private mode */ } };
-const store = (m: Record<string, Mark>) => { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* private mode */ } };
+const /** Set by the first minute of the game once somebody has been through it. */ FIRST = 'tarmac-first';
 const veteran = () => { try { return !!localStorage.getItem(FIRST); } catch { return false; } };
 const STEPS = ['Read', 'Watch', 'Quiz', 'Try it', 'Certificate'] as const; type Step = 0 | 1 | 2 | 3 | 4;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -18,16 +16,16 @@ const REMARKS = ['That is not the answer we were looking for.', 'No. Please read
 /** The software on the training computer. Every step of every lesson can be opened or skipped at any time; the waiting is only for show. */
 export class Desk {
   private root = document.createElement('div'); private main: HTMLElement; private marks = load(); private lesson: Lesson | null = null; private film: Player | null = null; private timers = new Set<number>(); private off = new AbortController(); private leaving = false; /** What a practice has put over the game: its buttons and its card. */ private extras: HTMLElement[] = [];
-  constructor(private school: School<any>, private done: () => Promise<void>) {
+  constructor(private school: School<any>, private out: () => Promise<void>, /** Straight to this lesson. */ first = '') {
     this.root.id = 'desk'; this.root.setAttribute('role', 'dialog'); this.root.setAttribute('aria-label', 'Training computer'); this.root.innerHTML = `<style>${CSS}</style><header><b>Jacob's Jet Center<br>Learning Portal</b><button>Log off</button></header><main></main>`; this.main = this.root.querySelector('main')!; this.root.querySelector<HTMLElement>('header button')!.onclick = () => void this.leave(); document.body.append(this.root);
     // Keys belong to this screen while it is up, and to the game during a practice.
-    for (const t of ['keydown', 'keyup'] as const) addEventListener(t, e => { if (this.root.hidden) return; e.stopPropagation(); if (t === 'keydown' && e.code === 'Escape') { if (this.lesson) this.home(); else void this.leave(); } }, { capture: true, signal: this.off.signal }); this.home();
+    for (const t of ['keydown', 'keyup'] as const) addEventListener(t, e => { if (this.root.hidden) return; e.stopPropagation(); if (t === 'keydown' && e.code === 'Escape') { if (this.lesson) this.home(); else void this.leave(); } }, { capture: true, signal: this.off.signal }); const l = LESSONS.find(q => q.id === first); if (l) this.open(l); else if (first && LESSONS.every(q => this.passed(q))) this.certificate(null); else this.home();
   }
   private after(s: number, f: () => void) { const id = window.setTimeout(() => { this.timers.delete(id); f(); }, s * 1000); this.timers.add(id); }
   /** Empty the page for the next one. */
   private page(html: string) { for (const t of this.timers) clearTimeout(t); this.timers.clear(); this.film?.close(); this.film = null; this.root.querySelector('.save')?.remove(); this.main.innerHTML = html; this.main.scrollTop = 0; }
   private on(sel: string, f: (e: HTMLButtonElement) => void) { for (const b of this.main.querySelectorAll<HTMLButtonElement>(sel)) b.onclick = () => f(b); }
-  private passed(l: Lesson) { const m = this.marks[l.id]; return !!(m?.quiz || m?.tried); }
+  private passed(l: Lesson) { return done(this.marks, l.id); }
   private mark(l: Lesson, m: Mark) { this.marks[l.id] = { ...this.marks[l.id], ...m }; store(this.marks); }
 
   private home() {
@@ -81,7 +79,7 @@ export class Desk {
     if (l) this.step(4, html + foot); else { this.page(html + foot); this.on('.list', () => this.home()); } this.on('.try', () => this.tryIt()); this.on('.next', () => this.open(next!));
   }
   private async leave() {
-    if (this.leaving) return; this.leaving = true; this.page('<p>Logging off. Please do not turn off the computer.</p>'); this.school.frame(null); await new Promise(r => setTimeout(r, 60)); try { await this.done(); } finally { this.close(); }
+    if (this.leaving) return; this.leaving = true; this.page('<p>Logging off. Please do not turn off the computer.</p>'); this.school.frame(null); await new Promise(r => setTimeout(r, 60)); try { await this.out(); } finally { this.close(); }
   }
   /** Gone at once, with everything it put up. */ close() { this.page(''); this.off.abort(); for (const e of this.extras) e.remove(); this.extras = []; this.root.remove(); }
 }
@@ -95,7 +93,7 @@ class Player {
   async open() {
     const { school: S, film: f } = this, sc = S.game.scene; try {
       const set = await Stage.open(f, this.crew()); if (this.dead) { set.dispose(); return; } this.set = set; S.dirty = true; S.frame(this.q('.pic'));
-      const L = f.level; sc.close = null; sc.portrait = false; sc.admire = null; sc.free = null; sc.act = null; sc.spot = L.parked || L.stack ? L.zone : null; sc.glance = 0; sc.shake = 0; sc.showPlan = false; sc.setPath(null, [], 0); sc.setGap(null); sc.load(set.w, L.zone, [], L.stack ? L.name : 'Workshop', L.site ?? 'ramp'); sc.clearMarks(false); sc.view = 'chase'; this.q('.wait').hidden = true; S.show = (dt, ms) => this.frame(dt, ms);
+      const L = f.level; sc.close = null; sc.portrait = false; sc.admire = null; sc.free = null; sc.act = null; sc.spot = L.parked || L.stack ? L.zone : null; sc.spotBehind = false; sc.glance = 0; sc.shake = 0; sc.showPlan = false; sc.setPath(null, [], 0); sc.setGap(null); sc.load(set.w, L.zone, [], L.stack ? L.name : 'Workshop', L.site ?? 'ramp'); sc.clearMarks(false); sc.view = 'chase'; this.q('.wait').hidden = true; S.show = (dt, ms) => this.frame(dt, ms);
     } catch (e) { this.fail(e); }
   }
   private fail(e: unknown) { console.warn(e); this.school.show = () => {}; this.school.frame(null); const w = this.q('.wait'); w.hidden = false; w.textContent = 'This video is not available. Please continue as if you had seen it.'; this.over(); }
@@ -104,7 +102,7 @@ class Player {
     return {
       say: t => { const e = this.q('.say'); if (e.textContent !== t) e.textContent = t; }, gap: on => { this.gap = on; }, wheel: on => { this.helm?.remove(); this.helm = null; if (on) { const e = this.helm = document.createElement('div'); e.className = 'helm'; e.innerHTML = '<svg viewBox="-20 -20 40 40" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="4"><circle r="16"/><path d="M0 0V16M0 0L-14 -7M0 0L14 -7"/></g></svg><span></span>'; this.q('.pic').append(e); } }, slow: k => { this.fall = k; },
       look: (view, az = 0, el = 0, zoom = 1) => { this.eye = null; sc.view = view; sc.orbit = { az, el, zoom }; this.snap = true; },
-      eye: (at, to, fov = 46, airport = false) => { const a = V(at), d = V(to).sub(a); if (airport) a.add(sc.airport.position); this.eye = { at: a, yaw: Math.atan2(-d.z, d.x), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), fov }; sc.view = 'top'; this.snap = true; },
+      eye: (at, to, fov = 46, airport = false) => { const a = V(at), b = V(to); if (airport) { sc.airport.localToWorld(a); sc.airport.localToWorld(b); } const d = b.sub(a); this.eye = { at: a, yaw: Math.atan2(-d.z, d.x), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), fov }; sc.view = 'top'; this.snap = true; },
       noise: n => { const s = S.game.sound; if (n === 'pin') s.clunk(0.3); else if (n === 'snap') s.snap(); else s.thud(0.7); },
     };
   }
@@ -112,7 +110,7 @@ class Player {
     const s = this.set!, sc = this.school.game.scene; try {
       if (!this.held && !this.ended) s.advance(dt); const a = s.w.hooked ?? s.w.bars.get(s.plane.id)!, focus = a.stowed ? null : a;
       if (this.gap && ms - this.slow > 100) { this.slow = ms; sc.setGap(s.w.clearance(s.plane, 6)); } const cut = this.snap; if (cut) sc.endWalk(); sc.update(cut ? 0 : dt * this.fall, ms / 1000, focus, cut); this.snap = false;
-      if (this.eye) { const e = this.eye; sc.walkView(e.at, e.yaw, e.pitch, 0, e.fov, ms / 1000); } sc.render();
+      if (this.eye) { const e = this.eye; sc.walkView(e.at, e.yaw, e.pitch, 0, e.fov, ms / 1000, true); } sc.render();
       if (this.helm) { const v = s.w.tug.steer, word = `Steering ${Math.abs(v) < 0.035 ? 'straight' : `${Math.abs(v) < 0.2 ? 'a little ' : ''}${v > 0 ? 'left' : 'right'}`}`, l = this.helm.lastElementChild!; this.helm.querySelector('g')!.style.transform = `rotate(${-v * 200}deg)`; if (l.textContent !== word) l.textContent = word; }
       const L = this.film.length; this.q('.run i').style.width = `${Math.min(100, (this.ended ? 1 : s.t / L) * 100)}%`; this.q('.keys span').textContent = `${clock(Math.min(s.t, L))} / ${clock(L)}`; if (s.done && !this.ended) { this.ended = true; this.over(); }
     } catch (e) { this.fail(e); }

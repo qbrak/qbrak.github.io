@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
-import { DOORS, type DoorId } from '../src/lobby/doors.ts';
-import { OUTER, Swing } from '../src/lobby/leaves.ts';
+import { DOORS, FOLD, porchDoor, roundPier, type DoorId } from '../src/lobby/doors.ts';
+import { INNER, OUTER, Swing } from '../src/lobby/leaves.ts';
 import { LIGHT, POINTS } from '../src/lobby/light.ts';
 import { unpack } from '../src/lobby/pack.ts';
-import { DESK, KITCHEN, LINE, LOCKERS, SPOTS, keepIn, room } from '../src/lobby/room.ts';
+import { BLOCKS, CHAIRS, DESK, HOLE, KITCHEN, LINE, LOCKERS, SPOTS, keepIn, room } from '../src/lobby/room.ts';
 
 test('the light was baked for the lobby as it is now', () => {
   const n = [...room().parts.values()].reduce((s, p) => s + p.pos.length / 3, 0); expect(n, 'the room changed: run tools/lobby/bake.ts').toBe(POINTS); expect(unpack(LIGHT).length).toBe(POINTS * 3);
@@ -18,4 +18,28 @@ test('jobs are picked at the training computer in the line room', () => { const 
 test('the picture changes to the inside before the eye is in the doorway', () => {
   // Between the leaf and the inner side of the wall there are only the solid outside walls to see: a flash of plain colour.
   for (const [id, leaf] of Object.entries(OUTER)) { const d = DOORS[id as DoorId], s = new Swing(leaf), out = s.over(d.out).off, at = s.over(d.through).off; expect(at * Math.sign(out), id).toBeGreaterThan(0.11); expect(Math.abs(at), id).toBeLessThan(0.25); }
+});
+test('the back door inside meets the one outside', () => {
+  const leaf = OUTER['back-door'], d = DOORS['back-door'], z = leaf.z + FOLD; expect(z).toBeLessThan(LOCKERS.z0 - 0.25); expect(z).toBeGreaterThan(LOCKERS.z0 - 0.5);
+  // Where you come in is a place to stand in the small room, and the way out starts there.
+  room(); const at = { x: d.in.x, z: d.in.z + FOLD }, p = keepIn(at.x, at.z); expect(p.x).toBeCloseTo(at.x, 5); expect(p.z).toBeCloseTo(at.z, 5); expect(LOCKERS.back[0]).toBeLessThan(d.in.x); expect(LOCKERS.back[1]).toBeGreaterThan(d.in.x);
+});
+test('the armchairs leave room to walk between them and the rest', () => {
+  room(); for (const c of CHAIRS) { const own = BLOCKS.filter(b => 'r' in b && b.x === c.x && b.z === c.z); expect(own.length).toBe(1); for (const b of BLOCKS) { if (b === own[0]) continue; const gap = 'r' in b ? Math.hypot(b.x - c.x, b.z - c.z) - b.r : Math.hypot(Math.max(b.x0 - c.x, 0, c.x - b.x1), Math.max(b.z0 - c.z, 0, c.z - b.z1)); expect(gap).toBeGreaterThan(0.36); } }
+  // The marked hole is opposite the door to the ramp.
+  expect(Math.abs(HOLE.x - DOORS['line-door'].through.x)).toBeLessThan(0.3);
+});
+test('nothing stands in the way: every place to do something can be walked to', () => {
+  room(); const S = 0.1, seen = new Set<string>(), key = (i: number, j: number) => `${i},${j}`, free = (i: number, j: number) => { const x = i * S, z = j * S, p = keepIn(x, z); return Math.hypot(p.x - x, p.z - z) < 1e-6; }, start: [number, number] = [-96, -190], next = [start]; expect(free(...start)).toBe(true); seen.add(key(...start));
+  while (next.length) { const [i, j] = next.pop()!; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = key(i + a, j + b); if (seen.has(k) || !free(i + a, j + b)) continue; seen.add(k); next.push([i + a, j + b]); } }
+  const at = [...seen].map(k => k.split(',').map(v => Number(v) * S)); for (const s of SPOTS) expect(at.some(([x, z]) => Math.hypot(x - s.x, z - s.z) < s.reach - 0.1), s.id).toBe(true);
+});
+test('every point of the rooms has a direction, or it would be drawn black', () => { for (const [m, p] of room().parts) for (let i = 0; i < p.nor.length; i += 3) if (!(Math.hypot(p.nor[i], p.nor[i + 1], p.nor[i + 2]) > 0.9)) throw new Error(`${m} ${p.pos.slice(i, i + 3)}`); });
+test('from the ramp the way in goes round the stone corner of the porch and to the middle of the inner door', () => {
+  const porch = new Swing(INNER.find(l => l.id === 'porch')!); for (const id of ['ramp', 'ramp-west'] as const) expect(Math.abs(porch.over(DOORS[id].in).along - porch.leaf.w / 2), id).toBeLessThan(0.1);
+  // Walking on against the glass goes in by the nearer door, along it or away from it does not.
+  expect(porchDoor({ x: -11, z: -12.58 }, 1)).toBe('ramp'); expect(porchDoor({ x: -8.2, z: -12.58 }, 1)).toBe('ramp-west'); expect(porchDoor({ x: -9.8, z: -12.58 }, 0.3)).toBeNull(); expect(porchDoor({ x: -9.8, z: -11 }, 1)).toBeNull(); expect(porchDoor({ x: -14, z: -12.58 }, 1)).toBeNull();
+  // The eye keeps clear of the corners, at x -11.8 and -7.74 and z -12.86.
+  for (const [id, x, k] of [['ramp', -11.8, -1], ['ramp-west', -7.74, 1]] as const) for (const from of [-11.9, -10, -7.6]) { const p = { x: from, z: -12.4 }, r = roundPier(id, p)!, o = DOORS[id].out; for (const [a, b] of [[p, r], [r, o]]) for (let t = 0; t <= 1; t += 0.05) { const q = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, dx = (q.x - x) * k, dz = q.z + 12.86; expect(Math.hypot(Math.max(0, dx), Math.max(0, dz)), `${id} ${from}`).toBeGreaterThan(0.4); } }
+  expect(roundPier('ramp', { x: -14.5, z: -13.9 })).toBeNull();
 });

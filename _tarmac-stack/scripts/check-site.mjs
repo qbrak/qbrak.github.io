@@ -9,7 +9,7 @@ const [site, shots] = process.argv.slice(2);
 if (!site || !shots) throw new Error('Usage: node scripts/check-site.mjs siteDir shotsDir');
 mkdirSync(shots, { recursive: true });
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.ico': 'image/x-icon' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.ico': 'image/x-icon' };
 const server = createServer((req, res) => {
   try {
     let file = join(site, normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)));
@@ -29,7 +29,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 const folder = join(site, 'tarmac-stack'), files = readdirSync(folder).filter(f => f.endsWith('.js')), named = new Set(), builds = JSON.parse(readFileSync(join(folder, 'builds.json'), 'utf8'));
 for (const f of files) for (const [part] of readFileSync(join(folder, f), 'utf8').matchAll(/part-[\w-]+\.js/g)) named.add(part);
 check([...named].every(f => files.includes(f)), `every part of the game is there (${named.size})`);
-check(files.every(f => f === 'sw.js' || builds.flat().includes(f)) && builds.flat().every(f => files.includes(f)), `the files are those of the last ${builds.length} builds, no more and no less`);
+check(files.every(f => ['sw.js', 'sounds.js'].includes(f) || builds.flat().includes(f)) && builds.flat().every(f => files.includes(f)), `the files are those of the last ${builds.length} builds, no more and no less`);
 check(readFileSync(join(folder, 'index.html'), 'utf8').includes(`src="${builds[0][0]}"`), 'the page loads the newest build');
 
 const browser = await chromium.launch({
@@ -67,10 +67,14 @@ try {
     const { page, context, errors } = await open('/tarmac-stack/', size, () => window.tow && !document.getElementById('load'));
     const n = await colours(page);
     check(n > 40, `game draws the ramp on ${name} (${n} colours)`);
-    await page.locator('#begin').click();
-    check(await page.locator('#job').isHidden(), `Start opens the job on ${name}`);
-    check(await page.locator('#panel').isVisible(), `controls show on ${name}`);
-    check(await page.locator('#fault').isHidden(), `no error card on ${name}`);
+    await page.locator('#play').waitFor({ timeout: 60000 });
+    await page.screenshot({ path: join(shots, `opening-${name}.png`), timeout: 120000 });
+    await page.locator('#play').click({ timeout: 60000 });
+    const playing = page.waitForFunction(() => ['opening', 'job'].every(id => document.getElementById(id).hidden) && document.getElementById('getup').checkVisibility(), null, { timeout: 120000 });
+    check(await playing.then(() => true, () => false), `Play opens the first job on ${name}`);
+    if (size.hasTouch) check(await page.locator('#steer').isVisible() && await page.locator('#drive').isVisible(), `steering and drive lever show on ${name}`);
+    const fault = await page.locator('#fault').isHidden() ? '' : await page.locator('#faultd').inputValue();
+    check(!fault, `no error card on ${name} ${fault}`);
     await page.screenshot({ path: join(shots, `game-${name}.png`), timeout: 120000 });
     await page.locator('#getup').click({ timeout: 60000 });
     await page.waitForFunction(() => window.tow.game.foot.active, null, { timeout: 60000 });

@@ -103,7 +103,7 @@ export function buildHornet(s: AircraftSpec): Hornet {
   const box = (w: number, h: number, t: number, d: number, y: number, z: number, m: THREE.Material, to: THREE.Object3D = body, lean = 0) => { const q = add(new THREE.BoxGeometry(w, h, t), m, to); q.position.copy(P(d, y, z)); q.rotation.z = lean; return q; };
   { const [a, b] = PIT, mid = (a + b) / 2; box(b - a, 0.03, 0.8, mid, 2.43, 0, black); for (const z of [-0.375, 0.375]) box(b - a, 0.52, 0.03, mid, 2.68, z, black); box(0.03, 0.5, 0.72, a + 0.02, 2.65, 0, black); box(0.03, 0.72, 0.72, b - 0.02, 2.78, 0, black); }
   for (const [d, y] of [[5.1, 2.62], [6.75, 2.72]]) {
-    box(0.42, 0.14, 0.44, d - 0.2, y, 0, tag(std('#4d5340', 0.9), 'plain')); box(0.13, 0.62, 0.42, d + 0.08, y + 0.3, 0, tag(std('#3c4138', 0.9), 'plain'), body, 0.2); box(0.17, 0.2, 0.3, d + 0.17, y + 0.64, 0, black, body, 0.2);
+    box(0.42, 0.14, 0.44, d - 0.2, y, 0, tag(std('#4d5340', 0.9), 'plain')); box(0.13, 0.62, 0.42, d + 0.08, y + 0.3, 0, tag(std('#3c4138', 0.9), 'plain'), body, 0.2); box(0.18, 0.2, 0.3, d + 0.17, y + 0.64, 0, black, body, 0.2);
     for (const z of [-0.06, 0.06]) { const r = add(new THREE.TorusGeometry(0.05, 0.011, 6, 14), tag(std('#e8c22c', 0.6), 'plain')); r.position.copy(P(d + 0.1, y + 0.78, z)); }
     box(0.3, 0.26, 0.62, d - 0.92, y + 0.18, 0, black, body, -0.25); box(0.02, 0.17, 0.2, d - 0.76, y + 0.2, 0, tag(std('#24412f', 0.3), 'plain'), body, -0.25);
   }

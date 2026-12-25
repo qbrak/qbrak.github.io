@@ -34,7 +34,7 @@ for (const e of world.drainEvents()) console.log(e);
 
 - Plane end: two pins either side of the nose gear. The bar hinges up and down. Swinging it sideways turns the nose wheel, so bar angle counts against the tow limit.
 - Tug end: ring on ring. No force passes until the clearance is used up, then the rings bear on each other to pull or push. `world.extraPlay` adds slack.
-- Gears: `world.tug.gear` is 1, 2 or 3, the same in forward and reverse. First pulls hardest and is slowest; third is the opposite. `GEARS` in `vehicles.ts` sets the ratios (estimates).
+- Gears: three forward and one reverse. `world.tug.gear` is the forward gear, 1, 2 or 3. The tug takes reverse by itself when the throttle goes negative, and `world.tug.lever` says where the lever stands. First pulls hardest and is slowest; third is the opposite, comes on softly and coasts far. `GEARS` in `vehicles.ts` sets this (estimates), and `betterGear` says when another gear suits the work. The driver moves the shift lever whenever `tug.lever` changes (`LEVER` in `render/cockpit.ts`).
 - Taildragger: the bar is a triangle fixed to both main legs, so the ring is the only pivot and the tailwheel casters.
 - Pins shear at `pinAxial` and `pinTurn`; the event's `cause` says why. Passing `maxTowAngle` raises an `oversteer` event.
 
@@ -42,7 +42,17 @@ for (const e of world.drainEvents()) console.log(e);
 
 Tow loads follow 14 CFR 25.509. The 84 kN pin is a published figure for a 737/A320 bar; bars for larger aircraft use the same share of the 25.509 load. Light-aircraft bars break at the full 25.509 load, an estimate, since no published rating was found. Tow limits have a `limitSource` when one was found, and the rest are estimates. Lengths, spans and weights mostly follow published figures. Gear positions, body profiles, tug sizes, tyre stiffness, friction and nose weight share are partly or wholly estimates.
 
-Not modelled: the bar colliding with other objects, ramp slope, wind, fuel slosh, or the bar's up-and-down motion as a force (it is drawn, not simulated).
+Not modelled: the bar colliding with other objects, wind, fuel slosh, or the bar's up-and-down motion as a force (it is drawn, not simulated).
+
+### The slope of the ramp
+
+`src/engine/apron.ts` says how the ramp lies. `SLOPED` in it is the one switch for all of it: the picture, the physics and the buttons. It is off, so the ramp is level and nothing rolls. The rest of this part is about the game with it on. By the public laser survey (USGS 3DEP, 1 m) the main ramp falls 2.2 % to the east, very evenly. In front of `east1` it falls 0.6 % east and 1.1 % away from the door, at `east2` 1.5 % and 1.6 %, eased in over 12 m outside the door. Hangar floors are level, and so are the lessons at the training computer.
+
+- Physics: `TowWorld.slope` pulls on every body (`slide` in `body.ts`). An aircraft starts to roll at 1.6 % (`START.aircraft`, an estimate): rolling drag is 1.2 % and it takes a little more to get going. A Q400 that got away on just under 1 degree (AAIB Bulletin 10/2020, G-JECK) bounds it from above, and the game matches its 70 m in about 65 s. A standing tug holds itself and what it tows.
+- Picture: jobs are worked out and drawn on flat ground, and that is the plane of the ramp. The airport and sky lean instead, and the camera with them (`Airfield.stand`). On foot it is the other way round, because walking goes by the level floors. The slope at the two hangar sites is in the physics only.
+- `lay` in `stoop.ts` joins the ramp to the level building.
+- In the game: the bar can be dropped with the brakes off, by holding the button for a second (on level ground the button waits for the brakes). With its brakes off and no tug, an aircraft that points up or down the slope rolls. Across it, it stays. If the driver does not set the brakes, the line crew chocks it after 40 m, or before it reaches a parked plane, and after 2 m in First tow.
+- Arrivals and the 737 turnaround lie on the slope too. A pilot who taxies in holds the aircraft with the brakes and gives more or less power (`climb` in `arrival.ts`), and is never taken for a runaway. A 737 that is dropped on the lane with its brakes off rolls east. The bag carts and the lavatory cart have no weight in the physics: they follow their tug and stand still without it.
 
 This is a game. Use the aircraft's own placard and manual for real towing.
 
@@ -120,11 +130,11 @@ The game stands at Billings Logan (KBIL), on the Edwards Jet Center ramps. x is 
 - `render/hangar.ts` draws the hangar round the physics walls and cuts away what blocks the camera.
 - `render/hangar-door.ts` draws the door, `engine/door.ts` is the solid one, and `game/hangar-door.ts` has its button, the advice on the panel, the crew's warning and its sound.
 - `Level.site` picks the place: `ramp`, `east1` or `east2`. Grip comes from Surface, unless the player lets the weather set it.
-- The airfield is one even slope of 0.9 %, the main runway's published figure, eased into the level work pads (`field` in `billings.ts`). It does not follow the survey: that climbs about twice as much towards the terminal, and beside a level pad it looked like a hill. The land outside `FIELD` runs back to its real height. `ground()` is the one source of heights, so anything placed with it follows.
+- The airfield is one even slope of 0.9 %, the main runway's published figure, eased into the level work pads (`field` in `billings.ts`). The survey is not used for it: that climbs about twice as much towards the terminal, and beside a level pad it looked like a hill. The land outside `FIELD` runs back to its real height. `ground()` is the one source of heights, so anything placed with it follows.
 - `render/runways.ts` has the three runways: FAA ends, widths, end heights and standard markings. The pavement is worked out in the ground's shader, the paint is one set of strips.
 - `render/infield.ts` has what lies between the pavements: how far a point is from the nearest one (`clearing`), the shape of the ditches (`dip`) and the clumps of prairie grass. `ground()` takes the ditches off its height, and the ground's shader colours the grass, greener down in a ditch. Paint and pavement lie on `drawn()`, the height of the mesh.
 - Real: ground heights outside the airfield, land colour, runways, taxiways, roads, building outlines and the tower's height.
-- Estimated: other building heights, doors, wall colours, lamps, the fuel farm, and where planes are parked. Work areas are drawn level. The terminal has 7 m concourses and a hall 3 m higher, scaled from a photo. The grass edge above the town is up to 7 m lower than life (`BRINK`) so that the town shows, and mountains past 60 km are drawn 1.6 times as tall (`LIFT`).
+- Estimated: other building heights, doors, wall colours, lamps, the fuel farm, and where planes are parked. The big hangars' work area is drawn level. The terminal has 7 m concourses and a hall 3 m higher, scaled from a photo. The grass edge above the town is up to 7 m lower than life (`BRINK`) so that the town shows, and mountains past 60 km are drawn 1.6 times as tall (`LIFT`).
 - Scenery is not in the physics: aircraft can pass through it.
 
 ## Parked planes
@@ -189,10 +199,26 @@ When the slack runs out, the engine reports a `clunk` with the speed at which th
 
 - Getting off and on is shown from outside and takes three to four seconds; a tap or a key skips it. `src/render/climb.ts` is both movements as numbers, `climb` for getting off and `board` for getting on, where he leans on the hood and the wheel before he steps up. `driver.ts` puts the body on it, and `src/walk/mount.ts` has the camera, the timing and the skip. With something parked against the open side, or with less movement asked for on the device, it is left out and the walk starts and ends as it did before.
 - `place.ts` knows what is solid, from the same aircraft patches, parked planes, buildings and hangar walls the game draws. No drawing in it.
+- `src/lobby/reception.ts` is the woman at the front desk: her lines, when she says them, and her voice. She looks up and says hello once each time you come in, by the time of day; "Say hello" at the desk gets another line. She is invented. Her body is `render/people`, baked from MakeHuman's free shapes (CC0) by `tools/people` (`cast.py` has her looks), and her voice is the computer voice Kokoro-82M (Apache 2.0, voice af_heart). Both are packed by `tools/people/embed.mjs` and loaded only near or in the lobby; without them the lobby works as before. Her chair is `HER` in `room.ts`.
 - `src/lobby` holds the rooms of the main building, loaded at the first door. `light.ts` is baked for one exact version of `room.ts`: after a change there, run `scripts/run-ts.sh tools/lobby/bake.ts`.
 - The build now splits: `dist/` has `game.js` and several `part-*.js` with a hash in the name. All of them have to be published together.
 
 `render/angle-dial.ts` shows the same angle upright around the nose wheel, in the driver view while hooked. It is a trial: it has a switch in the menu, and to remove it take out that file, `dial` in `scene.ts`, and the `dial` switch in `index.html` and `main.ts`.
+
+## The people at Jacob's
+
+Ten invented people, none modelled on anybody. `src/game/people` holds who they are (`cast.ts`), what they say (`lines.ts`), when they say it (`talk.ts`, no screen code, tested) and the radio, card quotes and meeting page (`people.ts`). `src/render/people` holds the figures: `asset.ts` fetches one, `person.ts` moves it, `poses.ts` lists the gestures, `ramp.ts` decides where they stand and keeps them out of the way of wings. The game only reports events to `People`.
+
+Each person is one mesh with one picture, so one draw and one more for the shadow, in three levels of detail (about 20,000, 5,500 and 1,200 triangles). Their files are in `public/people`, 600 to 900 KB each, fetched when a job needs them. They are baked by `tools/people` from MakeHuman's CC0 shapes: `MH=/path/to/makehuman/data/ python3 bake.py name outdir`, then `raw.py outdir name`, then `lod.mjs outdir name public/people` (needs `meshoptimizer`). `faces.webp` is a sheet of ten faces by four moods, photographed from the finished figures.
+
+### Male Dartin
+The lineman who does nothing. His name stands once, in `src/game/people/cast.ts`; everything he says is in `dartin.ts`, swear words with stars. He is invented: tall, about sixty, big grey mustache, a knitted hat two sizes too large and dirty, baggy clothes (`beanie`, `baggy` and `grime` in `tools/people/cast.py`).
+- He complains when you come in (`enter`), when you walk past his chair (`pass`), while he sits (`mutter`) and now and then over the radio while you tow (`window`). None of it stops a tow, and no line comes back before the others in its list have had a turn.
+- He sits in `DARTINS`, a chair in the line room (`src/lobby/room.ts`). `People.regular` seats him, answers when you talk to him, and shouts when you carry the sprayer in. The room's light is baked, so he has a shader of his own indoors (`inside` in `asset.ts`).
+- He slouches (`slouch` in `poses.ts`) and dozes off after nine quiet seconds (`doze`); talking wakes him. A line in `dartin.ts` can name the gesture that goes with it. `creak` in `cast.ts` is how stiffly he gets up and walks.
+- `Temper` decides when he has had enough: about 110 seconds of towing or 50 of standing still, later for the next time. Then `Ramp.send` walks him to a free place by the tug that the camera can see. He keeps clear of wings like the others. On jobs at a hangar he only uses the radio, unless he is hired.
+
+What they do out there is in three files. `render/people/yard.ts` keeps the ground: a spare tug by the wall, a truck that fuels one of the parked airplanes, its hose, and a way to walk between all of it round everything solid. `render/people/chores.ts` hands out the work: chocks, fuel, a walk round an airplane, a look at a tire, a fuel sample, a lean on the golf cart. `ramp.ts` moves them, two at work and the rest with the job, and has them leave the path of a tow up to three seconds ahead. In snow or cold they wear the `<name>-winter` files, on the same bones, and walk in short flat steps.
 
 ## Training computer
 
@@ -218,3 +244,5 @@ Try an idea on its own branch, cut from `main`:
 - When an idea is chosen for the live game, run `npm run site` and commit `../tarmac-stack/` as the last step before merging.
   The job warns while the committed game differs from the source, and on `main` it fails.
 - Patches made against the original source zip apply here with `git apply --directory=_tarmac-stack <patch>` (add `-p2` if their paths start with `a/tarmac/`).
+- Hired (menu, or the page where you meet him), he brings a chair, sits near the box and does nothing. He moves the chair if a wing comes near.
+

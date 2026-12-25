@@ -9,19 +9,19 @@ export interface Inset { who: number; x: number; y: number; w: number; h: number
 /** A window on each walker at the edge of the screen, on the side where that person stands. */
 export class Signs {
   private box = document.getElementById('signs')!; private tags = [0, 1].map(() => { const d = document.createElement('div'), text = document.createElement('span'); d.append(text); this.box.append(d); return { d, text, was: '', size: 1 }; });
-  private spot = { /** How far the right window moves up for the door button. */ lift: 0, bottom: 0, left: 0, right: 0, w: 0, h: 0 }; private measured = -1e9; private first = 0;
+  private spot = { /** How much higher the right window sits, above the gear and the brake. */ lift: 0, bottom: 0, left: 0, right: 0, w: 0, h: 0 }; private measured = -1e9; private first = 0;
   show(on: boolean) { this.box.hidden = !on; }
   /** The bottom corners of the part of the picture that no control covers. */
   private measure() {
-    const r = (id: string) => document.getElementById(id)!.getBoundingClientRect(), glance = r('glance'), tools = r('tools'), acts = r('acts');
+    const r = (id: string) => document.getElementById(id)!.getBoundingClientRect(), mid = r('mid'), acts = r('left');
     // A phone held sideways and a computer keep their controls in the two bottom corners. Everything else has them right across.
     const corners = Math.max(acts.right, r('steer').right) < innerWidth / 2;
     if (corners) {
-      const across = glance.width > 0 && glance.left < innerWidth / 2, right = ['gears', 'brake', 'glance', 'keys'].map(r).filter(q => q.width && q.left > innerWidth / 2).map(q => q.left);
-      const w = innerHeight > 560 ? 112 : 88; this.spot = { lift: 0, bottom: (across ? glance.top : innerHeight - 8) - 28, left: Math.max(acts.right, r('steer').right, r('gears').left < innerWidth / 2 ? r('gears').right : 0) + 12, right: Math.min(innerWidth, ...right) - 12, w, h: Math.round(w * 1.34) }; return;
+      const right = ['gear', 'brake', 'keys'].map(r).filter(q => q.width && q.left > innerWidth / 2).map(q => q.left);
+      const w = innerHeight > 560 ? 112 : 88; this.spot = { lift: 0, bottom: innerHeight - 40, left: Math.max(acts.right, r('steer').right) + 12, right: Math.min(innerWidth, ...right) - 12, w, h: Math.round(w * 1.34) }; return;
     }
-    const low = Math.min(r('gears').top, glance.height ? glance.top : 1e4, r('brake').top || 1e4), w = innerWidth < 360 ? 62 : innerWidth > 700 ? 104 : 74;
-    const door = r('door'); this.spot = { lift: door.height && door.right > innerWidth - 40 ? Math.max(0, low - 6 - door.top) : 0, bottom: low - 34, left: 10, right: innerWidth - 10, w, h: Math.min(w * 1.36, low - tools.bottom - 60) };
+    const low = acts.top, w = innerWidth < 360 ? 62 : innerWidth > 700 ? 104 : 74;
+    this.spot = { lift: low - r('gear').top, bottom: low - 34, left: 10, right: innerWidth - 10, w, h: Math.min(w * 1.36, low - mid.top - 190) };
   }
   draw(ws: readonly Walker[], scene: TowScene, on: boolean): Inset[] {
     const now = performance.now(); if (now - this.measured > 400) { this.measured = now; this.measure(); } const s = this.spot, out: Inset[] = []; if (!on) { this.box.hidden = true; return out; } this.box.hidden = false;

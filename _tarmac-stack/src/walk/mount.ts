@@ -25,7 +25,7 @@ export class Mount {
   /** Where the driver steps down, or with `on` where he stands to get on, or null when something is in the way there, or when the player has asked for less movement. */
   spot(on = false): P | null { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null; const s = on ? this.host.scene.mounting : STAND, p = this.beside(s.x + 0.1, s.z); return free(p, this.solid(false)) ? p : null; }
   /** Off the tug, and then `then`. False when it cannot be shown. */
-  off(then: (at: P) => void) { const p = this.spot(); if (!p) return false; const c = this.host.scene.camera, d = V(0, 0, 0.5).unproject(c).sub(c.position).normalize(); /* Straight down there is hardly a heading to read, so there it is the camera's own. */ if (d.y < -0.9) c.getWorldDirection(d); this.begin(1, { eye: c.position.clone(), yaw: Math.atan2(-d.z, d.x), pitch: Math.asin(d.y), fov: c.fov }, () => then(p)); return true; }
+  off(then: (at: P) => void) { const p = this.spot(); if (!p) return false; this.host.scene.setWalk(true); const c = this.host.scene.camera, d = V(0, 0, 0.5).unproject(c).sub(c.position).normalize(); /* Straight down there is hardly a heading to read, so there it is the camera's own. */ if (d.y < -0.9) c.getWorldDirection(d); this.begin(1, { eye: c.position.clone(), yaw: Math.atan2(-d.z, d.x), pitch: Math.asin(d.y), fov: c.fov }, () => then(p)); return true; }
   /** Back on, starting from the walker's eyes, or from the shot itself. */
   on(from: Shot | null) { this.begin(-1, from, null); }
   private begin(dir: 1 | -1, from: Shot | null, then: (() => void) | null) {

@@ -9,7 +9,7 @@ import { EngineVoice, type EngineSound } from './engine-sound.ts';
  */
 export class Sound {
   private c: AudioContext | null = null; private out: GainNode | null = null; private motor: EngineVoice | null = null; private lastBeep = 0; private level = 0.5;
-  private tyres!: GainNode; private brakes!: GainNode;
+  private tyres!: GainNode; private brakes!: GainNode; private edge!: GainNode; private snow!: GainNode;
   /** Browsers before Safari 16.4 need a playing media element to get past the silent switch. */ private keeper: HTMLAudioElement | null = null;
   /** Loudness from the menu, 0 to 1. */
   get volume() { return this.level; } set volume(v: number) { this.level = v; if (this.c && this.out) this.out.gain.setTargetAtTime(v, this.c.currentTime, 0.03); }
@@ -42,7 +42,7 @@ export class Sound {
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.connect(c.destination); this.out = gain(this.level, lim);
     this.motor = new EngineVoice(c, this.out);
     const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const hiss = c.createBufferSource(); hiss.buffer = noise; hiss.loop = true; this.tyres = gain(0, this.out); this.brakes = gain(0, this.out); hiss.connect(filter('bandpass', 520, 0.6, this.tyres)); hiss.connect(filter('bandpass', 2600, 5, this.brakes)); hiss.start();
+    const hiss = c.createBufferSource(); hiss.buffer = noise; hiss.loop = true; this.tyres = gain(0, this.out); this.brakes = gain(0, this.out); hiss.connect(filter('bandpass', 520, 0.6, this.tyres)); hiss.connect(filter('bandpass', 2600, 5, this.brakes)); this.edge = gain(0, this.out); hiss.connect(filter('bandpass', 1350, 1.6, this.edge)); this.snow = gain(0, this.out); hiss.connect(filter('lowpass', 420, 0.7, this.snow)); hiss.start();
     this.outside = new WeatherSound(c, this.out!);
   }
   private outside: WeatherSound | null = null;
@@ -55,6 +55,8 @@ export class Sound {
     this.motor!.set(engine, rpm, load, run);
     set(this.tyres.gain, run ? Math.min(0.12, v * 0.045) : 0); set(this.brakes.gain, run && v > 0.08 ? Math.min(0.2, brake * 0.3) * Math.min(1, v * 1.2) : 0, 0.06);
   }
+  /** Snow under the wheels and against the blade: `scrape` is the bare edge on hard ground, `full` the heap that is pushed, both 0 to 1. */
+  plow(speed: number, scrape: number, full: number) { if (!this.c) return; const t = this.c.currentTime, v = Math.min(1, Math.abs(speed) / 4); this.edge.gain.setTargetAtTime(scrape * 0.09, t, 0.08); this.snow.gain.setTargetAtTime(v * (0.05 + 0.3 * full), t, 0.15); }
   private hit(freq: number, len: number, vol: number, type: OscillatorType = 'triangle') { if (!this.c || !this.live) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len); o.connect(g).connect(this.out!); o.start(t); o.stop(t + len); }
   clunk(v: number) { const k = Math.min(1, v * 2.5); this.hit(190, 0.12, 0.08 + 0.3 * k, 'square'); this.hit(1250, 0.2, 0.05 + 0.1 * k); }
   private rang = { t: -9, v: 0 }; private grit: AudioBuffer | null = null;
@@ -72,6 +74,8 @@ export class Sound {
   /** One cough of a tired engine. */ cough() { this.hit(95 + Math.random() * 40, 0.16, 0.3, 'square'); this.hit(430 + Math.random() * 160, 0.1, 0.16, 'sawtooth'); }
   /** It gives up: three sinking thumps and a sigh. */ dies() { [0, 170, 380].forEach((t, i) => setTimeout(() => this.hit(300 - i * 70, 0.2, 0.26 - i * 0.05, 'sawtooth'), t)); setTimeout(() => this.hit(620, 0.7, 0.09), 620); }
   /** The starter turning it over. */ crank() { for (let i = 0; i < 6; i++) setTimeout(() => this.hit(210 + (i % 2) * 60, 0.12, 0.2, 'sawtooth'), i * 170); }
+  /** A radio opening or closing: a short scratch of noise. */
+  squelch(open = true) { if (!this.c) return; const c = this.c, t = c.currentTime, n = Math.round(c.sampleRate * (open ? 0.07 : 0.13)), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (open ? 1 : 1 - i / n); const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = 2100; f.Q.value = 0.8; g.gain.value = 0.11; s.connect(f).connect(g).connect(this.out!); s.start(t); if (open) this.hit(1320, 0.05, 0.035, 'sine'); }
   /** A referee's whistle: two close tones that beat, chopped by the pea inside. Long means stop, short means you are still rolling. */
   whistle(long: boolean) {
     if (!this.c) return; const c = this.c, t = c.currentTime, len = long ? 0.75 : 0.18, g = c.createGain(), pea = c.createOscillator(), depth = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.1, t + 0.02); g.gain.setValueAtTime(0.1, t + len - 0.05); g.gain.linearRampToValueAtTime(0.0001, t + len);

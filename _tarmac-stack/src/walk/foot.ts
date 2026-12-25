@@ -20,10 +20,13 @@ export class Foot {
   /** Called every frame while driving. Standing for half a second brings the button up, so it does not flash by between two moves. */
   watch(ms: number) { const dt = Math.min(200, ms - this.last); this.last = ms; this.still = this.can ? this.still + dt : 0; this.show(this.still > 500 || this.busy); }
   private show(on: boolean) { if (on === this.shown) return; this.shown = on; this.button.hidden = !on; }
+  /** Begin on foot somewhere else than at the tug, for somebody who came to look around. */
+  async visit(at: { x: number; z: number }, yaw: number, say: string) { await this.fetch(); const w = this.walk!; w.start(at); w.place(at, yaw, 0.02); w.tell(say, 6); }
+  private async fetch() { if (this.walk) return; const { together } = await import('./together.ts'); ({ walk: this.walk, mount: this.mount } = together(this.host)); }
   /** Fetch the walk and go. */
   async start() {
     if (this.busy || this.active) return; this.busy = true; const was = this.button.textContent; const slow = setTimeout(() => { this.button.textContent = 'One moment'; }, 250);
-    try { if (!this.walk) { const { together } = await import('./together.ts'); ({ walk: this.walk, mount: this.mount } = together(this.host)); } if (this.can) { const w = this.walk; if (!this.mount!.off(at => w.start(at))) w.start(); } }
+    try { await this.fetch(); if (this.can) { const w = this.walk!; if (!this.mount!.off(at => w.start(at))) w.start(); } }
     catch (e) { console.warn(e); this.say('That part of the game did not load. Check the connection and try again, or reload the page: your place is kept.'); } finally { clearTimeout(slow); this.button.textContent = was; this.busy = false; this.still = 0; this.show(false); }
   }
 }
