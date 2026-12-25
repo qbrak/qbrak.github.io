@@ -1,33 +1,36 @@
-import { AIR, type Air, type Kind, type Season, type V3 } from './air.ts';
+import { AIR, EXTRAS, type Air, type Kind, type Season, type V3 } from './air.ts';
+import { gloom, through } from './cloud.ts';
 
 /**
  * The clock, the calendar and the weather of Billings, Montana (45.81 N, 108.54 W). No drawing code. Once a frame it moves
  * `AIR` on. Sun and moon stand where they really do for the date. Weather follows the months: monthly temperatures are the
  * 1991-2020 normals of the airport, wind and snow follow its climate summary, and how often each kind comes is a game choice
- * shaped on those (thunderstorms on summer afternoons, most snow in late winter and spring, smoke in August).
+ * shaped on those (thunderstorms on summer afternoons, most snow in late winter and spring, smoke in August, blowing dust in the dry months).
  */
 const LAT = 45.8077 * Math.PI / 180, LON = -108.5428, R = Math.PI / 180;
 /** Mean high and low by month, Celsius, and mean wind, m/s. */
 const HIGH = [2.8, 2.8, 9.8, 13.9, 19.2, 25.7, 31.5, 29.9, 23.8, 14.7, 8.1, 1.7], LOW = [-7.1, -7.9, -2.5, 1.6, 6.7, 11.7, 15.7, 14.3, 9.5, 2.9, -2.7, -7.5], WIND = [5.8, 5.4, 4.9, 4.9, 4.9, 4.5, 4, 4, 4.5, 4.9, 5.4, 5.8];
 export const SEASONS: Record<Season, number> = { winter: 20, spring: 135, summer: 200, autumn: 281 };
-interface Sky { cover: number; dark: number; rain: number; snow: number; sight: number; smoke: number; /** Wind on top of the month's own, and how much it gusts. */ blow: number; gusty: number; /** Where it comes from, degrees from north. */ from: number; /** Degrees taken off, or a ceiling on the temperature. */ cool: number; max?: number }
+/** `depth`, `base` and `tall` are the clouds' optical depth, the height of their base, and the depth of the layer that the fog, rain or snow under them fills, in metres. How dark they are, the sun, the stars and the glow at night all follow from these. */
+interface Sky { cover: number; depth: number; base: number; tall: number; rain: number; snow: number; sight: number; smoke: number; dust?: number; /** Wind on top of the month's own, and how much it gusts. */ blow: number; gusty: number; /** Where it comes from, degrees from north. */ from: number; /** Degrees taken off, or a ceiling on the temperature. */ cool: number; max?: number }
 const SKIES: Record<Kind, Sky> = {
-  clear: { cover: 0.06, dark: 0, rain: 0, snow: 0, sight: 90000, smoke: 0, blow: -1, gusty: 0.2, from: 245, cool: 0 },
-  fair: { cover: 0.54, dark: 0, rain: 0, snow: 0, sight: 90000, smoke: 0, blow: 0.5, gusty: 0.35, from: 245, cool: 0 },
-  overcast: { cover: 0.86, dark: 0.3, rain: 0, snow: 0, sight: 45000, smoke: 0, blow: 0, gusty: 0.25, from: 280, cool: 3 },
-  rain: { cover: 0.97, dark: 0.5, rain: 0.42, snow: 0, sight: 9000, smoke: 0, blow: 1, gusty: 0.3, from: 290, cool: 7 },
-  storm: { cover: 1, dark: 0.95, rain: 1, snow: 0, sight: 4200, smoke: 0, blow: 9, gusty: 0.6, from: 262, cool: 11 },
-  fog: { cover: 0.75, dark: 0.12, rain: 0, snow: 0, sight: 170, smoke: 0, blow: -4, gusty: 0.05, from: 50, cool: 6, max: 5 },
-  flurries: { cover: 0.84, dark: 0.22, rain: 0, snow: 0.2, sight: 12000, smoke: 0, blow: 0.5, gusty: 0.4, from: 330, cool: 6, max: -1 },
-  snow: { cover: 1, dark: 0.34, rain: 0, snow: 0.62, sight: 1300, smoke: 0, blow: 0, gusty: 0.25, from: 25, cool: 8, max: -2 },
-  blizzard: { cover: 1, dark: 0.45, rain: 0, snow: 1, sight: 170, smoke: 0, blow: 12, gusty: 0.4, from: 345, cool: 14, max: -9 },
-  smoke: { cover: 0.12, dark: 0, rain: 0, snow: 0, sight: 7000, smoke: 0.85, blow: -1.5, gusty: 0.1, from: 270, cool: 1 },
+  clear: { cover: 0.06, depth: 2, base: 6000, tall: 0, rain: 0, snow: 0, sight: 90000, smoke: 0, blow: -1, gusty: 0.2, from: 245, cool: 0 },
+  fair: { cover: 0.54, depth: 7, base: 1800, tall: 0, rain: 0, snow: 0, sight: 90000, smoke: 0, blow: 0.5, gusty: 0.35, from: 245, cool: 0 },
+  overcast: { cover: 0.92, depth: 15, base: 1300, tall: 0, rain: 0, snow: 0, sight: 45000, smoke: 0, blow: 0, gusty: 0.25, from: 280, cool: 3 },
+  rain: { cover: 0.98, depth: 35, base: 900, tall: 1000, rain: 0.42, snow: 0, sight: 9000, smoke: 0, blow: 1, gusty: 0.3, from: 290, cool: 7 },
+  storm: { cover: 1, depth: 150, base: 1000, tall: 1200, rain: 1, snow: 0, sight: 4200, smoke: 0, blow: 9, gusty: 0.6, from: 262, cool: 11 },
+  fog: { cover: 0.8, depth: 5, base: 900, tall: 250, rain: 0, snow: 0, sight: 170, smoke: 0, blow: -4, gusty: 0.05, from: 50, cool: 6, max: 5 },
+  flurries: { cover: 0.9, depth: 8, base: 1200, tall: 900, rain: 0, snow: 0.2, sight: 12000, smoke: 0, blow: 0.5, gusty: 0.4, from: 330, cool: 6, max: -1 },
+  snow: { cover: 1, depth: 16, base: 700, tall: 1200, rain: 0, snow: 0.62, sight: 1300, smoke: 0, blow: 0, gusty: 0.25, from: 25, cool: 8, max: -2 },
+  blizzard: { cover: 1, depth: 26, base: 500, tall: 300, rain: 0, snow: 1, sight: 170, smoke: 0, blow: 12, gusty: 0.4, from: 345, cool: 14, max: -9 },
+  smoke: { cover: 0.12, depth: 2, base: 6000, tall: 0, rain: 0, snow: 0, sight: 4200, smoke: 0.9, blow: -1.5, gusty: 0.1, from: 270, cool: 1 },
+  dust: { cover: 0.2, depth: 2, base: 3000, tall: 0, rain: 0, snow: 0, sight: 480, smoke: 0, dust: 0.9, blow: 9, gusty: 0.5, from: 250, cool: 1 },
 };
 /** How often each kind follows, by month. */
 const ODDS: Partial<Record<Kind, number[]>> = {
   clear: [3, 3, 3, 3, 3, 4, 7, 6, 5, 4, 3, 3], fair: [4, 4, 4, 5, 6, 7, 7, 6, 5, 5, 4, 4], overcast: [3, 3, 3, 3, 3, 1.5, 0.5, 0.7, 1.5, 2.5, 3, 3],
   rain: [0, 0, 0.6, 2, 3.4, 2, 0.8, 0.9, 1.7, 1.6, 0.4, 0], storm: [0, 0, 0, 0.4, 2, 4, 4.5, 3.5, 1.2, 0.1, 0, 0], fog: [0.7, 0.6, 0.5, 0.3, 0.2, 0.05, 0, 0, 0.2, 0.4, 0.7, 0.7],
-  flurries: [3, 2.6, 2.4, 1, 0.1, 0, 0, 0, 0.1, 0.7, 2, 2.8], snow: [2.2, 1.7, 2.3, 1.7, 0.3, 0, 0, 0, 0.2, 0.8, 1.6, 2], blizzard: [0.7, 0.6, 0.4, 0.15, 0, 0, 0, 0, 0, 0.05, 0.3, 0.6], smoke: [0, 0, 0, 0, 0, 0.1, 1, 2, 1, 0.1, 0, 0],
+  flurries: [3, 2.6, 2.4, 1, 0.1, 0, 0, 0, 0.1, 0.7, 2, 2.8], snow: [2.2, 1.7, 2.3, 1.7, 0.3, 0, 0, 0, 0.2, 0.8, 1.6, 2], blizzard: [0.7, 0.6, 0.4, 0.15, 0, 0, 0, 0, 0, 0.05, 0.3, 0.6], smoke: [0, 0, 0, 0, 0, 0.1, 1, 2, 1, 0.1, 0, 0], dust: [0, 0, 0.2, 0.5, 0.4, 0.4, 0.5, 0.6, 0.5, 0.3, 0, 0],
 };
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const ease = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -82,7 +85,7 @@ export class Weather {
   /** Rain is giving way to open sky under a low sun. It takes its time then, for that is when it is worth looking up. */
   private get clearing() { return this.rolling && this.was.rain > 0 && this.next.cover < 0.7 && this.air.sunAlt > 0 && this.air.sunAlt < 32; }
   private pass() { this.was = this.next; this.rolling = false; this.air.front = 20; this.air.kind = this.then; this.left = this.hold(this.then); }
-  private hold(k: Kind) { return ({ clear: 130, fair: 140, storm: 75, blizzard: 80 } as Partial<Record<Kind, number>>)[k] ?? 100; }
+  private hold(k: Kind) { return ({ clear: 130, fair: 140, storm: 75, blizzard: 80, dust: 55 } as Partial<Record<Kind, number>>)[k] ?? 100; }
   /** Turn the calendar to a season and keep the hour. The weather stays if it can happen then. */
   season(s: Season) { this.air.day = SEASONS[s]; const m = this.month, k = this.air.kind; this.jump((ODDS[k]?.[m] ?? 0) > 0.09 ? k : s === 'winter' ? 'clear' : 'fair'); }
   /** Minutes on the clock until it is dark, or null when it is dark already or still before noon. */
@@ -92,7 +95,7 @@ export class Weather {
   private get month() { return Math.min(11, Math.floor((this.air.day - 1) / 30.42)); }
   /** What may come after the present weather, by month and hour. */
   pick(roll = Math.random()): Kind {
-    const h = this.air.hour, m = this.month, now = this.then, list = (Object.keys(ODDS) as Kind[]).map(k => { let w = ODDS[k]![m]; if (k === now) w = 0; if (k === 'storm') w *= 0.15 + 1.5 * spell(h, 12, 15, 20, 23.5); if (k === 'fog') w *= h < 10 || h > 22 ? 3 : 0.1; if (now === 'storm' && k === 'fair') w *= 5; if (now === 'snow' && k === 'clear') w *= 2; if (k === 'blizzard' && now !== 'snow' && now !== 'overcast') w *= 0.3; return [k, w] as const; });
+    const h = this.air.hour, m = this.month, now = this.then, list = (Object.keys(ODDS) as Kind[]).map(k => { let w = ODDS[k]![m]; if (k === now) w = 0; if (k === 'storm') w *= 0.15 + 1.5 * spell(h, 12, 15, 20, 23.5); if (k === 'fog') w *= h < 10 || h > 22 ? 3 : 0.1; if (now === 'storm' && k === 'fair') w *= 5; if (now === 'snow' && k === 'clear') w *= 2; if (k === 'dust') w *= !EXTRAS.dust || this.air.wet > 0.2 || this.air.snowLand > 0.1 ? 0 : h > 10 && h < 21 ? 1.4 : 0.3; if (k === 'blizzard' && now !== 'snow' && now !== 'overcast') w *= 0.3; return [k, w] as const; });
     let r = roll * list.reduce((s, q) => s + q[1], 0); for (const [k, w] of list) { r -= w; if (r <= 0 && w > 0) return k; } return 'fair';
   }
   private heat(s: Sky) { const a = this.air, t = 0.5 - 0.5 * Math.cos((((a.hour - 5) % 24 + 24) % 24 < 11 ? ((a.hour - 5 + 24) % 24) / 11 : 1 - ((a.hour - 16 + 24) % 24) / 13) * Math.PI), c = mix(monthly(LOW, a.day), monthly(HIGH, a.day), t) - s.cool; return s.max === undefined ? c : Math.min(c, s.max); }
@@ -103,20 +106,24 @@ export class Weather {
     // Each night turns the calendar on ten days, so a long game sees the year go round.
     if (a.hour >= 24) { a.hour -= 24; a.day = (a.day + 9) % 365 + 1; } a.season = seasonOf(a.day);
     if (this.rolling) { a.front -= dt * 38 / this.roll * (this.clearing && a.front < 5 && a.front > -11 ? 0.45 : 1); if (a.front <= -18) this.pass(); } else if (this.auto && !held) { this.left -= dt; if (this.left <= 0) this.bring(this.pick(), 42 + Math.random() * 22); }
-    const w = this.was, n = this.next, here = this.rolling ? 1 - ease(-2.5, 2.5, a.front) : 0, late = this.rolling ? 1 - ease(-7, -0.5, a.front) : 0, to = (k: 'sight' | 'smoke' | 'blow' | 'gusty' | 'cool') => mix(w[k], n[k], here);
-    a.clearing = this.rolling && w.rain > 0 && n.cover < 0.7 ? 1 : 0; a.kind = here > 0.5 ? this.then : a.kind; a.cover = w.cover; a.dark = w.dark; a.coverIn = this.rolling ? n.cover : w.cover; a.darkIn = this.rolling ? n.dark : w.dark;
+    const w = this.was, n = this.next, here = this.rolling ? 1 - ease(-2.5, 2.5, a.front) : 0, /* Rain and snow start after their cloud has come over, and stop before it has gone. */ stops = Math.max(w.rain, w.snow) > Math.max(n.rain, n.snow) && n.cover < 0.7, late = this.rolling ? stops ? 1 - ease(1, 6, a.front) : 1 - ease(-7, -0.5, a.front) : 0, to = (k: 'sight' | 'smoke' | 'blow' | 'gusty' | 'cool') => mix(w[k], n[k], here);
+    a.clearing = this.rolling && w.rain > 0 && n.cover < 0.7 ? 1 : 0; a.kind = here > 0.5 ? this.then : a.kind; { const o = this.rolling ? n : w; a.cover = w.cover; a.depth = w.depth; a.base = w.base; a.dark = gloom(w.cover, w.depth); a.coverIn = o.cover; a.depthIn = o.depth; a.baseIn = o.base; a.darkIn = gloom(o.cover, o.depth); }
     // Showers come and go a little within the hour.
-    const lull = 0.82 + 0.18 * wander(this.t * 0.11); a.rain = mix(w.rain, n.rain, late) * lull; a.snow = mix(w.snow, n.snow, late) * lull; a.smoke = to('smoke');
+    const lull = 0.82 + 0.18 * wander(this.t * 0.11); a.rain = mix(w.rain, n.rain, late) * lull; a.snow = mix(w.snow, n.snow, late) * lull; a.smoke = to('smoke'); a.smokeIn = EXTRAS.plume ? this.rolling ? n.smoke : w.smoke : a.smoke; a.dustIn = this.rolling ? n.dust ?? 0 : w.dust ?? 0;
+    // The cold wind that runs ahead of a summer storm lifts dust off dry fields. The first rain lays it again.
+    a.outflow = EXTRAS.dust && this.rolling && this.then === 'storm' ? ease(12, 20, a.temp) * (1 - ease(0.1, 0.4, a.wet)) * (1 - ease(0.02, 0.2, a.snowLand)) : 0; a.dust = Math.max(mix(w.dust ?? 0, n.dust ?? 0, here), a.outflow * 0.55 * Math.exp(-(((a.front - 0.6) / 1.5) ** 2)));
     // Thick fog and blowing snow take the whole change to close in or lift. As they lift, sight grows slowly at first.
-    { const lift = this.rolling ? 1 - ease(-17, 12, a.front) : 0, slow = Math.min(w.sight, n.sight) < 1000; a.sight = Math.exp(mix(Math.log(Math.min(w.sight, slow ? 30000 : 1e6)), Math.log(Math.min(n.sight, slow ? 30000 : 1e6)), slow ? lift : late)); }
+    { const lift = this.rolling ? 1 - ease(-17, 12, a.front) : 0, slow = Math.min(w.sight, n.sight) < 1000; a.sight = Math.exp(mix(Math.log(Math.min(w.sight, slow ? 30000 : 1e6)), Math.log(Math.min(n.sight, slow ? 30000 : 1e6)), slow ? (n.dust || w.dust ? here : lift) : late)); if (a.outflow && a.dust > 0.02) a.sight = Math.min(a.sight, Math.exp(mix(Math.log(30000), Math.log(900), Math.min(1, a.dust / 0.5)))); }
     // Wind: the month's own, the weather's own, and a gust front that runs ahead of a storm.
     const push = this.rolling && this.then === 'storm' ? 7 * Math.exp(-(((a.front - 2.5) / 2.2) ** 2)) : 0; a.wind = Math.max(0.4, monthly(WIND, a.day) * 0.75 + to('blow') + push); a.gust = Math.max(0, a.wind * (1 + to('gusty') * wander(this.t * 0.55) + to('gusty') * 0.35 * wander(this.t * 1.9 + 9)));
     const fw = aim(w.from + 14 * wander(this.t * 0.05), 0), fn = aim(n.from + 14 * wander(this.t * 0.05), 0), bx = mix(fw.x, fn.x, here), bz = mix(fw.z, fn.z, here), bl = Math.hypot(bx, bz) || 1; a.windX = -bx / bl * a.gust; a.windZ = -bz / bl * a.gust;
     { const goal = mix(this.heat(w), this.heat(n), here); a.temp += (goal - a.temp) * (dt ? 1 - Math.exp(-dt * 0.12) : 1); }
     // Sun and moon.
     const b = bodies(a.day, a.hour); a.sun = b.sun; a.moon = b.moon; a.sunAlt = b.sun.alt; a.moonLit = b.lit;
-    const over = mix(w.cover, n.cover, here), thick = mix(w.dark, n.dark, here), shade = ease(0.15, 0.35, over) * (1 - ease(0.72, 0.96, over)) * ease(0.1, 0.55, wander(this.t * 0.045) * 0.5 + 0.5 - (0.7 - Math.min(over, 0.75))) * 0.55; a.through = clamp(1 - ease(0.55, 0.95, over)) * (1 - shade) * (1 - a.smoke * 0.45) * (1 - ease(6000, 600, a.sight) * 0.95);
+    const over = mix(w.cover, n.cover, here), thick = mix(a.dark, a.darkIn, here); /* Three depths make the distance at which nothing is left to see. */ a.veil = 3 / a.sight * mix(w.tall, n.tall, late); { /* The edge of a cloud's shadow takes a second or two to cross the ramp. */ const goal = through(a.sunAlt < -5.5 ? a.moon : a.sun, true); a.through += (goal - a.through) * (dt ? 1 - Math.exp(-dt * 1.3) : 1); }
     a.lamps = Math.max(ease(4, -2.5, a.sunAlt), ease(0.6, 0.9, thick) * 0.85, ease(900, 250, a.sight) * 0.8);
+    // On still, dry mornings mist lies in the Yellowstone valley until the sun has warmed it, thicker on some days than on others.
+    a.valley = EXTRAS.mist && a.sun.x < 0 ? ease(-9, -3, a.sunAlt) * (1 - ease(7, 17, a.sunAlt)) * (0.45 + 0.55 * ((a.day * 0.618) % 1)) * (1 - ease(0.6, 0.85, over)) * (1 - ease(0.1, 0.5, Math.max(a.rain, a.snow, a.dust, a.smoke))) * (1 - ease(7, 11, a.wind)) : 0;
     this.ground(dt); this.storm(dt, here);
     // The light that throws shadows: the sun until it is well down, then the moon.
     const night = a.sunAlt < -5.5, src = night ? a.moon : a.sun, low = Math.sin(7 * R), y = Math.max(low, src.y), f = Math.hypot(src.x, src.z) || 1, q = Math.sqrt(1 - y * y) / f; a.light = { x: src.x * q, y, z: src.z * q };

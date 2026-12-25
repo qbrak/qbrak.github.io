@@ -15,18 +15,23 @@ import { buildHornet, CANOPY_OPEN } from './hornet-mesh.ts';
 
 export { cyl, std, metal, dark, rubber, wheel };
 
+/** Paint worked out elsewhere, for the planes that are parked on the ramp. */
+export interface Coat {
+  look: Look; /** Paints the body instead of the look's belly line and stripes: `X` and `row` give the place on the picture for metres aft of the nose and for the angle round the body. */ body(g: CanvasRenderingContext2D, X: (d: number) => number, row: (a: number) => number, H: number): void;
+  /** Picture of the fin, or of both halves of a V-tail: chord across and root at the bottom, in this share of its width. */ fin: THREE.Texture; share: number; /** Glass with something behind it, such as sun shades. */ glass?: THREE.Material;
+}
 /** Paint on the body: colours only. Glass, doors and windows are shapes of their own. */
-function livery(s: AircraftSpec, look: Look, skin: Skin) {
+function livery(s: AircraftSpec, look: Look, skin: Skin, coat?: Coat) {
   const W = 2048, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, col = W / s.length;
   g.fillStyle = look.base; g.fillRect(0, 0, W, H);
   // Column by column. Angles run up the canvas from the right side at 0, over the top at H/4, to the keel at 3H/4.
   const row = (a: number) => (a / (2 * Math.PI)) * H, strip = (x: number, a0: number, a1: number, fill: string) => { g.fillStyle = fill; for (const k of [-1, 0, 1]) g.fillRect(x, row(a0) + k * H, 1.5, row(a1) - row(a0)); };
   const belly = look.bellyLine ?? { y: s.fuselage.centreY - s.fuselage.height * 0.36, from: s.length * 0.05, full: s.length * 0.16 };
   const stripes = look.stripes ?? [{ color: look.stripe, from: s.length * 0.07, to: s.length * 0.95, y: [s.fuselage.centreY - s.fuselage.height * 0.13, s.fuselage.centreY + s.fuselage.height * 0.12], h: [0.03 * s.fuselage.height, 0.05 * s.fuselage.height], ease: 2.4 }];
-  for (let x = 0; x < W; x++) {
+  coat?.body(g, d => d * col, row, H); for (let x = 0; x < W; x++) {
     const d = (x + 0.5) / col, r = skin.at(d), side = (y0: number, y1: number, fill: string) => { const a = ringAngle(r, y0), b = ringAngle(r, y1); if (b > a) { strip(x, a, b, fill); strip(x, Math.PI - b, Math.PI - a, fill); } };
-    if (d > belly.from && d < (belly.to ?? s.length)) { const t = Math.min(1, (d - belly.from) / (belly.full - belly.from)), low = r.y - r.ry, y = low + (belly.y - low) * Math.sqrt(1 - (1 - t) ** 2); if (y > low) { const a = ringAngle(r, y); strip(x, -Math.PI - a, a, look.belly); } }
-    for (const q of stripes) if (d >= q.from && d <= q.to) { const t = (d - q.from) / (q.to - q.from), y = q.y[0] + (q.y[1] - q.y[0]) * t ** (q.ease ?? 1), h = (q.h[0] + (q.h[1] - q.h[0]) * t) / 2 * (q.from > 0.25 ? Math.min(1, (d - q.from) / 0.7) ** 0.7 : 1); /* It starts as a point. */ side(y - h, y + h, q.color); }
+    if (!coat && d > belly.from && d < (belly.to ?? s.length)) { const t = Math.min(1, (d - belly.from) / (belly.full - belly.from)), low = r.y - r.ry, y = low + (belly.y - low) * Math.sqrt(1 - (1 - t) ** 2); if (y > low) { const a = ringAngle(r, y); strip(x, -Math.PI - a, a, look.belly); } }
+    if (!coat) for (const q of stripes) if (d >= q.from && d <= q.to) { const t = (d - q.from) / (q.to - q.from), y = q.y[0] + (q.y[1] - q.y[0]) * t ** (q.ease ?? 1), h = (q.h[0] + (q.h[1] - q.h[0]) * t) / 2 * (q.from > 0.25 ? Math.min(1, (d - q.from) / 0.7) ** 0.7 : 1); /* It starts as a point. */ side(y - h, y + h, q.color); }
     if (look.glare && d >= look.glare.from && d <= look.glare.to) { const a = skin.angle([d, look.glare.w / 2, 'top']); strip(x, a, Math.PI - a, look.glare.color ?? '#23262a'); }
     if (look.radome && d <= look.radome.to) strip(x, 0, 2 * Math.PI, look.radome.color);
   }
@@ -47,7 +52,7 @@ function livery(s: AircraftSpec, look: Look, skin: Skin) {
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.anisotropy = 8; t.onUpdate = () => { c.width = c.height = 1; }; /* On the graphics chip now, so the canvas gives its memory back. */ return t;
 }
-function fuselage(s: AircraftSpec, look: Look, skin: Skin) {
+function fuselage(s: AircraftSpec, look: Look, skin: Skin, coat?: Coat) {
   // A few rings ahead of the first one round off the tip.
   const tip = skin.rings[0], bulb = Math.min(tip.ry, tip.rz) * 0.45, rings = [...[80, 60, 40, 20].map(q => ({ ...tip, x: tip.x + bulb * Math.sin(rad(q)), ry: tip.ry * Math.cos(rad(q)), rz: tip.rz * Math.cos(rad(q)) })), ...skin.rings], seg = 40, pos: number[] = [], uv: number[] = [], idx: number[] = [], m = seg + 1, nx = noseX(s);
   for (const r of rings) for (let i = 0; i <= seg; i++) { const p = ringPoint(r, (i / seg) * Math.PI * 2); pos.push(r.x, p.y, p.z); uv.push(Math.max(0, (nx - r.x) / s.length), i / seg); }
@@ -56,7 +61,7 @@ function fuselage(s: AircraftSpec, look: Look, skin: Skin) {
   { const r = rings.at(-1)!, c = pos.length / 3, l = (rings.length - 1) * m; pos.push(r.x, r.y, 0); uv.push(1, 0.25); for (let i = 0; i < seg; i++) idx.push(l + i, l + i + 1, c, i + 1, i, c + 1); pos.push(rings[0].x, rings[0].y, 0); uv.push(0, 0.25); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   const n = g.attributes.normal, v = new THREE.Vector3(); for (let j = 0; j < rings.length; j++) { const a = j * m, b = a + seg; v.set(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); }
-  return mesh(g, finish(new THREE.MeshStandardMaterial({ map: livery(s, look, skin), roughness: 0.32, metalness: 0.05 }), 'paint'));
+  return mesh(g, finish(new THREE.MeshStandardMaterial({ map: livery(s, look, skin, coat), roughness: 0.32, metalness: 0.05 }), 'paint'));
 }
 /** `round` is how long the rounded end is, in metres, for a tip that is not joined to anything. */
 function panelMesh(p: Panel, mat: THREE.Material, round = 0) {
@@ -66,6 +71,13 @@ function panelMesh(p: Panel, mat: THREE.Material, round = 0) {
   const c = Math.min(0.3, round / Math.hypot(p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z));
   const cap = [0, 0.35, 0.62, 0.82, 0.95, 1].map(u => { const t = 1 - c * (1 - u), k = Math.sqrt(1 - u * u * 0.985), q = sectionAt(p, t), x = q.le.x - q.chord * 0.62, l = 0.5 + 0.5 * k; return at(t).map(v => V(x + (v.x - x) * l, q.le.y + (v.y - q.le.y) * k, q.le.z + (v.z - q.le.z) * k)); });
   return mesh(loft([at(0), at(0.5), ...cap]), mat);
+}
+
+/** Lays a picture over a panel by where each corner lies along the chord and up the span. */
+function spread(m: THREE.Mesh, p: Panel, share: number) {
+  const g = m.geometry, a = g.attributes.position, uv = new Float32Array(a.count * 2), up = V(0, p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z), l = up.lengthSq();
+  for (let i = 0; i < a.count; i++) { const t = Math.min(1, Math.max(0, ((a.getY(i) - p.root.le.y) * up.y + (a.getZ(i) - p.root.le.z) * up.z) / l)), q = sectionAt(p, t); uv[i * 2] = Math.min(0.995, Math.max(0.005, (q.le.x - a.getX(i)) / q.chord)) * share; uv[i * 2 + 1] = Math.min(0.995, Math.max(0.005, 1 - t)); }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return m;
 }
 
 /** One of a type's paint jobs, always the same for the same aircraft. */
@@ -80,38 +92,43 @@ export class AircraftMesh {
   /** Says whether chocks are in, when that is not the same as the parking brake. */ showChocks: boolean | null = null;
   readonly root = new THREE.Group(); private noseGear = new THREE.Group(); wheels: Wheel[] = []; private chocks = new THREE.Group(); private roll = 0; private last = { x: 0, z: 0 };
   private canopy: THREE.Object3D | null = null;
-  constructor(readonly a: Aircraft) {
+  constructor(readonly a: Aircraft, private coat?: Coat) {
     if (a.spec.id === 'f18') { const h = buildHornet(a.spec); this.root.add(h.body, this.noseGear, this.chocks); this.noseGear.position.x = a.spec.wheelbase; this.noseGear.add(h.nose); this.noseGear.userData.moves = this.chocks.userData.moves = true; this.wheels = h.wheels; for (const w of h.wheels) w.m.userData.moves = true; this.chocks.add(...h.chocks); this.canopy = h.canopy; h.canopy.rotation.z = a.parkingBrake ? CANOPY_OPEN : 0; return; }
     const own = OWN[a.spec.id]?.(a.spec);
     if (own) { this.root.add(own.body, this.chocks); this.chocks.userData.moves = true; own.noseGear.position.x = a.spec.wheelbase; this.root.add(this.noseGear = own.noseGear); this.wheels = own.wheels; this.lights(own.body, a.spec); for (const side of [-1, 1]) this.chock(a.spec, side * a.spec.track / 2, a.spec.gear.mainR); return; }
-    const s = a.spec, look = scheme(LOOKS[s.id] ?? LOOKS.v35, a.paint ?? ''), clear = cabinGlass(s, look), frame = new THREE.Group(), white = paint(look.base), skin = Skin.of(s);
+    // With a coat it is put together a bit at a time by whoever asked for it.
+    const job = this.build(); if (coat) this.rest = job; else while (!job.next().done);
+  }
+  /** What is still to be put together. */ rest?: Generator<void, void>;
+  private *build(): Generator<void, void> {
+    const { a, coat } = this, s = a.spec, look = coat?.look ?? scheme(LOOKS[s.id] ?? LOOKS.v35, a.paint ?? ''), clear = coat?.glass ?? cabinGlass(s, look), frame = new THREE.Group(), white = paint(look.base), skin = Skin.of(s);
     this.root.add(frame);
     if (s.taildragger) { const r = rad(s.taildragger); frame.rotation.z = r; frame.position.set(Math.sin(r) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(r)), 0); }
-    frame.add(fuselage(s, look, skin), panes(skin, look.panes, look.rim ? paint(look.rim, 0.6) : undefined, clear));
-    for (const r of look.cabin ?? []) frame.add(windows(skin, r, paint(look.frame ?? '#c3c7cb', 0.4, 0.2), clear));
+    frame.add(fuselage(s, look, skin, coat)); yield; frame.add(panes(skin, look.panes, look.rim ? paint(look.rim, 0.6) : undefined, clear));
+    yield; for (const r of look.cabin ?? []) { frame.add(windows(skin, r, paint(look.frame ?? '#c3c7cb', 0.4, 0.2), clear)); yield; }
     for (const d of look.doors ?? []) frame.add(door(skin, d, line), handle(skin, d));
     if (look.louvres) frame.add(louvres(skin, look.louvres));
-    this.flying(frame, s, look, skin, white); this.engines(frame, s, look, white); this.tailEngine(frame, s, white);
+    yield; this.flying(frame, s, look, skin, white); yield; this.engines(frame, s, look, white); yield; this.tailEngine(frame, s, white);
     addExhausts(frame, s, s.engines.z && look.nacelleColor ? paint(look.nacelleColor) : white); this.lights(frame, s);
     for (const f of look.fairings ?? []) for (const k of f.both ? [1, -1] : [1]) { const q = blob(V(noseX(s) - f.at[0], f.at[1], f.at[2] * k), ...f.size, paint(f.color ?? look.base), f.seg ?? (f.square ? 28 : 20), f.square); q.rotation.z = rad(f.tilt ?? 0); frame.add(q); }
-    frame.add(details(s, skin, look.details ?? {}, look.panes[0])); this.gear(s, look, skin); { const w = mainWells(s, look.main ?? {}, skin); if (w) this.root.add(w); }
+    yield; frame.add(details(s, skin, look.details ?? {}, look.panes[0])); yield; this.gear(s, look, skin); { const w = mainWells(s, look.main ?? {}, skin); if (w) this.root.add(w); }
     if (look.main?.flaps && look.nacelle && s.engines.z) { const q = look.main.flaps, e = s.engines, [a, b] = [Math.min(q.from, q.to), Math.max(q.from, q.to)], mat = wellPaint(a, b, e.z - q.half, e.z + q.half, q.y + 0.45); for (const k of [1, -1]) this.root.add(nacelleWell(look.nacelle, a - e.x, b - e.x, q.half * 0.94, V(e.x, e.y, k * e.z), mat)); }
     const nx = noseX(s), at = ([d, y, z]: [number, number, number], k: number) => V(nx - d, y, z * k);
     for (const q of look.struts ?? []) for (const k of q.both ? [1, -1] : [1]) { const a = at(q.a, k), b = at(q.b, k), e = V(0, a.z - b.z, b.y - a.y).normalize(); frame.add(mesh(loft([a, b].map(c => Array.from({ length: 12 }, (_, i) => { const t = i / 12 * Math.PI * 2; return c.clone().add(V(Math.cos(t) * q.w / 2, 0, 0)).addScaledVector(e, Math.sin(t) * q.t / 2); })), 'both'), paint(q.color ?? look.base))); }
     for (const q of look.plates ?? []) for (const k of q.both ? [1, -1] : [1]) { const c = q.at.map(p => at(p, k)), n = c[1].clone().sub(c[0]).cross(c[2].clone().sub(c[0])).normalize().multiplyScalar((q.t ?? 0.03) / 2); frame.add(mesh(loft([c.map(p => p.clone().add(n)), c.map(p => p.clone().sub(n))], 'both'), paint(q.color ?? look.base))); }
 
-    join(this.noseGear, this.wheels.map(w => w.m)); join(this.chocks); this.noseGear.userData.moves = this.chocks.userData.moves = true; this.root.add(this.chocks);
+    yield; join(this.noseGear, this.wheels.map(w => w.m)); join(this.chocks); this.noseGear.userData.moves = this.chocks.userData.moves = true; this.root.add(this.chocks); yield;
     join(this.root, [this.noseGear, this.chocks, ...this.props, ...this.wheels.map(w => w.m)]);
   }
   /** Wings and tail, with their leading edges, hinge lines and the fillet ahead of the fin. */
   private flying(f: THREE.Group, s: AircraftSpec, look: Look, skin: Skin, white: THREE.Material) {
-    const wing = paint(look.wingColor ?? (s.group === 'Airliners' || s.group === 'Jets' ? '#c3c9cf' : look.base), 0.4, 0.15), tail = paint(look.tail), stab = look.stabColor ? paint(look.stabColor) : white, e = look.edges ?? {}, coat = { boot, metal: lip };
+    const wing = paint(look.wingColor ?? (s.group === 'Airliners' || s.group === 'Jets' ? '#c3c9cf' : look.base), 0.4, 0.15), tail = paint(look.tail), art = this.coat && finish(new THREE.MeshStandardMaterial({ map: this.coat.fin, roughness: 0.35, metalness: 0.05 }), 'paint'), stab = look.stabColor ? paint(look.stabColor) : white, e = look.edges ?? {}, coat = { boot, metal: lip };
     // Tips that end in the open are rounded off. Drawn inside the collision shape, so nothing sticks out of it.
     const tipLen = (p: Panel) => (/ wing$/.test(p.name) && !p.name.includes('inner') && !s.wing.winglet && !s.wing.rake) || /tailplane|wingtip|foreplane/.test(p.name) || (p.name === 'fin' && (s.fin.top ?? s.height) - s.stab.y > 0.5) ? p.tip.chord * 0.3 : 0;
     for (const p of panels(s)) {
       const end = tipLen(p) ? 1 - Math.min(0.3, tipLen(p) / Math.hypot(p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z)) : 0.995;
       const isWing = p.name.includes('wing') && !p.name.includes('tip'), isFin = p.name === 'fin', vee = p.name.includes('V-tail'), isStab = p.name.includes('tailplane');
-      f.add(panelMesh(p, p.name.includes('tip') && look.tipColor ? paint(look.tipColor) : isFin || vee || (p.name.includes('tip') && !s.wing.rake) ? tail : p.name.includes('tip') || isWing ? wing : isStab ? stab : white, tipLen(p)));
+      if (art && (isFin || vee)) f.add(spread(panelMesh(p, art, tipLen(p)), p, this.coat!.share)); else f.add(panelMesh(p, p.name.includes('tip') && look.tipColor ? paint(look.tipColor) : isFin || vee || (p.name.includes('tip') && !s.wing.rake) ? tail : p.name.includes('tip') || isWing ? wing : isStab ? stab : white, tipLen(p)));
       const inner = Math.min(0.9, (s.fuselage.width * 0.5) / Math.max(0.1, Math.abs(p.tip.le.z - p.root.le.z)) * (p.root.le.z ? 0 : 1)), size = Math.max(0.006, p.root.chord * 0.004);
       if (isWing && e.wing) f.add(edge(p, coat[e.wing], p.root.le.z ? 0 : Math.max(inner * 0.8, e.from ?? 0), end, e.depth ?? 0.05));
       if ((isFin || isStab || vee) && e.tail) f.add(edge(p, coat[e.tail], isFin ? look.dorsal?.up ?? 0.15 : inner * 0.3, Math.min(0.98, end), e.depth ?? 0.06));
@@ -160,13 +177,13 @@ export class AircraftMesh {
     add(lathe([[0.45, r * 1.12], [0, r * 1.04], [-0.12, r * 0.98], [-0.12, r * 0.88], [0.25, r * 0.84]]), metal, e.x, e.y); const back = add(new THREE.CircleGeometry(r * 0.9, 28), dark, e.x + 0.05, e.y); back.rotation.y = -Math.PI / 2; add(lathe([[0.1, r * 0.4], [-0.3, 0.01]]), metal, e.x, e.y);
   }
   private lights(f: THREE.Group, s: AircraftSpec) {
-    for (const p of panels(s)) if (p.name.endsWith(s.wing.winglet || s.wing.rake ? 'wingtip' : ' wing') && !p.name.includes('inner')) { const q = blob(V(p.tip.le.x - p.tip.chord * 0.1, p.tip.le.y, p.tip.le.z - Math.sign(p.tip.le.z) * 0.02), Math.max(0.16, s.span * 0.009), Math.max(0.05, s.span * 0.0024), Math.max(0.06, s.span * 0.003), p.name.startsWith('left') ? portLight : starLight, 12); q.castShadow = false; f.add(q); }
+    for (const p of panels(s)) if (p.name.endsWith(s.wing.winglet || s.wing.rake ? 'wingtip' : ' wing') && !p.name.includes('inner')) { const q = blob(V(p.tip.le.x - p.tip.chord * (s.wing.winglet ? 0.52 : 0.1) /* A winglet is rounded off, so its top is further back. */, p.tip.le.y, p.tip.le.z - Math.sign(p.tip.le.z) * 0.02), Math.max(0.16, s.span * 0.009), Math.max(0.05, s.span * 0.0024), Math.max(0.06, s.span * 0.003), p.name.startsWith('left') ? portLight : starLight, 12); q.castShadow = false; f.add(q); }
   }
   private gear(s: AircraftSpec, look: Look, skin: Skin) {
     const g = s.gear, xs = mainGearX(s), w = g.mainR * ((g.dual ?? s.length > 14.6) ? 1.5 : 1);
     for (const side of [-1, 1] as const) {
       this.wheels.push(...mainGear(s, look.main ?? {}, xs, side, look.base, this.root));
-      this.chock(s, side * s.track / 2, w);
+      if (!this.coat) this.chock(s, side * s.track / 2, w);
     }
     this.noseGear.position.set(s.wheelbase, 0, 0); this.root.add(this.noseGear);
     if (s.taildragger) this.tailWheel(s, skin);

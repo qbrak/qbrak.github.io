@@ -42,6 +42,7 @@ export function truckGate(s: Soup, ground: Ground) {
   const { box, post, slider, bollards } = kit(s, ground), q = ISLAND; slider(TRUCK_GATE); bollards(BOLLARDS, YELLOW);
   box(q.x, 0.08, q.z, q.w, 0.16, q.l, YELLOW); box(q.x, 0.17, q.z, q.w - 0.3, 0.03, q.l - 0.3, '#b7b3a8'); box(q.x, 0.8, q.z - 1.5, 0.16, 1.3, 0.16, '#1f2326'); box(q.x - 0.06, 1.35, q.z - 1.5, 0.3, 0.42, 0.26, '#1f2326'); box(q.x - 0.22, 1.38, q.z - 1.5, 0.02, 0.2, 0.14, '#8fb7c4'); post(q.x, q.z + 0.5, 4.2, 0.07, '#e6e8e6'); box(q.x, 4.25, q.z + 0.5, 0.5, 0.16, 0.16, '#e6e8e6');
 }
+/** The same gate without posts around it. */ export const gateSlider = (s: Soup, ground: Ground, at: typeof TRUCK_GATE) => kit(s, ground).slider(at);
 /** Two plates hang on it, left blank: the real ones carry the number of the gate. */
 export function sideGate(s: Soup, ground: Ground) {
   const { box, slider, bollards } = kit(s, ground), { x, z } = SIDE_GATE; slider(SIDE_GATE); bollards(SIDE_BOLLARDS, '#e6d08a'); box(x + 1.1, 1.62, z - 0.06, 0.5, 0.66, 0.02, '#eeeeea'); box(x - 0.6, 1.62, z - 0.06, 0.62, 0.62, 0.02, '#eeeeea'); for (const h of [1.78, 1.66, 1.54]) box(x - 0.6, h, z - 0.075, 0.46, 0.035, 0.01, '#a3282c');

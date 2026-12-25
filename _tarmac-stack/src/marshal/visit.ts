@@ -7,7 +7,7 @@ import { AIRCRAFT, TowWorld, type Surface } from '../engine/index.ts';
 import { outlines, WalkIn, walksIn } from '../game/walk-in.ts';
 import { Anchors } from './anchors.ts';
 import { Arrival } from './arrival.ts';
-import { JOBS, OPEN, THINGS, type Job } from './levels.ts';
+import { JOBS, MARKS, siteOf, THINGS, type Job } from './levels.ts';
 import { ArrivalLook, MarshalPart } from './part.ts';
 import { PILOTS } from './pilot.ts';
 import { ropes, type Spot } from '../tiedown/rules.ts';
@@ -17,7 +17,7 @@ import { reaches, type Secure } from './secure.ts';
  * One arrival as a short job inside the towing game: the aircraft taxies in, the player waves it onto its spot, chocks it and ties it down,
  * about a minute in all. It brings its own world, screen and card, and gives the scene back when it is over, so it can come up between any two towing jobs.
  */
-const CSS = `.visiting :is(#hud,#job,#result,#sheet,#board,#meet){display:none!important}
+const CSS = `.visiting :is(#hud,#job,#result,#board,#meet){display:none!important}
 #arrival{position:fixed;inset:0;z-index:1;touch-action:none}#arrival>button{position:absolute;right:calc(var(--sr) + var(--edge));top:calc(var(--st) + 8px)}
 #arrival .card{position:absolute;left:50%;bottom:max(14px,var(--sb));transform:translateX(-50%);width:min(400px,calc(100% - 24px))}#arrival .card h1{font-size:30px;padding:0}@media(orientation:landscape){#arrival .card{left:auto;right:calc(var(--sr) + 14px);transform:none}}`;
 
@@ -26,7 +26,7 @@ export class Visit {
   private constructor(readonly job: Job, private scene: TowScene, readonly world: TowWorld, readonly arrival: Arrival, readonly part: MarshalPart, private look: ArrivalLook, private leave: (wands: number | null, again?: boolean) => void) {}
   /** Builds the job on the scene of the game. `leave` is called once, with the wands earned, or null when the player goes early, and whether they want another try. */
   static async open(id: string, scene: TowScene, surface: Surface, leave: (wands: number | null, again?: boolean) => void) {
-    const job = JOBS.find(j => j.id === id)!; await loadDriver(); const s = AIRCRAFT[job.type], site: Site = job.type === 'v35' || job.type === 'c172' || job.type === 'g58' ? 'small' : 'king', o = SITES[site], mark = job.at ?? OPEN;
+    const job = JOBS.find(j => j.id === id)!; await loadDriver(); const s = AIRCRAFT[job.type], site = siteOf(job), o = SITES[site], mark = job.at ?? MARKS[site === 'stand' ? site : 'king'];
     // Jobs count from the nose wheel mark, the game from the middle of the painted spot. All spots of a row look the same, so the job goes to the one the game uses.
     const dx = mark.x - o.x, dz = job.spot ? 0 : mark.z - o.z, world = await TowWorld.create(), y = job.start.yaw, back = (x: number, z: number) => ({ x: x + dx - Math.cos(y) * s.wheelbase, z: z + dz + Math.sin(y) * s.wheelbase });
     world.surface = surface; world.slope = SLOPED ? pullOf(site) : null; const start = { ...back(job.start.x, job.start.z), yaw: y }, a = world.addAircraft('arrival', job.type, start); world.setTug('open5', { x: dx + 21, z: dz - 13, yaw: Math.PI / 2 }); const parked = job.parked.map((p, i) => world.addAircraft(`${AIRCRAFT[p.type].name}#${i}`, p.type, { x: p.pose.x + dx, z: p.pose.z + dz, yaw: p.pose.yaw })); for (const p of parked) { p.parkingBrake = true; world.bars.get(p.id)!.stowed = true; }

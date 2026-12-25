@@ -33,12 +33,12 @@ export function drawFinishes(g: CanvasRenderingContext2D) {
   upstairs(g, false);
 }
 
-/** The upstairs windows by day, or what shines in them in the evening. */
+/** The upstairs windows by day, tinted dark, or what shines in them in the evening. */
 export function upstairs(g: CanvasRenderingContext2D, lit: boolean) {
   const r = dice(99); for (let i = 0; i < 6; i++) { const x = 2 + i * 168, W = 172, Y = 784, H = 236, on = i % 3 !== 1, q = g.createLinearGradient(0, Y, 0, Y + H);
-    if (lit) { q.addColorStop(0, on ? '#9a7a4c' : '#1d1a1c'); q.addColorStop(0.4, on ? '#c79a5c' : '#2a2322'); q.addColorStop(1, on ? '#7a5a36' : '#191616'); } else { q.addColorStop(0, '#22303f'); q.addColorStop(0.45, '#3f5873'); q.addColorStop(0.72, '#7f9bb4'); q.addColorStop(0.76, '#3a444c'); q.addColorStop(1, '#4d5558'); }
+    if (lit) { q.addColorStop(0, on ? '#9a7a4c' : '#1d1a1c'); q.addColorStop(0.4, on ? '#c79a5c' : '#2a2322'); q.addColorStop(1, on ? '#7a5a36' : '#191616'); } else { q.addColorStop(0, '#131a20'); q.addColorStop(0.45, '#202c36'); q.addColorStop(0.72, '#3a4852'); q.addColorStop(0.76, '#191f23'); q.addColorStop(1, '#22282b'); }
     g.fillStyle = q; g.fillRect(x, Y, W, H);
-    /* Ceiling lamps, far in. */ if (on) for (let k = 0; k < 3; k++) { g.fillStyle = lit ? '#ffe9bd' : 'rgba(235,240,238,.55)'; const a = x + 14 + r() * 110; g.beginPath(); g.moveTo(a, Y + 34 + k * 20); g.lineTo(a + 34 - k * 7, Y + 34 + k * 20); g.lineTo(a + 32 - k * 7, Y + 39 + k * 20); g.lineTo(a + 3, Y + 39 + k * 20); g.fill(); }
-    /* Blinds, let down a different way in each. */ const h = [0, 96, 0, 150, 0, 60][i]; for (let y = 0; y < h; y += 7) { g.fillStyle = lit ? 'rgba(255,214,150,.35)' : 'rgba(214,212,200,.42)'; g.fillRect(x, Y + y, W, 4.5); }
+    /* Ceiling lamps, far in. */ if (on) for (let k = 0; k < 3; k++) { g.fillStyle = lit ? '#ffe9bd' : 'rgba(235,240,238,.2)'; const a = x + 14 + r() * 110; g.beginPath(); g.moveTo(a, Y + 34 + k * 20); g.lineTo(a + 34 - k * 7, Y + 34 + k * 20); g.lineTo(a + 32 - k * 7, Y + 39 + k * 20); g.lineTo(a + 3, Y + 39 + k * 20); g.fill(); }
+    /* Blinds, let down a different way in each. */ const h = [0, 96, 0, 150, 0, 60][i]; for (let y = 0; y < h; y += 7) { g.fillStyle = lit ? 'rgba(255,214,150,.35)' : 'rgba(214,212,200,.13)'; g.fillRect(x, Y + y, W, 4.5); }
     /* Things on the sill. */ if (i % 2 === 0) for (let k = 0; k < 4; k++) { const w = 6 + r() * 22, t = 8 + r() * 26; g.fillStyle = lit ? 'rgba(20,14,10,.75)' : 'rgba(18,22,26,.6)'; g.fillRect(x + 12 + r() * 130, Y + H - 8 - t, w, t); } }
 }

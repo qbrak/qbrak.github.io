@@ -29,7 +29,7 @@ interface Piece { x: number; y: number; z: number; w: number; h: number; d: numb
  */
 export class Door {
   /** 0 shut, 1 all the way open. */ open: number; run: 1 | 0 | -1; /** Share of full speed. */ pace = 0;
-  /** Id of what the door is waiting for: an aircraft, `tug` or `walker`. */ blocked: string | null = null; /** A person on foot near the door. */ walker: { x: number; z: number } | null = null;
+  /** Id of what the door is waiting for: an aircraft, `tug` or `walker`. */ blocked: string | null = null; /** A person on foot near the door. */ walker: { x: number; z: number } | null = null; /** Other things that somebody has left about, each with a few points of its outline. */ others: { id: string; at: { x: number; z: number }[] }[] = [];
   /** Seconds from shut to open without the slow start and end. */ readonly time: number; private c: RAPIER.Collider[];
   constructor(private w: TowWorld, readonly spec: DoorSpec, s: DoorState = { open: 0, run: 0 }) {
     this.open = Math.min(1, Math.max(0, s.open)); this.run = s.run; this.time = spec.kind === 'slide' ? spec.w / 2 / ROLL : spec.h * SWING / RISE;
@@ -79,7 +79,7 @@ export class Door {
       if (b.p.z - b.r > z + reach + 1 || b.p.z + b.r < z - 1) continue;
       for (const mine of this.c) for (const c of b.c) { const d = mine.contactCollider(c, best)?.distance; if (d !== undefined && d < best) { best = d; id = b.id; } }
     }
-    const p = this.walker; if (p) for (const q of this.patches(open)) if (q.lo < 2) { const xs = q.pts.map(v => v.x), zs = q.pts.map(v => v.z), d = Math.hypot(Math.max(Math.min(...xs) - p.x, 0, p.x - Math.max(...xs)), Math.max(Math.min(...zs) - p.z, 0, p.z - Math.max(...zs))) - 0.1; if (d < best) { best = d; id = 'walker'; } }
+    for (const { id: of, p } of [...(this.walker ? [{ id: 'walker', p: this.walker }] : []), ...this.others.flatMap(o => o.at.map(p => ({ id: o.id, p })))]) for (const q of this.patches(open)) if (q.lo < 2) { const xs = q.pts.map(v => v.x), zs = q.pts.map(v => v.z), d = Math.hypot(Math.max(Math.min(...xs) - p.x, 0, p.x - Math.max(...xs)), Math.max(Math.min(...zs) - p.z, 0, p.z - Math.max(...zs))) - 0.1; if (d < best) { best = d; id = of; } }
     return { d: best, id };
   }
   /** What the door would come up against on its way from here to `to`. */

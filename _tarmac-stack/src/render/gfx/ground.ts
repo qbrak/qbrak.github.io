@@ -4,7 +4,8 @@ import { onQuality } from './quality.ts';
 import { SKY_MAP, SKY_MAP_GLSL } from './sky-map.ts';
 import { GROUND, HEAD, ON_GROUND } from '../headlights.ts';
 import { RUNWAY_GLSL } from '../runways.ts';
-import { LAND, YEAR } from '../sky.ts';
+import { cloudMap } from '../cloud.ts';
+import { LAND, LOW, YEAR } from '../sky.ts';
 import { SNOW, SNOW_GLSL } from '../../snow/look.ts';
 /** Most lamps that can draw a streak on the wet ramp when there is no mirrored picture. */ export const STREAKS = 8; /** Buildings that phones mirror in wet ground, as plain boxes. */ export const BOXES = 5;
 /** Smooth tiling noise added into `to`: an `m` by `m` lattice stretched over the picture. Row and column weights are worked out once, which makes it quick. */
@@ -14,10 +15,12 @@ function noise(to: Float32Array, n: number, m: number, gain: number, r: () => nu
 }
 const random = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const tiled = (d: Uint8Array<ArrayBuffer>, n: number, sharp: number) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = sharp; t.needsUpdate = true; return t; };
+/** Soft blotches for the clouds, 0 to 255. */
+export function cloudNoise(n = 1024, r = random(77)) { for (let i = 0; i < 468; i++) r(); /* Keeps the clouds in their old places. */ const soft = new Float32Array(n * n); noise(soft, n, 8, 127.5, r); noise(soft, n, 21, 76.5, r); noise(soft, n, 55, 51, r); return soft; }
 /** Large marks, one tile some 40 m: red tyre scuffs, green cracks as a ramp that falls to nothing 5 pixels away (so the shader can cut a clean edge), blue soft blotches (the clouds use them too), alpha drips. */
 export function detailTexture() {
-  const n = 1024, d = new Uint8Array(n * n * 4), r = random(77), c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true })!; for (let i = 0; i < 468; i++) r(); /* Keeps the clouds in their old places. */
-  const soft = new Float32Array(n * n); noise(soft, n, 8, 127.5, r); noise(soft, n, 21, 76.5, r); noise(soft, n, 55, 51, r);
+  const n = 1024, d = new Uint8Array(n * n * 4), r = random(77), c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true })!;
+  const soft = cloudNoise(n, r);
   g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighten';
   /* Draws a path wherever it shows on the tile, wrapped round the edges. */ const wrap = (p: number[], draw: () => void) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); } for (let ox = -n; ox <= n; ox += n) for (let oy = -n; oy <= n; oy += n) { if (x1 + ox < -30 || x0 + ox > n + 30 || y1 + oy < -30 || y0 + oy > n + 30) continue; g.setTransform(1, 0, 0, 1, ox, oy); g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); draw(); } };
   // Cracks wander about a heading, mostly along or across the paving, and fork now and then.
@@ -29,7 +32,7 @@ export function detailTexture() {
   const spot = (x: number, y: number, R: number, v: number) => wrap([x, y], () => { const q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, `rgb(0,0,${v})`); q.addColorStop(0.55, `rgb(0,0,${Math.round(v * 0.8)})`); q.addColorStop(1, 'rgb(0,0,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2); });
   for (let k = 0; k < 15; k++) { const x = r() * n, y = r() * n, big = r(), a = r() * 7; spot(x, y, 8 + big * 16, 60 + big * 40); for (let i = 0; i < 5 + big * 26; i++) { const l = (r() + r() - 1) * (14 + big * 26), t = (r() - 0.5) * 12; spot(x + Math.cos(a) * l - Math.sin(a) * t, y + Math.sin(a) * l + Math.cos(a) * t, 1.4 + r() * r() * 5, 110 + r() * 140); } }
   const p = g.getImageData(0, 0, n, n).data; for (let i = 0, k = 0; i < d.length; i += 4, k++) { d[i] = p[i]; d[i + 1] = p[i + 1]; d[i + 2] = soft[k]; d[i + 3] = p[i + 2]; }
-  return tiled(d, n, 4);
+  cloudMap(d, n); return tiled(d, n, 4);
 }
 /** Stones in their binder, one tile 2.4 m: red and green slope, blue how light each stone is, alpha height. Far off, the smaller copies of it average to flat by themselves. */
 function stoneTexture() {
@@ -72,7 +75,7 @@ export class Ground {
     Object.assign(p.uniforms, FRAME, SKY_MAP, YEAR, HEAD, SNOW, { tSat: { value: q.sat }, tPic: { value: q.pic }, tDet: { value: q.detail }, tStone: { value: stone }, tShade: { value: q.shade }, shadeK: q.shadeK, dusk: q.dusk, boxes: q.boxes, boxTop: q.boxTop, lampDir: q.lampDir, lampCol: q.lampCol });
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 turf; varying vec2 gUv, gTurf; varying vec3 gP, gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv = uv; gTurf = turf; gP = position; gW = (modelMatrix * vec4(position, 1.)).xyz;');
     p.fragmentShader = `#define TAPS ${this.level > 1 ? 5 : 3}\n#define SHORE ${lean ? '.08\n#define PLAIN\n#define SOAK .25\n#define DEEP 1.\n#define NEAR 1.\n#define GLOSS .34' : '.02\n// In steady rain water covers all of the ramp, not only the hollows.\n#define SOAK mix(.25, .62, smoothstep(.65, .95, wet))\n#define GLOSS mix(.34, .78, smoothstep(.65, .95, wet))\n#define DEEP mix(1., .66, smoothstep(.65, .95, wet))\n#define NEAR mix(1., .26, smoothstep(.65, .95, wet))'}\n` + p.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LAND}${PAVE}${GROUND}${SNOW_GLSL}
+      varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LOW}${LAND}${PAVE}${GROUND}${SNOW_GLSL}
       /** x: how much of the surface is water film, y: standing water, zw: slope of the surface. */ vec4 gWet = vec4(0.); float gRough = .95;`)
     .replace('#include <color_fragment>', `{
         vec2 P = gP.xz, q = (P - ${O}) / ${q.area.size.toFixed(1)}; vec2 e = min(q, 1. - q); float inside = smoothstep(0., .04, min(e.x, e.y)); vec4 pic = texture2D(tPic, q); vec2 rwy = runway(P); float strip = rwy.x; pic.rgb = mix(pic.rgb, vec3(.170,.165,.155) * (1. - .72 * rwy.y), strip); float pave = max(pic.a * inside, strip), r = length(P);
@@ -87,7 +90,7 @@ export class Ground {
         #endif
         vec2 dx = dFdx(gUv), dy = dFdy(gUv); vec3 land = vec3(.17,.13,.09); if (r >= 60. && pave < .996) { land = textureGrad(tSat, gUv, dx, dy).rgb;
           // The airfield's prairie: cured straw in stands, worn dun between them, and greener where the ditches keep the rain. The satellite's own tones still show through.
-          float wide = textureGrad(tDet, P.yx / 613. + .23, dFdx(P.yx) / 613., dFdy(P.yx) / 613.).b, stand = smoothstep(.34, .66, wide * .62 + b.b * .22 + m.b * .16), damp = smoothstep(.35, .95, gTurf.y + (b.b - .5) * .4); vec3 dry = mix(vec3(.205,.158,.088), vec3(.345,.262,.140), stand); land = mix(land, mix(dry, vec3(.105,.112,.044), damp * .85) * (.80 + .4 * smoothstep(.02, .22, land.g)), gTurf.x * .9); } land = landColour(land, 0., b.b * .6 + m.b * .4); land *= .45 + .46 * mix(f.b, .5, gTurf.x * .65) + .52 * m.b + .60 * (b.b - .5); vec3 c = max(pic.a, strip) > .004 ? pic.rgb : vec3(.3);
+          float wide = textureGrad(tDet, P.yx / 613. + .23, dFdx(P.yx) / 613., dFdy(P.yx) / 613.).b, stand = smoothstep(.34, .66, wide * .62 + b.b * .22 + m.b * .16), damp = smoothstep(.35, .95, gTurf.y + (b.b - .5) * .4); vec3 dry = mix(vec3(.205,.158,.088), vec3(.345,.262,.140), stand); land = mix(land, mix(dry, vec3(.105,.112,.044), damp * .85) * (.80 + .4 * smoothstep(.02, .22, land.g)), gTurf.x * .9); } if (gP.y < -9.) { float steep = 1. - smoothstep(.80, .93, inverseTransformDirection(normalize(vNormal), viewMatrix).y); land = mix(land, mix(vec3(.33,.22,.12), vec3(.56,.41,.25), .5 + .32 * sin(gP.y * .62 + b.b * 13.)) * (.45 + 1.1 * m.b), steep * .8); } land = landColour(land, 0., b.b * .6 + m.b * .4); land *= .45 + .46 * mix(f.b, .5, gTurf.x * .65) + .52 * m.b + .60 * (b.b - .5); vec3 c = max(pic.a, strip) > .004 ? pic.rgb : vec3(.3);
         // Light grey is old concrete, dark is asphalt. A painted building shadow is dark and blue, and must not turn one into the other.
         float shade = smoothstep(1.2, 1.45, c.b / max(c.r, .002)), old = smoothstep(mix(.20, .041, shade), mix(.26, .049, shade), c.g), grain = f.b + m.b * .35 - .675;
         vec2 cell = floor(P / ${CELL}), in_ = P - cell * ${CELL}; vec3 h = hash3(cell + 71.), k = hash3(cell + 19.); float mark = 0., tone = 1., seal = 0., slab = 9., bare = 0.; vec2 wob = P + (m.rg - .5) * .02;
@@ -158,6 +161,7 @@ export class Ground {
             for (int i = 0; i < ${STREAKS}; i++) { vec3 l = lampDir[i].xyz; float u = (e.x * l.z - e.z * l.x) * lampDir[i].w + rip.x * 6.; if (abs(u) < 2.6 && dot(e.xz, l.xz) > 0.) { float k = e.y - l.y; m += lampCol[i] * dusk * exp(-u * u - abs(k) / (k < 0. ? .16 : .05)) * .5; } } }
           #endif
           outgoingLight = mix(outgoingLight, outgoingLight * (1. - F) + m * F, gWet.x); }
+        if (valley + bank.x > .004 && dot(gP.xz, gP.xz) > 40000.) outgoingLight = lowMist(outgoingLight, gW - cameraPosition);
         #include <opaque_fragment>`);
     if (!lean) return;
     // Level ground takes the same light from the whole sky everywhere, so it is worked out once per corner and the sky picture is never read for it.

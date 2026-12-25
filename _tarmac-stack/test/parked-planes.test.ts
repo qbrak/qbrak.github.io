@@ -4,7 +4,7 @@ import { PARKED, specOf } from '../src/render/parked-planes.ts';
 describe('parked planes', () => {
   it('all have a known type and fit in the paint picture', () => {
     for (const p of PARKED) expect(specOf(p.type), p.type).toBeDefined();
-    expect(new Set(PARKED.map(p => `${p.type} ${p.paint} ${!!p.shades}`)).size).toBeLessThanOrEqual(20); expect(PARKED.length).toBeLessThanOrEqual(25);
+    expect(new Set(PARKED.map(p => `${p.type} ${p.paint} ${!!p.shades}`)).size).toBeLessThanOrEqual(20); expect(PARKED.length).toBeLessThanOrEqual(36);
   });
   it('include one King Air of the jet center, by the line crew\'s window', () => { const own = PARKED.filter(p => p.paint === 'jacob'); expect(own.length).toBe(1); expect(own[0]).toMatchObject({ type: 'b350', line: 'king', z: 11 }); });
   it('stand clear of each other', () => {

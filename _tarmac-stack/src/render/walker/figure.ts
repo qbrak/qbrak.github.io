@@ -2,7 +2,7 @@ import * as THREE from 'three';
 /** What the arms say. `lost` is a walker who has been left behind. */
 export type Signal = 'idle' | 'clear' | 'slow' | 'stop' | 'lost';
 import { cloth, geometry, giveBack, LOOKS, shape, type Cloth } from './figure-asset.ts';
-import { ankle, Gait } from './figure-gait.ts';
+import { ankle, Gait, ride } from './figure-gait.ts';
 import { giveBackLamps, lamps, TUBE, type Lamps } from './figure-wand.ts';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), ease = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -37,7 +37,7 @@ export class WalkerFigure {
   private look: number; private cloth: Cloth; private lamps: Lamps; private mesh: THREE.SkinnedMesh; private bones: THREE.Bone[] = []; private q = REST.map(() => Q()); private p = REST.map(h => h.clone()); readonly gait: Gait; private size: number;
   private now: [Arm, Arm]; private from: [Arm, Arm]; private signal: Signal = 'idle'; private mixed = 9; private lean = V(); private power = 1; private dip = 0; private off: number; private gone = false;
   constructor(seed: number) {
-    const k = this.look = ((Math.floor(seed) % LOOKS.length) + LOOKS.length) % LOOKS.length, L = LOOKS[k]; this.size = L.build[1]; this.off = seed * 2.7 + 0.4; this.gait = new Gait((seed * 0.37) % 1);
+    const k = this.look = ((Math.floor(seed) % LOOKS.length) + LOOKS.length) % LOOKS.length, L = LOOKS[k]; this.size = L.build[1]; this.off = seed * 2.7 + 0.4; this.gait = new Gait((seed * 0.37) % 1, LEG * L.build[1], { wide: 1.2, step: 1 + 0.04 * Math.sin(seed * 5.1), arms: 1 + 0.2 * Math.sin(seed * 3.3), sway: 1 + 0.25 * Math.sin(seed * 7.7), out: 0.12 + 0.04 * Math.sin(seed * 2.9) });
     this.cloth = cloth(k); this.lamps = lamps(); shape.bones.forEach((b, i) => { const o = new THREE.Bone(); o.name = b[0]; o.position.copy(REST[i]); if (b[1] >= 0) { o.position.sub(REST[b[1]]); this.bones[b[1]].add(o); } this.bones.push(o); });
     const m = this.mesh = new THREE.SkinnedMesh(geometry(k), this.cloth.mat); m.name = 'wing-walker'; m.add(this.bones[0]); m.bind(new THREE.Skeleton(this.bones, INV), new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(V(0, 1, 0), 1.4);
     m.scale.set(L.build[0] * L.build[1], L.build[1], L.build[0] * L.build[1]); this.root.add(m, this.lamps.tube, this.lamps.pool);
@@ -53,8 +53,8 @@ export class WalkerFigure {
     if (s === 'stop') { const u = ease((t - 0.3) / 0.5), o = arm(1.57, 0.12, 0.61, 1.57, 0.05), c = arm(3.08, i ? 0.6 : 1.0, 0.58, Math.PI + 0.66, i ? 0.02 : 0.1); return blend(o, c, u); }
     // Arms held out and patted down, wands between waist and knee.
     if (s === 'slow') { const b = 0.5 - 0.5 * Math.cos(t * Math.PI * 2 * 1.15); return arm(1.18 - 0.5 * b, 0.42, 0.6, 1.5 - 0.62 * b, 0.12); }
-    if (s === 'lost') { const w = Math.sin((g.phase + 0.02) * Math.PI * 2) * k * g.go, f = Math.max(0, -w), a = Math.max(0, w); return point(0.17 + 0.17 * f - 0.24 * a, -0.40 + 0.13 * f + 0.03 * a, 0.05 - 0.05 * f + 0.03 * a, 0.12, 0.75 + 0.7 * f - 0.5 * a); }
-    const w = Math.sin(g.phase * Math.PI * 2) * k * g.go * 0.13, r = 0.012 * Math.sin(beat * 0.61 + i * 2); return point(0.09 - w + r, -0.555, 0.075 + r, i ? 0.1 : 0.16, 0.22 - w);
+    if (s === 'lost') { const w = -g.stride.arm / 0.46 * k, f = Math.max(0, -w), a = Math.max(0, w); return point(0.17 + 0.17 * f - 0.24 * a, -0.40 + 0.13 * f + 0.03 * a, 0.05 - 0.05 * f + 0.03 * a, 0.12, 0.75 + 0.7 * f - 0.5 * a); }
+    const w = -g.stride.arm * k * 0.36, r = 0.012 * Math.sin(beat * 0.61 + i * 2); return point(0.09 - w + r, -0.555, 0.075 + r, i ? 0.1 : 0.16, 0.22 - w);
   }
   private put(n: string, q: THREE.Quaternion) { const i = at(n), p = PARENT[i]; this.q[i].copy(q); if (p >= 0) this.p[i].copy(REST[i]).sub(REST[p]).applyQuaternion(this.q[p]).add(this.p[p]); return this.p[i]; }
   /** `time` runs while the game is paused, but nobody walks then. */
@@ -65,8 +65,8 @@ export class WalkerFigure {
     const c = Math.cos(yaw), sn = Math.sin(yaw), size = this.size, into = (x: number, z: number) => V((x * c - z * sn), 0, (x * sn + z * c)), wind = into(s.wind.x, s.wind.z), blow = wind.length(), vel = into(g.vx, g.vz), damp = 1 - Math.exp(-4 * dt);
     const want = wind.clone().multiplyScalar(-Math.min(0.26, blow * blow * 0.00042 + blow * 0.0022) / Math.max(blow, 0.1)).addScaledVector(vel, 0.018 + 0.075 * g.run * Math.min(1, g.v)); if (dt > 0) this.lean.lerp(want, damp);
     const lean = this.lean.clone(), shake = blow > 9 ? (blow - 9) * 0.0011 : 0; lean.x += shake * Math.sin(t * 7.3); lean.z += shake * Math.sin(t * 5.9 + 1);
-    this.legs(lean, t, s.ice); const ph = g.phase * Math.PI * 2, stride = g.go * (s.ice ? 0.4 : 1), breath = Math.sin(t * 1.7) * 0.008;
-    const tilt = (f: number, y: number, x = 0, z = 0) => Q().setFromAxisAngle(V(lean.z, 0, -lean.x).normalize(), lean.length() * f).multiply(euler(x, y, z)), hip = g.hip, twist = -0.09 * Math.cos(ph) * stride * (g.back ? -1 : 1) * Math.cos(hip);
+    this.legs(lean, t, s.ice, dt); const breath = Math.sin(t * 1.7) * 0.008;
+    const tilt = (f: number, y: number, x = 0, z = 0) => Q().setFromAxisAngle(V(lean.z, 0, -lean.x).normalize(), lean.length() * f).multiply(euler(x, y, z)), hip = g.hip, twist = -0.8 * g.stride.turn * (s.ice ? 0.4 : 1) * Math.cos(hip);
     // Hips lead, chest counters and stays on the driver.
     const rest = this.q[0]; this.put('spine', Q().slerpQuaternions(rest, tilt(1.0, -twist * 0.6), 0.55)); this.put('chest', tilt(1.15, hip * 0.12 - twist, 0, -0.02 - breath - 0.05 * g.run)); const idle = this.signal === 'idle' || this.signal === 'clear' ? 1 : 0.2;
     const ny = idle * (0.16 * Math.sin(t * 0.37) + 0.1 * Math.sin(t * 0.83 + 2)), np = 0.035 * Math.sin(t * 0.51) * idle + (this.signal === 'stop' ? 0.03 : 0); this.put('neck', tilt(0.8, ny * 0.4, 0, np * 0.4 - 0.02 - 0.05 * g.run));
@@ -75,21 +75,21 @@ export class WalkerFigure {
     this.light(dt, s, blow, wind, t, size);
   }
   /** Hips ride as high as the planted legs allow, and each leg bends to reach its boot. */
-  private legs(lean: THREE.Vector3, t: number, ice: boolean) {
-    const g = this.gait, r = this.root, yaw = r.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw), ph = g.phase * Math.PI * 2, still = 1 - g.go, sway = (0.028 * Math.sin(ph) * g.go + 0.016 * Math.sin(t * 0.43) * still) * (ice ? 1.3 : 1), L = LOOKS[this.look].build, w = L[0] * L[1];
+  private legs(lean: THREE.Vector3, t: number, ice: boolean, dt: number) {
+    const g = this.gait, r = this.root, yaw = r.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw), st = g.stride, still = 1 - g.go, sway = (st.sway + 0.016 * Math.sin(t * 0.43) * still) * (ice ? 1.3 : 1), L = LOOKS[this.look].build, w = L[0] * L[1];
     const feet = g.feet.map(f => { const x = f.x - r.position.x, z = f.z - r.position.z, a = f.yaw - yaw, q = euler(0, a, 0), n = ankle(f.pitch).applyQuaternion(q); n.x += (x * c - z * s) / w; n.z += (x * s + z * c) / w; n.y += f.lift; return { f, a, n }; });
-    const hipYaw = g.hip + 0.1 * Math.cos(ph) * g.go * (g.back ? -1 : 1) * (ice ? 0.4 : 1), roll = 0.045 * Math.sin(ph) * g.go + 0.02 * Math.sin(t * 0.43) * still, body = Q().setFromAxisAngle(V(lean.z, 0, -lean.x).normalize(), lean.length() * 0.6).multiply(euler(-roll, hipYaw, 0));
+    const hipYaw = g.hip + st.turn * (ice ? 0.4 : 1), roll = st.list + 0.02 * Math.sin(t * 0.43) * still, body = Q().setFromAxisAngle(V(lean.z, 0, -lean.x).normalize(), lean.length() * 0.6).multiply(euler(-roll, hipYaw, 0));
     this.q[0].copy(body);
     // Lean from the ankles: the hips go that way too.
     const x = lean.x * 0.55 + Math.sin(hipYaw) * sway, z = lean.z * 0.55 + Math.cos(hipYaw) * sway, set = (y: number) => this.p[0].set(REST[0].x + x, y, z), hip = (k: number) => V(HIP.x, HIP.y, HIP.z * k).sub(REST[0]).applyQuaternion(body).add(this.p[0]);
-    set(REST[0].y); let top = REST[0].y - (ice ? 0.03 : -0.007) - 0.03 * g.run; for (const { f, n } of feet) { const h = hip(f.side), d = Math.hypot(h.x - n.x, h.z - n.z), y = n.y + Math.sqrt(Math.max(0.04, LEG * LEG - d * d)) - (h.y - this.p[0].y); if (!f.air) top = Math.min(top, y); }
-    this.dip += (top - this.dip) * (this.dip < 0.5 ? 1 : 0.35); set(Math.min(this.dip, top + 0.012));
+    set(REST[0].y); let top = REST[0].y - (ice ? 0.03 : -0.007); const legs = feet.map(({ f, n }) => { const h = hip(f.side), flat = Math.hypot(h.x - n.x, h.z - n.z), drop = this.p[0].y - h.y; return { flat, foot: n.y, drop }; }); if (g.go > 0.001) top += (ride(g, legs, LEG / 0.992) - top) * g.go; top = g.sink(top, legs, LEG, dt);
+    this.dip += (top - this.dip) * (this.dip < 0.5 ? 1 : 1 - Math.exp(-(14 + 30 * g.go) * dt)); set(Math.min(this.dip, top + 0.012 + 0.03 * g.go));
     for (const { f, a, n } of feet) {
       const n1 = f.side > 0 ? 'R' : 'L', m = V(1, 1, f.side), h = this.put('thigh' + n1, body), u0 = T1.clone().multiply(m), f0 = T2.clone().multiply(m), l1 = u0.length(), l2 = f0.length(), d = n.clone().sub(h), len = clamp(d.length(), 0.3, (l1 + l2) * 0.998); d.normalize();
       const face = euler(0, a * 0.6 + hipYaw * 0.4, 0), pole = V(1, 0, f.side * 0.08).applyQuaternion(face),
         side = pole.addScaledVector(d, -pole.dot(d)).normalize(), co = (l1 * l1 + len * len - l2 * l2) / (2 * len), si = Math.sqrt(Math.max(0, l1 * l1 - co * co)), u = d.clone().multiplyScalar(co).addScaledVector(side, si), l = d.clone().multiplyScalar(len).sub(u), n0 = V(0, 0, 1), nn = V().crossVectors(side, d).negate();
       const qt = turn(u0, n0, u, nn), qs = turn(f0, n0, l, nn); this.put('thigh' + n1, qt); this.put('kn' + n1, Q().slerpQuaternions(qt, qs, 0.5)); this.put('shin' + n1, qs); const qf = euler(0, a, 0).multiply(euler(0, 0, -f.pitch)); this.put('foot' + n1, qf);
-      this.put('toe' + n1, euler(0, a, 0).multiply(euler(0, 0, f.pitch > 0 && !f.air ? 0 : -f.pitch * 0.6)));
+      this.put('toe' + n1, euler(0, a, 0).multiply(euler(0, 0, f.pitch > 0 ? (f.air ? -f.pitch * Math.min(1, f.swing * 4) : 0) : -f.pitch * 0.9)));
     }
   }
   /** Worked out in the chest's frame as a right arm, then mirrored for the left. */

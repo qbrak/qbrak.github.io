@@ -35,6 +35,15 @@ describe('snow', () => {
   it('holds tug and Citation in eleven inches of powder, and lets them go on a cleared lane', async () => { expect((await haul(0.28, { plane: 'c560' })).far).toBeLessThan(0.5); expect((await haul(0.28, { plane: 'c560', dug: true })).far).toBeGreaterThan(5); });
   it('does not count what fell since the job began, however long the plow takes', async () => { const late = SNOWS.find(l => l.id === 'snow-storm')!.snow!.fall! * 8; expect((await haul(0.02, { plane: 'c560', late })).far).toBeGreaterThan(5); });
   it('presses snow down without losing any', () => { const s = new SnowLayer(0, 0, 4, 4); s.fill({ powder: 0.3 }); const m = () => s.powder[20] * DENSITY.powder + s.heap[20] * DENSITY.heap, was = m(); s.squash(20, 0.1); expect(m()).toBeCloseTo(was, 5); expect(s.powder[20] + s.heap[20]).toBeCloseTo(0.2, 5); });
+  it('turns to ice where wheels keep going over it, and not after one pass', () => {
+    const s = new SnowLayer(-10, -5, 20, 10), f = footing(), pass = () => { for (let i = 0; i < 160; i++) s.press(-8 + i * 0.1, 0, -7.9 + i * 0.1, 0, 0.5, 12000, 0, 0.05); }, ice = () => s.read(0, 0, f).ice; s.fill({ powder: 0.16 }); const was = total(s);
+    pass(); const one = ice(); for (let i = 0; i < 6; i++) pass(); expect(one).toBeLessThan(0.3); expect(ice()).toBeGreaterThan(0.5); expect(s.read(0, 4, f).ice).toBe(0); expect(Math.abs(total(s) / was - 1)).toBeLessThan(0.02);
+  });
+  it('is harder to scrape once it is ice, and comes off slow', async () => {
+    const left = async (ice: number, gear: 1 | 2) => { const q = await plow({ pack: 0.03, ice }, gear === 1 ? 12 : 7, gear), f = footing(); return q.s.read(q.w.tug.body.pos.x, 0, f).pack; };
+    const soft = await left(0, 1), hard = await left(1, 1), fast = await left(1, 2); expect(hard).toBeGreaterThan(soft + 0.002); expect(fast).toBeGreaterThan(hard); expect(hard).toBeLessThan(0.028);
+  });
+  it('takes a boot print without losing snow', () => { const s = new SnowLayer(-5, -5, 10, 10); s.fill({ powder: 0.12 }); const was = total(s), d = s.depthAt(0.1, 0.1); s.print(0.1, 0.1, 0); expect(s.depthAt(0.1, 0.1)).toBeLessThan(d); expect(Math.abs(total(s) / was - 1)).toBeLessThan(0.001); });
   it('has jobs with room: nothing parked in the way, and all ground inside the layer', () => { for (const l of SNOWS) { const J = l.snow!, A = J.area; for (const b of [...J.clear, ...J.pile, l.zone]) { expect(Math.abs(b.x - A.x) + b.w / 2).toBeLessThanOrEqual(A.w / 2); expect(Math.abs(b.z - A.z) + b.d / 2).toBeLessThanOrEqual(A.d / 2); } for (const p of l.parked ?? []) { const half = AIRCRAFT[p.type].span / 2; for (const b of J.clear) expect((faceWest(l.site) ? Math.abs(p.pose.z - b.z) - b.d / 2 : Math.abs(p.pose.x - b.x) - b.w / 2) - half).toBeGreaterThan(1); } } });
   it('opens a wall of snow with the blower: what it eats lands on the green, and none is lost', async () => {
     const { Blower } = await import('../src/snow/blower.ts'), L = SNOWS.find(l => l.snow!.wall)!, W = L.snow!.wall!, A = L.snow!.area, s = new SnowLayer(A.x - A.w / 2, A.z - A.d / 2, A.w, A.d); s.fill({ powder: 0.02 }); s.fill({ heap: 0.9 }, { x: W.gap.x, z: W.gap.z - 0.5, w: 24, d: 3 });

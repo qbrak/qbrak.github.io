@@ -8,7 +8,7 @@ mkdirSync(out, { recursive: true });
 const swap = (html, from, to) => { if (!html.includes(from)) throw new Error(`public/index.html no longer contains ${from}`); return html.replace(from, () => to); };
 // Every file but the page has its content in its name, so an old page never meets a new file. The build time is left out of the name.
 const game = readFileSync('dist/game.js', 'utf8'), hash = createHash('sha256').update(game.replace(/version 20[\d-]+ [\d:]+/, 'version')).digest('hex').slice(0, 10), main = `game-${hash}.js`;
-const parts = readdirSync('dist').filter(f => /^part-.*\.js$/.test(f)).sort();
+const parts = readdirSync('dist').filter(f => /^(part|sounds)-.*\.js$/.test(f)).sort();
 for (const f of parts) if (/["']\.\/game\.js/.test(readFileSync(`dist/${f}`, 'utf8'))) throw new Error(`${f} loads game.js, which gets another name here`);
 
 // Pages opened before a release still ask for the files of their own build, so the last few builds stay. What counts is what is live
@@ -18,7 +18,7 @@ let before = [], from = null;
 if (!process.env.CI) try { execFileSync('git', ['fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 30000 }); } catch { console.warn('Could not fetch origin/main: the builds kept are those of the main branch last seen here.'); }
 for (const ref of ['origin/main', 'HEAD']) try { const names = live('ls-tree', '--full-tree', '--name-only', `${ref}:tarmac-stack`).toString().split('\n'); before = names.includes('builds.json') ? JSON.parse(live('show', `${ref}:tarmac-stack/builds.json`)) : [names.filter(f => /^(game|part-.*)\.js$/.test(f))]; from = ref; break; } catch { /* no such branch or folder */ }
 const now = [main, ...parts], builds = [now, ...before.filter(b => b.join() !== now.join())].slice(0, KEEP), keep = new Set(builds.flat());
-for (const f of readdirSync(out)) if (/^(game|part-).*\.js$/.test(f) && !keep.has(f)) rmSync(`${out}/${f}`);
+for (const f of readdirSync(out)) if (/^(game|part-|sounds-).*\.js$/.test(f) && !keep.has(f)) rmSync(`${out}/${f}`);
 cpSync('dist', out, { recursive: true, filter: f => !/[\\/](game\.js|index\.html)$/.test(f) });
 writeFileSync(`${out}/${main}`, game);
 for (const f of keep) if (!now.includes(f)) writeFileSync(`${out}/${f}`, live('show', `${from}:tarmac-stack/${f}`));

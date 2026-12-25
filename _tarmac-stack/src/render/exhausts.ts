@@ -67,3 +67,13 @@ export function addExhausts(frame: THREE.Group, s: AircraftSpec, paint: THREE.Ma
     for (const c of fit.scoops ?? []) for (const k of c.both ? [1, -1] : [1]) frame.add(scoop(c, k * side, off, paint));
   }
 }
+/** Where covers go: the mouth of every intake and the end of every exhaust pipe, with the way it points. */
+export function openings(s: AircraftSpec) {
+  const fit = FITS[s.id], e = s.engines, out: { pipe: boolean; side: number; at: THREE.Vector3; way: THREE.Vector3; w: number; h: number }[] = []; if (!fit) return out;
+  for (const side of e.z ? [-1, 1] : [1]) {
+    const off = e.z ? new THREE.Vector3(e.x, e.y, side * e.z) : new THREE.Vector3(noseX(s), 0, 0), at = (p: P, k: number) => new THREE.Vector3(p[0], p[1], p[2] * k).add(off);
+    for (const p of fit.pipes) for (const k of p.both ? [1, -1] : [1]) { const a = at(p.path.at(-1)!, k * side); out.push({ pipe: true, side, at: a, way: a.clone().sub(at(p.path.at(-2)!, k * side)).normalize(), w: p.r * 2 * (p.oval ?? 1), h: p.r * 2 }); }
+    for (const c of fit.scoops ?? []) for (const k of c.both ? [1, -1] : [1]) out.push({ pipe: false, side, at: at(c.at, k * side), way: new THREE.Vector3(1, 0, 0), w: c.w, h: c.h });
+  }
+  return out;
+}

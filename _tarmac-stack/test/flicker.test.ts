@@ -1,6 +1,8 @@
+/* @ts-expect-error: the project has no types for node. */
+import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, expect, it, vi } from 'vitest'; import * as THREE from 'three';
 import { AIRCRAFT, TUGS, TowWorld, tugFor, tugPoseFor } from '../src/engine/index.ts'; import { LEVELS, SHIFT } from '../src/game/levels.ts';
-import { gapAt, nothing, overlaps, say, type Options } from './overlap.ts';
+import { gapAt, nothing, overlaps, say, type Hit, type Options } from './overlap.ts';
 /* No two surfaces may lie so close together that the graphics chip cannot tell which is in front: they would flicker. If this fails, move one of the two a few
    millimetres. The message says where they are, in metres in the frame of the model, and what color each one is. Paint on the ground is drawn with polygonOffset instead. */
 const canvas = () => { const px = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), c: Record<string, unknown> = { width: 300, height: 150 }; c.getContext = () => nothing({ canvas: c, createImageData: px, getImageData: (_x: number, _y: number, w: number, h: number) => px(w, h), measureText: () => ({ width: 10 }) }); return nothing(c); };
@@ -38,7 +40,49 @@ it('every hangar, with its door shut, on the way and open', async () => {
   expect(done.size).toBeGreaterThan(1);
 }, LONG);
 it('the lobby', async () => { const { LobbyMesh } = await import('../src/lobby/mesh.ts'); clean(new LobbyMesh([], Object.values(AIRCRAFT)).root, INDOORS, { below: true, least: 25 }); }, LONG);
+it('parked airplanes seen from close by', async () => {
+  const { detailed } = await import('../src/render/parked-near.ts'), { PARKED } = await import('../src/render/parked-planes.ts'), kinds = new Map(PARKED.filter(p => p.line !== 'gates').map(p => [`${p.type} ${!!p.covers} ${p.paint === 'jacob'}`, p]));
+  for (const p of kinds.values()) { const job = detailed(p, new THREE.MeshStandardMaterial(), { value: 0 }); let t = job.next(); while (!t.done) t = job.next(); clean(t.value, NEAR); }
+}, 60_000);
 it('the buildings, the parked airplanes and the ramp', async () => {
   const { ParkedPlanes } = await import('../src/render/parked-planes.ts'), { Airfield } = await import('../src/render/billings.ts'), gl = nothing({ capabilities: nothing({ maxTextureSize: 4096, getMaxAnisotropy: () => 1 }), getRenderTarget: () => null, outputColorSpace: 'srgb', toneMapping: 0, autoClear: true });
   clean(new ParkedPlanes(() => 0).root, FAR); /* What stands further off is only ever seen small. */ clean(new Airfield(gl, new THREE.Scene()).root, FAR, { least: 25 }, ([x, , z]) => Math.hypot(x, z) < 300);
 }, LONG);
+/* The rest is what somebody on foot can walk right up to. */
+it.each(['burgundy', 'white', 'green'] as const)('what the line crew leaves standing about, with the %s tug in use', async style => {
+  const { Yard } = await import('../src/render/people/yard.ts'), { PARKED } = await import('../src/render/parked-planes.ts'), y = new Yard(); y.set({ at: { x: 0, y: 0, z: 0 }, standing: PARKED, busy: [], blocks: [], ramp: true }, [], style);
+  const names = () => { const n = new Set<string>(); y.root.traverse(o => n.add(o.name)); return n; }; for (const n of ['spare tug', 'fuel truck out', 'step ladder']) expect(names()).toContain(n);
+  clean(y.root, NEAR); /* Once one of the tugs is driven off, each has a mesh of its own. */ y.loosen(); expect(names()).toContain('spare tug'); clean(y.root, NEAR); y.clear();
+}, LONG);
+it('the pickup, the golf cart that is driven, and the cars at the fence', async () => {
+  const { wagon } = await import('../src/render/wagon.ts'), { golfCart } = await import('../src/render/golf-cart.ts'), { Life } = await import('../src/walk/life.ts'); clean(wagon().root, NEAR); clean(golfCart(true), NEAR); clean(new Life().root, NEAR);
+}, LONG);
+it('the camera tells depths on foot as finely as the tests above expect', async () => {
+  const { CLOSE } = await import('../src/render/scene.ts'); expect(gapAt(30, CLOSE.out)).toBeLessThanOrEqual(NEAR); expect(gapAt(15, CLOSE.room)).toBeLessThanOrEqual(INDOORS);
+});
+/* Somebody walks over the ramp and looks at what is far away. A step moves both surfaces by a hair, and where depth is too coarse to hold them apart, now one is in front and now the other. */
+it('what is seen from afar while walking', async () => {
+  const { Airfield } = await import('../src/render/billings.ts'), { CLOSE } = await import('../src/render/scene.ts'), { DEPTH } = await import('../src/render/gfx/depth.ts'), gl = nothing({ capabilities: nothing({ maxTextureSize: 4096, getMaxAnisotropy: () => 1 }), getRenderTarget: () => null, outputColorSpace: 'srgb', toneMapping: 0, autoClear: true });
+  const AWAY = 170, EYES = 1.6, STEP = 0.07, near = CLOSE.out, far = 4000, plain = (z: number) => Math.round((far + near - 2 * far * near / z) / (far - near) * 0.5 * 2 ** 24 + 2 ** 23), turned = (z: number) => -Math.fround(near / (far - near) * (far / z - 1));
+  /** Does the front one stay in front of what lies `gap` metres behind it, all along eight steps from here? */
+  const holds = (h: Hit, x: number, z: number, depth: (z: number) => number) => { for (let i = 0; i < 8; i++) { const v = [x + i * STEP - h.at[0], EYES - h.at[1], z + i * STEP * 0.6 - h.at[2]], d = Math.hypot(...v), c = Math.abs(v.reduce((s, q, k) => s + q * h.facing[k], 0)) / d; if (c > 0.05 && depth(d) >= depth(d + h.mm / 1000 / c)) return false; } return true; };
+  const field = new Airfield(gl, new THREE.Scene()).root, hits = overlaps(field, { gap: gapAt(AWAY), least: 25 }).filter(h => h.mm / 1000 > FAR && Math.hypot(h.at[0], h.at[2]) < 300), bad = (list: Hit[], depth: (z: number) => number) => list.filter(h => { for (let x = -60; x <= 60; x += 12) for (let z = -10; z <= 60; z += 14) if (Math.hypot(x - h.at[0], z - h.at[2]) < AWAY && !holds(h, x, z, depth)) return true; return false; }).map(say);
+  expect(hits.length).toBeGreaterThan(100); expect(bad(hits, DEPTH.reversedDepthBuffer ? turned : plain)).toEqual([]);
+  /* Not every browser can count depth the other way round. Signs are there to be looked at, so they hold without it too. */
+  expect(bad(hits.filter(h => /dessna|signs/.test(h.a + h.b)), plain)).toEqual([]);
+}, LONG);
+it('painted lines and pictures are pulled the right way, on both kinds of chip', async () => {
+  const D = await import('../src/render/gfx/depth.ts'), calls: number[][] = [], gl = nothing({ polygonOffset: (f: number, u: number) => { calls.push([f, u]); }, getParameter: () => [0, 0, 0, 0], readPixels() {} }) as WebGL2RenderingContext, last = () => calls[calls.length - 1], plain = D.depthType(), as = (on: boolean) => ({ capabilities: { reversedDepthBuffer: on }, getContext: () => gl, setOpaqueSort() {}, setTransparentSort() {} }) as unknown as THREE.WebGLRenderer;
+  D.finer(as(false)); expect(D.reversed()).toBe(false); D.finer(as(true)); expect(D.reversed()).toBe(true); expect(D.depthType()).not.toBe(plain); /* three.js has turned the factor by now, not the units. */ gl.polygonOffset(2, -4); expect(last()).toEqual([2, 4]); D.fine(true); expect(last()[1]).toBeGreaterThan(100); D.fine(false); expect(last()).toEqual([2, 4]);
+});
+it('with depth turned round, the lobby stays in front of the airport and glass is drawn from the back', async () => {
+  const D = await import('../src/render/gfx/depth.ts'), calls: number[][] = [], gl = nothing({ depthRange: (a: number, b: number) => { calls.push([a, b]); }, getParameter: () => [0, 0, 0, 0], readPixels() {} }), sorts: Record<string, (a: never, b: never) => number> = {}, r = { capabilities: { reversedDepthBuffer: true }, getContext: () => gl, setOpaqueSort: (f: never) => { sorts.solid = f; }, setTransparentSort: (f: never) => { sorts.glass = f; } } as unknown as THREE.WebGLRenderer; D.finer(r);
+  /* The rooms get the front half, which is now the upper one. */ D.range(r, 0, 0.5); expect(calls.pop()).toEqual([0.5, 1]); D.range(r, 0.5, 1); expect(calls.pop()).toEqual([0, 0.5]); D.range(r, 0, 1); expect(calls.pop()).toEqual([0, 1]);
+  const thing = (id: number, z: number, renderOrder = 0) => ({ id, z, renderOrder, groupOrder: 0, material: { id: 1 }, materialVariant: 0 }) as never, near = thing(1, 0.1), far = thing(2, 0.001), last = thing(3, 0.0001, 5);
+  expect([last, near, far].sort(sorts.glass)).toEqual([far, near, last]); expect([last, far, near].sort(sorts.solid)).toEqual([near, far, last]);
+});
+it('nothing reckons with plain depth behind the back of gfx/depth.ts', () => {
+  const raw = /gl_Position\.z\s*[-+*]?=|gl_FragDepth|gl_FragCoord\.z|\.depthRange\(|\.clearDepth\(|THREE\.(Always|Equal|Greater|NotEqual)Depth\b|new THREE\.Camera\(\)|setOpaqueSort|setTransparentSort/, all = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e: { name: string; isDirectory(): boolean }) => (e.isDirectory() ? all(`${dir}/${e.name}`) : e.name.endsWith('.ts') ? [`${dir}/${e.name}`] : []));
+  const files = all('src'); expect(files.length).toBeGreaterThan(100); expect(files.filter(f => !f.endsWith('gfx/depth.ts') && raw.test(readFileSync(f, 'utf8')))).toEqual([]);
+});
+

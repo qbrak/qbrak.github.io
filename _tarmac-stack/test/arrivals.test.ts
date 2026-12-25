@@ -8,7 +8,7 @@ import { PILOTS } from '../src/marshal/pilot.ts';
 import { perform, Reader, type Kind } from '../src/marshal/signals.ts';
 import { JOBS } from '../src/marshal/levels.ts';
 test('every arrival of the menu is a job, and comes up after a job of the order', () => { for (const a of ARRIVALS) { expect(JOBS.some(j => j.id === a.id), a.id).toBe(true); if (a.after) expect(ORDERED).toContain(a.after); } });
-test('an arrival comes up until it has been done', () => { expect(comingAfter('snow-first', {})?.id).toBe('bonanza'); expect(comingAfter('snow-first', { [arrivalKey('bonanza')]: 1 })).toBeNull(); expect(comingAfter('heavy', {})).toBeNull(); });
+test('an arrival comes up until it has been done', () => { expect(comingAfter('snow-first', {})?.id).toBe('bonanza'); expect(comingAfter('snow-first', { [arrivalKey('bonanza')]: 1 })).toBeNull(); expect(comingAfter('shift-c90', {})).toBeNull(); });
 test('the menu says how it went', () => { const done: Record<string, number> = {}, [row] = arrivalRows(() => done, () => {}); expect(row.what).toBe(''); done[arrivalKey('bonanza')] = 2; expect(row.what).toBe('Clean'); });
 
 /** Someone who does exactly what the coach says, `lag` seconds later. */

@@ -4,6 +4,7 @@ import { AIRCRAFT, headX, mainGearX, noseX, panels, patchesAt, styledTug, toWorl
 import { block, box, free, GIRTH, GUESTS, HEAD, near, path, survey, type Block, type P } from '../../walk/place.ts';
 import { CARTS, FUEL, FUEL_Z, ground } from '../billings.ts';
 import { fuelTruck, TANKER } from '../fuel-truck.ts';
+import { isHome, keepTug, outline, park, RIDES, tidy, type Ride } from '../../walk/rides.ts';
 import { CART } from '../golf-cart.ts';
 import { specOf, type Parked } from '../parked-planes.ts';
 import { Soup } from '../soup.ts';
@@ -23,16 +24,11 @@ export function filler(s: AircraftSpec, side: number) {
   const w = panels(s).filter(q => /wing/i.test(q.name) && Math.max(Math.abs(q.root.le.z), Math.abs(q.tip.le.z)) > s.span * 0.2).sort((a, b) => Math.abs(b.tip.le.z) - Math.abs(a.tip.le.z))[0], z = s.span * 0.27; if (!w) return null;
   const a = Math.abs(w.root.le.z), b = Math.abs(w.tip.le.z), k = Math.max(0, Math.min(1, (z - a) / (b - a || 1))), m = (p: number, q: number) => p + (q - p) * k; return { x: m(w.root.le.x, w.tip.le.x), y: m(w.root.le.y, w.tip.le.y), z: side * z };
 }
-/** The same shape without anything smaller than `cell` metres, for something that nobody looks at closely. */
-function coarse(g: THREE.BufferGeometry, cell = 0.022) {
-  const p = g.attributes.position.array, n = p.length / 9, keep: number[] = [], q = (i: number) => Math.round(p[i] / cell); for (let t = 0; t < n; t++) { const k = [0, 1, 2].map(v => [0, 1, 2].map(c => q(t * 9 + v * 3 + c)).join()); if (k[0] !== k[1] && k[1] !== k[2] && k[0] !== k[2]) keep.push(t); }
-  const o = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(g.attributes)) { if (name === 'uv') continue; const out = new Float32Array(keep.length * 9); keep.forEach((t, i) => { for (let v = 0; v < 9; v++) out[i * 9 + v] = name === 'position' ? q(t * 9 + v) * cell : a.array[t * 9 + v]; }); o.setAttribute(name, new THREE.BufferAttribute(out, 3)); } g.dispose(); return o;
-}
 const idle = new Map<TugStyle, THREE.BufferGeometry>(); const paint = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 });
-/** A tug without a driver, as a single shape. */
+/** A tug without a driver, as a single shape. People walk right up to it. */
 function idleTug(style: TugStyle) {
   const have = idle.get(style); if (have) return have; const spec = styledTug(TUGS.open5, style), wheels = [1, -1].flatMap(f => [-1, 1].map(s => ({ at: { x: f * spec.wheelbase / 2, y: 0, z: s * spec.track / 2 }, steer: 0 }))), t = new TugMesh({ spec, wheels } as unknown as Tug), s = new Soup(); t.driver.root.removeFromParent(); t.dash.root.removeFromParent(); t.root.updateMatrixWorld(true);
-  t.root.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || !m.visible) return; const c = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial; if (c.color && !c.transparent) s.add(m.geometry, m.matrixWorld, c.color); }); const g = coarse(s.geometry(), 0.027); idle.set(style, g); return g;
+  t.root.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || !m.visible) return; const c = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial; /* The mesh over the air intake is a picture: without it only the dark behind it is left, or the two would flicker. */ if (c.map && !c.normalMap) return; if (c.color && !c.transparent) s.add(m.geometry, m.matrixWorld, c.color); }); /* Every corner stays where it is: rounded to a grid, plates and lamps end up in one plane with what they sit on, and flicker. */ const g = s.geometry(); g.deleteAttribute('uv'); idle.set(style, g); return g;
 }
 /** How a tug stands at one of those places, nose north: on all four wheels, on ground that falls away. In the airport's frame. */
 function parkedAt({ x, z }: P) {
@@ -57,16 +53,21 @@ export class Yard {
   readonly root = new THREE.Group(); private g: Ground | null = null; private solid: Block[] = []; private find: (p: P) => Block[] = () => []; private truck: THREE.Mesh | null = null; private hose: THREE.Mesh | null = null; private laid = V(1e9); private mat: THREE.MeshStandardMaterial | null = null;
   /** The airplane that is being filled, with a place at each wing, and where the hose comes off the truck. */ fuel: { wings: (Post & { cap: THREE.Vector3 })[]; reel: Post; desk: Post; lean: Post } | null = null;
   constructor() { this.root.name = 'yard'; }
-  clear() { GUESTS.length = 0; this.root.clear(); this.truck = null; this.hose?.geometry.dispose(); this.hose = null; this.fuel = null; this.g = null; this.solid = []; }
+  clear() { GUESTS.length = 0; tidy(); this.row = null; this.tugs = []; this.root.clear(); this.truck = null; this.hose?.geometry.dispose(); this.hose = null; this.fuel = null; this.g = null; this.solid = []; }
   /** Height of the ground under a place in the towing frame. */ height(x: number, z: number) { const g = this.g; if (!g?.ramp) return 0; const a = x - g.at.x, b = z - g.at.z; /* The towing frame lies on the slope of the ramp. */ return ground(a, b) - rampAt(a, b); }
   /** `style` is the tug that is in use. */ set(g: Ground, planes: readonly Plane[], style: TugStyle = 'burgundy') {
-    this.clear(); this.g = g; this.solid = g.blocks.slice(); this.tug = null; if (g.ramp) { const { length: l, width: w } = TUGS.open5, left = (['white', 'burgundy', 'green'] as const).filter(s => s !== style), all = SPARES.filter(p => this.open(p.x + g.at.x, p.z + g.at.z, l, w, -Math.PI / 2, planes, 0.12)).map((at, i) => ({ style: left[i], at })); if (all.length) { const m = idleRow(all); m.position.set(g.at.x, g.at.y, g.at.z); this.root.add(m); for (const { at } of all) this.put(box(at.x, at.z, l, w, -Math.PI / 2)); this.tug = all[0].at; } this.visit(planes); } this.find = near(this.solid);
+    this.clear(); this.g = g; /* Whatever can be driven away is looked up where it stands. */ this.solid = g.blocks.filter(b => !b.ride); this.moved(); if (g.ramp) { const { length: l, width: w } = TUGS.open5, left = (['white', 'burgundy', 'green'] as const).filter(s => s !== style), all = SPARES.filter(p => this.open(p.x + g.at.x, p.z + g.at.z, l, w, -Math.PI / 2, planes, 0.12)).map((at, i) => ({ style: left[i], at })); if (all.length) { const m = this.row = idleRow(all); m.position.set(g.at.x, g.at.y, g.at.z); this.root.add(m); this.tugs = all.map(q => keepTug(q.style, { ...q.at, yaw: -Math.PI / 2 })); this.moved(); } this.visit(planes); this.moved(); }
   }
-  /** The nearest spare tug, to lean on. */ tug: P | null = null;
+  /** The spare tugs of this job, and the one picture of them all. */ private tugs: Ride[] = []; private row: THREE.Mesh | null = null;
+  /** The nearest spare tug, to lean on, while it is where it is kept. */ private get tug(): P | null { const r = this.tugs[0]; return r && isHome(r) ? r.home : null; }
+  /** One of the tugs is about to be driven off: from now on each has a picture of its own. */
+  loosen() { if (!this.row || !this.g) return; const { at } = this.g; this.row.removeFromParent(); this.row = null; const q = new THREE.Group(); q.position.set(at.x, at.y, at.z); this.root.add(q); for (const r of this.tugs) { const m = new THREE.Mesh(idleTug(r.style!), paint()); m.castShadow = m.receiveShadow = true; m.name = 'spare tug'; q.add(m); r.mesh = m; park(r, r.at); } }
+  /** Something has been driven somewhere else: everybody walks round it there. */
+  moved() { this.all = [...this.solid, ...[...RIDES.values()].map(r => ({ ...outline(r.kind, r.at), ride: r.id }))]; this.find = near(this.all); } private all: Block[] = [];
   private put(b: Block) { GUESTS.push(b); this.solid.push(b); }
   /** Nothing stands within `room` of a rectangle, and the job does not need the ground. */
   private open(x: number, z: number, l: number, w: number, yaw: number, planes: readonly Plane[], room: number) {
-    const g = this.g!, f = fwd(yaw); for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) { const p = { x: x + f.x * l * i / 4 - f.z * w * j / 2, z: z + f.z * l * i / 4 + f.x * w * j / 2 }; if (g.busy.some(a => p.x > a.x0 - 4 && p.x < a.x1 + 4 && p.z > a.z0 - 4 && p.z < a.z1 + 4) && room > 0.5) return false; if (!free({ x: p.x - g.at.x, z: p.z - g.at.z }, this.solid, room)) return false; if (planes.some(a => Math.hypot(a.pose.x - p.x, a.pose.z - p.z) < (room > 0.5 ? a.spec.length * 0.6 + a.spec.span * 0.5 : 1))) return false; } return true;
+    const g = this.g!, f = fwd(yaw); for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) { const p = { x: x + f.x * l * i / 4 - f.z * w * j / 2, z: z + f.z * l * i / 4 + f.x * w * j / 2 }; if (g.busy.some(a => p.x > a.x0 - 4 && p.x < a.x1 + 4 && p.z > a.z0 - 4 && p.z < a.z1 + 4) && room > 0.5) return false; if (!free({ x: p.x - g.at.x, z: p.z - g.at.z }, this.all, room)) return false; if (planes.some(a => Math.hypot(a.pose.x - p.x, a.pose.z - p.z) < (room > 0.5 ? a.spec.length * 0.6 + a.spec.span * 0.5 : 1))) return false; } return true;
   }
   /** A fuel truck across the nose of the nearest airplane that has room for it, tail to the first wing. */
   private visit(planes: readonly Plane[]) {
@@ -92,8 +93,9 @@ export class Yard {
   /** Just outside the line room's door, coming out. */ get door(): Post { const a = this.g?.at ?? { x: 0, z: 0 }; return { x: -25.15 + a.x, z: -13.75 + a.z, yaw: -Math.PI / 2 }; }
   /** Beside that door, for a chair. */ get porch(): Post | null { const g = this.g; return g?.ramp ? { x: -27.6 + g.at.x, z: -13.2 + g.at.z, yaw: -Math.PI / 2 + 0.25 } : null; }
   /** Beside the golf cart, the spare tug or one of the trucks by the fence, with a back or a hip against it. */
-  leans(): Post[] { const g = this.g; if (!g?.ramp) return this.fuel ? [this.fuel.lean] : []; const n = -Math.PI / 2, at = (x: number, z: number): Post => ({ x: x + g.at.x, z: z + g.at.z, yaw: n }); return [at(CART.x + 0.85, CART.z + 0.62 + 0.15), ...(this.tug ? [at(this.tug.x, this.tug.z + TUGS.open5.length / 2 + 0.15)] : []), at(FUEL[0], FUEL_Z + TANKER.l / 2 + 0.16), ...(this.fuel ? [this.fuel.lean] : [])]; }
-  /** Where the chocks are kept: on the back of the golf cart. */ store(): Post | null { const g = this.g; return g?.ramp ? { x: CART.x - CART.l / 2 - 0.45 + g.at.x, z: CART.z + 0.1 + g.at.z, yaw: 0 } : null; }
+  leans(): Post[] { const g = this.g; if (!g?.ramp) return this.fuel ? [this.fuel.lean] : []; const n = -Math.PI / 2, at = (x: number, z: number): Post => ({ x: x + g.at.x, z: z + g.at.z, yaw: n }); return [...(this.cartHome ? [at(CART.x + 0.85, CART.z + 0.62 + 0.15)] : []), ...(this.tug ? [at(this.tug.x, this.tug.z + TUGS.open5.length / 2 + 0.15)] : []), at(FUEL[0], FUEL_Z + TANKER.l / 2 + 0.16), ...(this.fuel ? [this.fuel.lean] : [])]; }
+  private get cartHome() { return isHome(RIDES.get('cart')!); }
+  /** Where the chocks are kept: on the back of the golf cart, unless somebody has taken it. */ store(): Post | null { const g = this.g; return g?.ramp && this.cartHome ? { x: CART.x - CART.l / 2 - 0.45 + g.at.x, z: CART.z + 0.1 + g.at.z, yaw: 0 } : null; }
   /** Beside each fuel truck at the fence, at the drain under its tank. */ drains(): Post[] { const g = this.g; if (!g?.ramp) return []; return FUEL.slice(1).map(x => ({ x: x - TANKER.w / 2 - 0.66 + g.at.x, z: FUEL_Z - 0.4 + g.at.z, yaw: 0 })).filter(p => !CARTS.some(c => Math.abs(c + g.at.x - p.x) < 1.2)); }
 
   private with(planes: readonly Plane[]): (p: P) => Block[] { const g = this.g!, more = planes.flatMap(a => patchesAt(a.spec, a.pose).filter(q => q.lo < HEAD).map(q => block(q.pts.map(p => ({ x: p.x - g.at.x, z: p.z - g.at.z }))))), at = this.find; return p => [...at(p), ...more.filter(b => Math.hypot(b.x - p.x, b.z - p.z) < b.r + 1)]; }
@@ -101,10 +103,10 @@ export class Yard {
   /** Corners of a way on foot between two places in the towing frame, or null. */
   way(from: P, to: P, planes: readonly Plane[]): P[] | null {
     const g = this.g; if (!g) return null; const a = { x: from.x - g.at.x, z: from.z - g.at.z }, b = { x: to.x - g.at.x, z: to.z - g.at.z }, cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, reach = Math.hypot(a.x - b.x, a.z - b.z) / 2 + 30, more = planes.flatMap(p => patchesAt(p.spec, p.pose).filter(q => q.lo < HEAD).map(q => block(q.pts.map(v => ({ x: v.x - g.at.x, z: v.z - g.at.z })))));
-    const w = path(a, b, 0.5, [...this.solid, ...more].filter(k => Math.hypot(k.x - cx, k.z - cz) < k.r + reach)); return w && [...w.map(p => ({ x: p.x + g.at.x, z: p.z + g.at.z })), { x: to.x, z: to.z }];
+    const w = path(a, b, 0.5, [...this.all, ...more].filter(k => Math.hypot(k.x - cx, k.z - cz) < k.r + reach)); return w && [...w.map(p => ({ x: p.x + g.at.x, z: p.z + g.at.z })), { x: to.x, z: to.z }];
   }
   /** Solid outlines near a place, for somebody who has to get out of the way in a hurry. */
-  around(p: P, r: number): P[][] { const g = this.g; if (!g) return []; const x = p.x - g.at.x, z = p.z - g.at.z; return this.solid.filter(b => Math.hypot(b.x - x, b.z - z) < b.r + r).map(b => b.pts.map(q => ({ x: q.x + g.at.x, z: q.z + g.at.z }))); }
+  around(p: P, r: number): P[][] { const g = this.g; if (!g) return []; const x = p.x - g.at.x, z = p.z - g.at.z; return this.all.filter(b => Math.hypot(b.x - x, b.z - z) < b.r + r).map(b => b.pts.map(q => ({ x: q.x + g.at.x, z: q.z + g.at.z }))); }
   /** A place to kneel beside a wheel of a parked airplane: the nose wheel, or a main wheel where the wing leaves room. */
   wheel(a: Plane, planes: readonly Plane[]): (Post & { wheel: P }) | null {
     const s = a.spec, wheels = [...(s.taildragger ? [] : [{ x: headX(s), z: 0, r: s.gear.noseR }]), ...[-1, 1].map(k => ({ x: mainGearX(s)[0], z: k * s.track / 2, r: s.gear.mainR }))]; let best: (Post & { wheel: P }) | null = null, score = 1.35;

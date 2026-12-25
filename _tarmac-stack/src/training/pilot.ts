@@ -29,14 +29,14 @@ export class Pilot {
     const b = this.bar; if (!b) return 0; const q = this.course(b, to, dir, most); this.bend(q.angle, dir); return q.left;
   }
   /** The angle of the nose wheel that brings it onto that line, and the distance to go. */
-  private course(b: Towbar, to: Pose, dir: 1 | -1, most: number) {
-    const a = b.aircraft, p = a.pose, c = Math.cos(to.yaw), s = -Math.sin(to.yaw), dx = p.x - to.x, dz = p.z - to.z, side = dx * s - dz * c, off = wrap(p.yaw - to.yaw), max = rad(a.spec.maxTowAngle) * most;
+  private course(b: Towbar, to: Pose, dir: 1 | -1, most: number, /** Give a long aircraft the metres it needs to answer, or it weaves. */ patient = false) {
+    const a = b.aircraft, p = a.pose, c = Math.cos(to.yaw), s = -Math.sin(to.yaw), dx = p.x - to.x, dz = p.z - to.z, side = dx * s - dz * c, off = wrap(p.yaw - to.yaw), max = rad(a.spec.maxTowAngle) * most, turn = patient ? Math.min(0.45, 1.5 / a.spec.wheelbase) : 0.45, lean = Math.min(0.09, turn / 3.5);
     // Off to one side: aim back at the line, never more than 17 degrees across it.
-    const aim = clamp(dir * side * 0.09, -0.3, 0.3); return { angle: clamp(dir * a.spec.wheelbase * 0.45 * (off - aim), -max, max), left: dir * (dx * c + dz * s) };
+    const aim = clamp(dir * side * lean, -0.3, 0.3); return { angle: clamp(dir * a.spec.wheelbase * turn * (off - aim), -max, max), left: dir * (dx * c + dz * s) };
   }
   /** What an instructor in the next seat would say about parking at `to`: which way to drive, and where the steering belongs now. */
   advise(to: Pose) {
-    const b = this.bar!, p = b.aircraft.pose, dir = (to.x - p.x) * Math.cos(to.yaw) - (to.z - p.z) * Math.sin(to.yaw) > 0 ? -1 : 1, q = this.course(b, to, dir, 0.45); return { drive: dir as 1 | -1, wheel: this.wheel(b, q.angle, dir, 0.55, /* Calmer than the films: people need a second to do what they read. */ 0.7), left: q.left };
+    const b = this.bar!, p = b.aircraft.pose, dir = (to.x - p.x) * Math.cos(to.yaw) - (to.z - p.z) * Math.sin(to.yaw) > 0 ? -1 : 1, q = this.course(b, to, dir, 0.45, true); return { drive: dir as 1 | -1, wheel: this.wheel(b, q.angle, dir, 0.55, /* Calmer than the films: people need a second to do what they read. */ 0.7), left: q.left };
   }
   /** The same for driving up to a towbar. `ahead` is how far it still is. Null: too far to one side for the distance left. */
   approach(b: Towbar) {

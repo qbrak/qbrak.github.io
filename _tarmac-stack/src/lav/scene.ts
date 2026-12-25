@@ -1,3 +1,4 @@
+import { behind } from '../render/gfx/depth.ts';
 import * as THREE from 'three';
 import { TowScene } from '../render/scene.ts';
 import { fuselageRings, heading, noseX, toWorld, type Pose, type TowWorld } from '../engine/index.ts';
@@ -111,6 +112,6 @@ export class LavScene {
   /** Everything at once, for a coupling that lets go. */
   burst(n = 70) { const a = this.panel.world(DRAIN); for (let i = 0; i < n; i++) this.drops.throw(a, this.out, 2.6, 1.3, 1.6); this.shake(1); }
   /** Point on the ramp to pixels, or null when it is behind the camera. */
-  project(p: THREE.Vector3) { const q = p.clone().project(this.base.camera), e = this.base.renderer.domElement; return q.z > 1 ? null : { x: (q.x + 1) / 2 * e.clientWidth, y: (1 - q.y) / 2 * e.clientHeight }; }
+  project(p: THREE.Vector3) { const q = p.clone().project(this.base.camera), e = this.base.renderer.domElement; return behind(q.z, this.base.camera) ? null : { x: (q.x + 1) / 2 * e.clientWidth, y: (1 - q.y) / 2 * e.clientHeight }; }
   bearing(p: P2) { const t = this.world.tug.body, az = this.view === 'pov' ? t.yaw + this.glance + Math.PI : this.cam.az; return az + Math.PI - Math.atan2(-(p.z - t.pos.z), p.x - t.pos.x); }
 }

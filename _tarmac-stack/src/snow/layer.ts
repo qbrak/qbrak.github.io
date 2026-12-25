@@ -16,6 +16,7 @@ export const CELL = 0.25;
 const TO_HEAP = DENSITY.powder / DENSITY.heap, TO_PACK = DENSITY.powder / DENSITY.pack, HEAP_PACK = DENSITY.heap / DENSITY.pack;
 /** Friction of each surface for rubber tyres. */ export const MU = { bare: 0.8, powder: 0.36, pack: 0.31, ice: 0.13 };
 /** Steepest slope loose snow holds, and how high a clean cut through undisturbed powder stands by itself, metres. */ const SLOPE = 0.84, CUT = 0.14;
+/** Snow packed thicker than this bonds under tyres and turns to ice, metres, and how fast. A blade's film is thinner. One pass packs it, the second makes it hard, after four or five it is a glaze. */ export const PACKED = 0.013, BONDS = 0.07;
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
 
 export type Kind = 'bare' | 'powder' | 'pack' | 'ice';
@@ -86,10 +87,15 @@ export class SnowLayer {
           this.pack[k] = Math.min(0.09, this.pack[k] + a * 0.88 * TO_PACK + b * 0.88 * HEAP_PACK); this.ice[k] *= 1 - 0.5 * w * Math.min(1, loose / 0.05); this.mark(i, j);
           if (rub > 0.004) { const dig = Math.min(0.5, rub * 0.9 / n) * cov * loose, back = this.index(cx + ax + (this.rnd() - 0.5) * 1.6, cz + az + (this.rnd() - 0.5) * 1.6); if (back >= 0 && dig > 0) { const p = Math.min(dig, this.powder[k]); this.powder[k] -= p; const h = Math.min(dig - p, this.heap[k]); this.heap[k] -= h; this.heap[back] += p * TO_HEAP + h; this.mark(back % this.nx, (back / this.nx) | 0); } }
         }
-        if (this.pack[k] > 0.002 && loose < 0.05 && this.ice[k] < 1) { const was = this.ice[k]; this.ice[k] = Math.min(1, was + cov * (rub * 0.5 / n + 0.012 * roll * firm)); if (((was * 32) | 0) !== ((this.ice[k] * 32) | 0)) this.mark(i, j); }
+        if (this.pack[k] > 0.002 && loose < 0.05 && this.ice[k] < 1) { const was = this.ice[k]; this.ice[k] = Math.min(1, was + cov * (rub * 0.5 / n + (this.pack[k] > PACKED ? BONDS : 0.008) * roll * firm)); if (((was * 32) | 0) !== ((this.ice[k] * 32) | 0)) this.mark(i, j); }
       }
     }
     this.scratch(x0, z0, x1, z1, r, len, dx, dz, Math.min(255, 150 * firm + 50 + rub * 900));
+  }
+  /** A boot comes down: a print, and some of the loose snow under it is packed. */
+  print(x: number, z: number, yaw: number) {
+    const k = this.index(x, z); if (k < 0) return; const c = Math.cos(yaw), s = -Math.sin(yaw), a = this.powder[k] * 0.3, b = this.heap[k] * 0.18; if (a + b < 0.0008) return; this.powder[k] -= a; this.heap[k] -= b; this.dent[k] += a + b; this.pack[k] = Math.min(0.09, this.pack[k] + a * TO_PACK + b * HEAP_PACK); this.mark(k % this.nx, (k / this.nx) | 0);
+    this.scratch(x - c * 0.12, z - s * 0.12, x + c * 0.12, z + s * 0.12, 0.085, 0.24, c, s, 205);
   }
   /** Draw the mark of a tyre into the fine picture. */
   private scratch(x0: number, z0: number, x1: number, z1: number, r: number, len: number, dx: number, dz: number, v: number) {
@@ -153,7 +159,7 @@ export class SnowLayer {
       const at = (w / (CELL / FINE) + 128) & 255, wear = (WEAR[at] + WEAR[(at + 1) & 255] + WEAR[(at + 2) & 255] + WEAR[(at + 3) & 255]) / 4, film = keep ? 0 : (0.0018 + 0.0088 * wear) * clamp(0.6 + speed * 0.12, 0.65, 1.12);
       if (film > 0 && H * DENSITY.powder > film * DENSITY.pack && this.pack[k] < film) { const f = (film - this.pack[k]) * cov, need = f / TO_PACK, p = Math.min(this.powder[k], need), h = Math.min(this.heap[k], (need - p) * TO_HEAP); this.powder[k] -= p; this.heap[k] -= h; this.pack[k] += p * TO_PACK + h * HEAP_PACK; }
       if (H > keep) { const q = cov * (1 - keep / H), p = this.powder[k] * q, h = this.heap[k] * q; this.powder[k] -= p; this.heap[k] -= h; vol += p * TO_HEAP + h; }
-      if (bite > 0 && this.pack[k] > film) { const p = this.pack[k], off = (p - film) * bite * cov; this.pack[k] = p - off < 0.0004 ? 0 : p - off; vol += off / HEAP_PACK; /* Pack that sat long has bonded: a thin glaze stays on the pavement, and slow scraping thins that too. */ this.ice[k] = Math.max(this.ice[k] * (1 - 0.34 * bite * cov), Math.min(0.62, off * 22)); }
+      if (bite > 0 && this.pack[k] > film) { /* What has turned to ice the edge only chips at. */ const p = this.pack[k], off = (p - film) * bite * cov * (1 - 0.72 * this.ice[k]); this.pack[k] = p - off < 0.0004 ? 0 : p - off; vol += off / HEAP_PACK; /* Pack that sat long has bonded: a thin glaze stays on the pavement, and slow scraping thins that too. */ this.ice[k] = Math.max(this.ice[k] * (1 - 0.34 * bite * cov), Math.min(0.62, off * 22)); }
       else if (bite > 0 && this.ice[k] > 0) { this.ice[k] *= 1 - 0.34 * bite * cov; if (this.ice[k] < 0.05) this.ice[k] = 0; }
       if (vol > 0) {
         const inn = Math.min(vol * A, room - got); got += inn; let rest = vol - inn / A; this.mark(i, j); this.heat(i, j);

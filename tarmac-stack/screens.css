@@ -108,9 +108,11 @@ button:disabled { opacity: .5; cursor: default; }
 #rows:empty { display: none; } #rows { display: grid; gap: 2px 18px; grid-template-columns: 1fr auto; font-size: 16px; } #rows b { text-align: right; color: var(--red); }
 
 /* ---------- The job board ---------- */
-#sheet { position: fixed; inset: 0; background: var(--cream); display: grid; grid-template: "head" auto "main" minmax(0, 1fr) "tabs" auto / minmax(0, 1fr); touch-action: pan-y; }
+#sheet { position: fixed; inset: 0; z-index: 2; background: var(--cream); display: grid; grid-template: "head" auto "main" minmax(0, 1fr) "tabs" auto / minmax(0, 1fr); touch-action: pan-y; }
 #sheet header { grid-area: head; display: flex; align-items: center; gap: 10px; background: var(--green); color: var(--cream); padding: calc(var(--st) + 10px) calc(var(--sr) + 14px) 10px calc(var(--sl) + 14px); }
-#sheet header svg { width: 44px; height: 44px; flex: none; } #sheet header h1 { font-size: 25px; flex: 1; white-space: nowrap; }
+#sheet header svg { width: 44px; height: 44px; flex: none; } #sheet header > div { flex: 1; min-width: 0; } #sheet header h1 { font-size: 25px; white-space: nowrap; }
+#sheet header #ver { display: block; min-height: 0; padding: 2px 8px 6px 0; font: 14px/1.2 var(--text, inherit); font-weight: 400; background: none; border: 0; box-shadow: none; color: var(--cream); opacity: .85; text-decoration: underline; text-underline-offset: 3px; position: relative; } #ver::after { content: ''; position: absolute; inset: -10px -8px -12px; }
+#about { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; padding: 16px; background: #12201bb0; } #about .card { max-width: 380px; } #about p { margin: 0; }
 #sheet header button { min-height: 44px; font-size: 16px; padding-inline: 12px; } #sheet header #restart { color: var(--cream); border-color: var(--cream); } #sheet header .go { background: var(--cream); color: var(--green); box-shadow: none; }
 #sheet main { grid-area: main; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 18px calc(var(--sr) + 16px) 22px calc(var(--sl) + 16px); }
 #sheet section { display: grid; gap: 12px; max-width: 680px; margin: 0 auto; } #sheet h2 { font-size: 27px; } #sheet h2:not(:first-child) { margin-top: 12px; }
@@ -165,7 +167,7 @@ select { font: 16px var(--text); color: var(--ink); background: #fbf9f0; border:
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #hook.hold { animation: hold 1s linear forwards !important; } }
 
 /* On foot: the walk brings its own layout (src/walk/pad.ts) and takes its colours from here. */
-.walking #hud { display: none; }
+.walking #hud > :not(#radio) { display: none !important; } /* What people say stays: hello on the ramp, and Male Dartin in the line room. */
 #walk, #walkoff { --tar: #1f5e4a; --ink: #ece8d8; --sign: #f0a92a; color: var(--cream); }
 /* The same thumb control as in the tug: a cream line round it and the green diamond on it. The plates have the double edge of the others. */
 body #walk .stick { border: 4px solid var(--cream); box-shadow: 0 0 0 1.5px #16211d, inset 0 0 0 1.5px #16211d; background: #16211d2e; opacity: 1 !important; } body #walk .stick i { width: 49px; height: 49px; margin: -24.5px 0 0 -24.5px; border-radius: 0; background: none; } body #walk .stick i::before { content: ""; position: absolute; inset: 0; rotate: 45deg; background: var(--green); box-shadow: 0 0 0 1.5px #16211d, inset 0 0 0 4px var(--cream); }

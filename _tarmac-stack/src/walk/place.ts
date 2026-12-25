@@ -3,11 +3,12 @@ import { CARTS, CREW, CREW_Z, DUMPSTER, FENCE, FUEL, FUEL_Z, GATE, ground, PYLON
 import { MAP } from '../render/billings-data.ts';
 import { CARS, PARK_LAMPS, SIZE } from '../render/car-park.ts';
 import { TANKER } from '../render/fuel-truck.ts';
-import { CART } from '../render/golf-cart.ts';
-import { onWalk, WALK } from '../render/stoop.ts';
+import { BACK, onWalk, STEP, WALK } from '../render/stoop.ts';
 import { PARKED, specOf, type Parked } from '../render/parked-planes.ts';
 import { BOLLARDS, ISLAND, SIDE_BOLLARDS } from '../render/roadside.ts';
+import { WEST_FENCE, WEST_GATES, WEST_SOLIDS } from '../render/west-ramp.ts';
 import { CORNER, FOOTPRINTS, LAMPS } from '../render/yard.ts';
+import { outline, RIDES } from './rides.ts';
 
 /**
  * Where a person on foot can go around the workshop ramp, and where weeds grow and parts lie. No drawing here.
@@ -15,7 +16,7 @@ import { CORNER, FOOTPRINTS, LAMPS } from '../render/yard.ts';
  */
 export interface P { x: number; z: number }
 /** Something solid: a convex outline, with a circle round it for a quick look. */
-export interface Block { pts: P[]; x: number; z: number; r: number }
+export interface Block { pts: P[]; x: number; z: number; r: number; /** Part of an airplane. */ plane?: boolean; /** Something that can be driven away: its name in `RIDES`. */ ride?: string }
 /** Radius of a person, m, and the height below which a wing cannot be walked under. */
 export const GIRTH = 0.32, HEAD = 1.72;
 /** The rock to sit on, in the grass across Aviation Place. */
@@ -38,30 +39,36 @@ export const box = (x: number, z: number, l: number, w: number, yaw = 0): Block 
 /** The barriers along the road, east of the fence's last corner. */ const ROAD = { a: { x: -51.5, z: -148 }, b: { x: -215, z: -178 } };
 /** How far south the airport goes at `x`: the grass strip, the fence by the line crew's building, then the barriers. */
 const edge = (x: number) => x > 6.6 ? -106.5 : x > -51.5 ? GATE.z : ROAD.a.z + (ROAD.a.x - x) * (ROAD.b.z - ROAD.a.z) / (ROAD.a.x - ROAD.b.x);
+/** How far west one can go: to the fence at the terminal's car park. */ const WEST = 248;
 /** On the airport's side of the fence. */ const inside = (p: P) => p.z >= edge(p.x);
 
-/** Things that are out only in this job, in the airport's frame: the crew's spare tug, and a fuel truck beside an airplane. */ export const GUESTS: Block[] = [];
-/** Everything that stands in the way of someone on foot. `at` is where the towing frame starts in the airport's frame, `walls` stand in that frame, and `without` is the footprint of a building that the game has replaced by an open hangar. */
-export function survey(planes: readonly Aircraft[], tug: { pose: Pose; length: number; width: number } | null, at: P, standing: readonly Parked[] = PARKED.filter(p => p.line !== 'east' && p.line !== 'gates'), walls: readonly Obstacle[] = [], without = 0): Block[] {
-  const out: Block[] = [...GUESTS], plane = (t: string, pose: Pose) => { for (const p of patchesAt(specOf(t), pose)) if (p.lo < HEAD) out.push(block(p.pts)); };
+/** Things that are out only in this job, in the airport's frame: a fuel truck beside an airplane. */ export const GUESTS: Block[] = [];
+/** Everything that stands in the way of someone on foot. `at` is where the towing frame starts in the airport's frame, `walls` stand in that frame, and `without` is the footprint of a building that the game has replaced by an open hangar. Whatever has more than `tall` metres above it does not count. */
+export function survey(planes: readonly Aircraft[], tug: { pose: Pose; length: number; width: number } | null, at: P, standing: readonly Parked[] = PARKED.filter(p => p.line !== 'east' && p.line !== 'gates'), walls: readonly Obstacle[] = [], without = 0, tall = HEAD): Block[] {
+  const out: Block[] = [...GUESTS], plane = (t: string, pose: Pose) => { for (const p of patchesAt(specOf(t), pose)) if (p.lo < tall) out.push({ ...block(p.pts), plane: true }); };
   for (const b of MAP.near) { if (b[0] === without) continue; if (b[0] === MAIN.id) { for (const [x0, x1, z0, z1] of MAIN.boxes) out.push(box((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0)); continue; } const xs = b.filter((_, i) => i % 2), zs = b.filter((_, i) => i && !(i % 2)), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); if (x1 > -420 && x0 < 260 && z1 > -230 && z0 < 200) out.push(box((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0)); }
   for (const p of standing) if (p.x > -420 && p.x < 260) plane(p.type, p);
   for (const o of walls) out.push(box(o.x - at.x, o.z - at.z, o.w, o.d, o.yaw ?? 0));
   for (const a of planes) plane(a.spec.id, { x: a.pose.x - at.x, z: a.pose.z - at.z, yaw: a.pose.yaw });
   if (tug) out.push(box(tug.pose.x - at.x, tug.pose.z - at.z, tug.length, tug.width, tug.pose.yaw));
   // Fuel trucks, light poles and fences, as `ramp()` in billings.ts puts them up.
-  for (const x of FUEL) out.push(box(x, FUEL_Z, TANKER.l, TANKER.w, Math.PI / 2)); for (const x of CARTS) out.push(box(x, -12.7, 1.4, 3.3)); out.push(box(PYLON.x + 0.3, -15.5, 2.2, 1.2)); for (const c of CARS) out.push(box(c.x, c.z, ...SIZE[c.kind], c.yaw)); for (const [x, z] of PARK_LAMPS) out.push(box(x, z, 0.6, 0.6)); for (const e of [-1, 1]) out.push(box(PYLON.x + e * (PYLON.w / 2 + 0.2), PYLON.z, 0.4, 0.4)); for (const f of FOOTPRINTS) out.push(box(f.x, f.z, f.l, f.w, f.yaw));
+  for (const x of FUEL) out.push(box(x, FUEL_Z, TANKER.l, TANKER.w, Math.PI / 2)); for (const x of CARTS) out.push(box(x, -12.7, 1.4, 3.3)); out.push(box(PYLON.x + 0.3, -15.5, 2.2, 1.2)); for (const c of CARS) out.push(box(c.x, c.z, ...SIZE[c.kind], c.yaw)); for (const [x, z] of PARK_LAMPS) out.push(box(x, z, 0.6, 0.6)); for (const e of [-1, 1]) out.push(box(PYLON.x + e * (PYLON.w / 2 + 0.2), PYLON.z, 0.4, 0.4)); for (const f of [...FOOTPRINTS, ...WEST_SOLIDS]) out.push(box(f.x, f.z, f.l, f.w, f.yaw));
   for (const [x, z] of [...LAMPS, CORNER.hydrant, ...CORNER.posts]) out.push(box(x, z, 0.8, 0.8)); out.push(box(CORNER.cabinet[0], CORNER.cabinet[1], 1, 2));
   /* The gates for trucks. */ out.push(box(ISLAND.x, ISLAND.z, ISLAND.w, ISLAND.l)); for (const [x, z] of [...BOLLARDS, ...SIDE_BOLLARDS]) out.push(box(x, z, 0.2, 0.2));
   // The fence, the gate's posts, the annex and sign of the line crew's building, and the barriers by the road.
   const wall = (a: P, b: P, w: number) => { const l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(l / 30); for (let i = 0; i < n; i++) out.push(box(a.x + (b.x - a.x) * (i + 0.5) / n, a.z + (b.z - a.z) * (i + 0.5) / n, l / n + 0.1, w, Math.atan2(a.z - b.z, b.x - a.x))); };
-  for (const [a, b] of FENCE) wall({ x: a[0], z: a[1] }, { x: b[0], z: b[1] }, 0.12); wall(ROAD.a, ROAD.b, 1.6); for (const e of [-0.65, 0.65]) out.push(box(GATE.x + e, GATE.z, 0.14, 0.14)); out.push(box(-19.5, -122.45, 2.2, 12.5), box(-24.4, -134.8, 0.4, 0.4));
+  for (const [a, b] of FENCE) wall({ x: a[0], z: a[1] }, { x: b[0], z: b[1] }, 0.12); for (const l of WEST_FENCE) for (let i = 1; i < l.length; i++) if (l[i - 1][0] < 260) wall({ x: l[i - 1][0], z: l[i - 1][1] }, { x: l[i][0], z: l[i][1] }, 0.12); for (const g of WEST_GATES) out.push(box(g.x, g.z, g.w + 0.6, 0.3)); wall(ROAD.a, ROAD.b, 1.6); for (const e of [-0.65, 0.65]) out.push(box(GATE.x + e, GATE.z, 0.14, 0.14)); out.push(box(-19.5, -122.45, 2.2, 12.5), box(-24.4, -134.8, 0.4, 0.4));
   for (const c of LOT) out.push(box(c.x, c.z, 5.7, 2, c.yaw)); out.push(box(SEAT.x, SEAT.z - 0.35, 2.3, 0.9, 0.12));
   out.push(box((SHACK.x0 + SHACK.x1) / 2, (SHACK.z0 + SHACK.z1) / 2, SHACK.x1 - SHACK.x0, SHACK.z1 - SHACK.z0));
   /* The high edge of the walk at the side door: nobody steps off it but at its two ends. */ out.push(box(WALK.x0 - 0.25, (WALK.foot + 0.3 + WALK.face) / 2, 0.06, WALK.face - WALK.foot - 0.3));
-  /* The golf cart at the wall. */ out.push(box(CART.x, CART.z, CART.l, CART.w));
+  /* The golf cart, the spare tugs: wherever they stand now. */ for (const r of RIDES.values()) out.push({ ...outline(r.kind, r.at), ride: r.id });
   /* At the back. */ out.push(box(DUMPSTER.x, DUMPSTER.z, DUMPSTER.l, DUMPSTER.w));
   /* The porch of the main building. */ out.push(box(-9.78, -13.8, 3.6, 1.8)); return out;
+}
+/** What stops wheels and not feet: the steps at the doors, the walk, and the edges of the airport, where `settle` keeps people in. */
+export function curbs(): Block[] {
+  const wide = 600; return [box((STEP.x0 + STEP.x1) / 2, (WALK.face + STEP.z) / 2, STEP.x1 - STEP.x0, STEP.z - WALK.face), box((BACK.x0 + BACK.x1) / 2, BACK.z - BACK.run * 1.5, BACK.x1 - BACK.x0, BACK.run * 3), box((WALK.x0 + WALK.wall) / 2, (WALK.face + WALK.foot) / 2, WALK.wall - WALK.x0, WALK.face - WALK.foot),
+    box(-100, 117, wide, 10), box(-390, -20, 10, wide), box(WEST + 5, -20, 10, wide), box(130, edge(75) - 5, 247, 10), block([ROAD.a, { x: -400, z: edge(-400) }, { x: -400, z: edge(-400) - 20 }, { x: ROAD.a.x, z: ROAD.a.z - 20 }])];
 }
 /** Nearest way out of a block for a circle of radius `r`, or null when they do not touch. */
 function push(b: Block, p: P, r: number): P | null {
@@ -73,7 +80,7 @@ function push(b: Block, p: P, r: number): P | null {
 /** Slide a person out of everything solid and back inside the airport. */
 export function settle(p: P, blocks: Block[], r = GIRTH): P {
   let q = { ...p }; for (let k = 0; k < 4; k++) { let moved = false; for (const b of blocks) { const o = push(b, q, r); if (o) { q = o; moved = true; } } if (!moved) break; }
-  if (!inside(q)) { if (q.x > 5.5 || q.x < -51.5) { if (p.z > -112 && q.x > 5.5) q.z = edge(q.x); else q.x = Math.max(-51, Math.min(5.5, q.x)); } q.z = Math.max(-162.5, q.z); } else { q.x = Math.max(-385, Math.min(140, q.x)); q.z = Math.min(112, q.z); } return q;
+  if (!inside(q)) { if (q.x > 5.5 || q.x < -51.5) { if (p.z > -112 && q.x > 5.5) q.z = edge(q.x); else q.x = Math.max(-51, Math.min(5.5, q.x)); } q.z = Math.max(-162.5, q.z); } else { q.x = Math.max(-385, Math.min(WEST, q.x)); q.z = Math.min(112, q.z); } return q;
 }
 /** A step from one place to another, taken in pieces short enough that a slow frame cannot carry anyone through a fence. */
 export function stride(from: P, to: P, blocks: Block[]): P { const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / GIRTH)), d = { x: (to.x - from.x) / n, z: (to.z - from.z) / n }; let q = from; for (let i = 0; i < n; i++) q = settle({ x: q.x + d.x, z: q.z + d.z }, blocks); return q; }

@@ -1,3 +1,4 @@
+import { outline, RIDES, rim } from '../src/walk/rides.ts';
 import { describe, expect, test } from 'vitest';
 import { AIRCRAFT, SAFE, TUGS, TowWorld, patchesAt, patchesHit, tugPoseFor } from '../src/engine/index.ts';
 import { HangarDoor } from '../src/game/hangar-door.ts';
@@ -13,7 +14,7 @@ const run = (d: { tick(dt: number): void; run: number }, s: number) => { let t =
 const handle = () => new HangarDoor({ bus: null } as unknown as Sound, { classList: { toggle() {} }, style: { setProperty() {} } } as unknown as HTMLButtonElement, () => {});
 
 describe('hangar doors', () => {
-  test('every hangar has one: panels that slide on the small ones, a leaf that lifts on the big ones', () => { expect(HANGARS.length).toBe(8); for (const L of HANGARS) expect(L.door!.kind, L.id).toBe(L.door!.w <= 27 ? 'slide' : 'lift'); });
+  test('every hangar has one: panels that slide on the small ones, a leaf that lifts on the big ones', () => { expect(HANGARS.length).toBe(9); for (const L of HANGARS) expect(L.door!.kind, L.id).toBe(L.door!.w <= 27 ? 'slide' : 'lift'); });
   test.each(HANGARS)('$id: opens slowly from the start of the job with nothing in its way, and shuts on a full hangar without touching anyone', async L => {
     const a = await set(L); a.d.move(1); const t = run(a.d, 60); expect(a.d.open).toBe(1); expect(t).toBeGreaterThan(10); expect(t).toBeLessThan(30); a.w.dispose();
     // The tug stays where the job began, well outside.
@@ -29,6 +30,7 @@ describe('hangar doors', () => {
     const L = HANGARS.find(l => l.id === id)!, i = L.aircraft.findIndex(q => q.type === 'c208'), { w, d } = await set(L, undefined, 1), a = w.aircraft[i], put = (z: number) => { a.body.rb.setTranslation({ ...a.body.rb.translation(), x: L.door!.x, z }, true); w.physics.propagateModifiedBodyPositionsToColliders(); a.body.load(); };
     put(L.door!.z + 3); expect(d.move(-1)).toBe(a.id); expect(d.run).toBe(0); put(L.door!.z + 45); expect(d.move(-1)).toBeNull(); for (let k = 0; k < 60; k++) d.tick(1 / 30); expect(d.open).toBeLessThan(1); put(L.door!.z + 5); let near = 9; for (let k = 0; k < 1500; k++) { d.tick(1 / 30); near = Math.min(near, w.clearance(a, 5, [])?.distance ?? 9); } expect(d.open).toBe(1); expect(near).toBeGreaterThan(0); w.dispose();
   });
+  test('waits for a cart left in the doorway, wherever along its side the door meets it', async () => { for (const l of ['shift-c208']) for (const off of [0, 0.7, -1.1]) { const { w, d } = await set(HANGARS.find(q => q.id === l)!, undefined, 1); d.others = [{ id: 'wagon', at: rim(outline(RIDES.get('wagon')!.kind, { x: d.spec.x, z: d.spec.z + off, yaw: Math.PI / 2 })) }]; d.move(-1); run(d, 60); expect(d.open).toBeGreaterThan(0.05); d.others = []; d.move(-1); run(d, 60); expect(d.open).toBe(0); w.dispose(); } });
   test('waits for someone on foot', async () => { const { w, d } = await set(HANGARS.find(l => l.id === 'shift-c208')!, undefined, 1); d.walker = { x: d.spec.x, z: d.spec.z + 0.2 }; expect(d.move(-1)).toBe('walker'); d.walker = null; expect(d.move(-1)).toBeNull(); run(d, 60); expect(d.open).toBe(0); w.dispose(); });
   test('an aircraft in the swing of the leaf holds it up until it is pulled clear', async () => {
     const L = HANGARS.find(l => l.id === 'stack-charter')!, i = L.aircraft.findIndex(q => q.type === 'c208'), { w, d } = await set(L), a = w.aircraft[i], put = (z: number) => { a.body.rb.setTranslation({ ...a.body.rb.translation(), x: L.door!.x, z }, true); w.physics.propagateModifiedBodyPositionsToColliders(); a.body.load(); };

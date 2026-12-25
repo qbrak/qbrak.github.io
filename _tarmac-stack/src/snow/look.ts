@@ -20,6 +20,7 @@ float onSnow(vec2 W, inout vec3 c, inout float rough, inout float film, inout fl
   // Ice: the pavement shows through dark, with pale frosted veins, and it shines. Packed snow: grey, squeezed, a little dirty.
   vec3 glaze = mix(c * .50 + vec3(.02, .045, .065), vec3(.36, .46, .55), smoothstep(.44, .66, b) * .6); c = mix(c, glaze, smoothstep(.08, .7, ice) * (1. - pack)); c = mix(c, mix(vec3(.42, .46, .51), vec3(.78, .83, .89), smoothstep(.28, .62, n)) * mix(vec3(1.), vec3(.66, .78, .88), ice), pack * .94); c = mix(c, vec3(.70, .76, .84), thin);
   { /* The film a blade leaves: white streaks along its way, bare lines between. */ float m = textureLod(tMarks, q, 0.).r, film_ = in_ * step(.0005, s.g) * (1. - smoothstep(.009, .014, s.g)) * (1. - thin), lines = smoothstep(.05, .30, m); lines *= .7 + .3 * smoothstep(.25, .6, a); c = mix(c, vec3(.74, .79, .85), film_ * max(lines, .22 + .3 * smoothstep(.35, .65, b)) * .84 * (1. - ice)); }
+  { float bad = snowK.z * textureLod(tNeed, q, 0.).b * in_ * (1. - thin); c = mix(c, c * vec3(1.35, .56, .44), bad * .6); }
   float shine = smoothstep(.2, .85, ice) * mix(1., .6, pack) * smoothstep(.75, .5, b), dull = max(pack, thin); film = max(film * (1. - dull), shine * .9); pool = max(pool * (1. - dull), shine * .55); rough = mix(rough, .94, dull); rough = mix(rough, .3, shine);
   float out_ = (1. - in_) * snowK.y * smoothstep(.05, .5, n + snowK.y * .8 - .4); c = mix(c, vec3(.80, .85, .91) * (.95 + .10 * a), out_); rough = mix(rough, .96, out_); film *= 1. - out_; return 1.; }`;
 

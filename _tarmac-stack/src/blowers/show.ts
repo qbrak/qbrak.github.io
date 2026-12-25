@@ -1,3 +1,4 @@
+import { closer } from '../render/gfx/depth.ts';
 import * as THREE from 'three';
 import { AIR } from '../render/air.ts';
 import { settle } from '../render/sky.ts';
@@ -16,7 +17,7 @@ export class Lamps {
   readonly points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>; private at: THREE.BufferAttribute; private col: THREE.BufferAttribute; private n = 0;
   constructor(max: number) {
     const g = new THREE.BufferGeometry(); this.at = new THREE.BufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); this.col = new THREE.BufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3)); g.setAttribute('lamp', this.at); g.setAttribute('tint', this.col);
-    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { px: { value: 1 } }, vertexShader: 'attribute vec4 lamp; attribute vec3 tint; varying vec3 c; uniform float px; void main(){ c = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(lamp.xyz, 1.); gl_PointSize = clamp(lamp.w * px / gl_Position.w, 3., 120.); gl_Position.z -= .0005 * gl_Position.w; }', fragmentShader: 'varying vec3 c; void main(){ float r = length(gl_PointCoord - .5) * 2., a = max(0., 1. - r); gl_FragColor = vec4(c * (a * a * .55 + smoothstep(.42, .1, r)), 1.); }' }));
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { px: { value: 1 } }, vertexShader: 'attribute vec4 lamp; attribute vec3 tint; varying vec3 c; uniform float px; void main(){ c = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(lamp.xyz, 1.); gl_PointSize = clamp(lamp.w * px / gl_Position.w, 3., 120.); ' + closer(0.0005) + '}', fragmentShader: 'varying vec3 c; void main(){ float r = length(gl_PointCoord - .5) * 2., a = max(0., 1. - r); gl_FragColor = vec4(c * (a * a * .55 + smoothstep(.42, .1, r)), 1.); }' }));
     this.points.frustumCulled = false; this.points.renderOrder = 9; const size = new THREE.Vector2(); this.points.onBeforeRender = (r, _s, cam) => { r.getDrawingBufferSize(size); this.points.material.uniforms.px.value = size.y * 0.5 * (cam as THREE.PerspectiveCamera).projectionMatrix.elements[5]; };
   }
   start() { this.n = 0; } add(p: THREE.Vector3, size: number, r: number, g: number, b: number) { if (this.n >= this.at.count) return; this.at.setXYZW(this.n, p.x, p.y, p.z, size); this.col.setXYZ(this.n++, r, g, b); }

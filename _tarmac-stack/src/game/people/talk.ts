@@ -1,4 +1,4 @@
-import { BRIEFS, ENDS, LINES, type Cue, type End, type Line } from './lines.ts';
+import { BRIEFS, ENDS, LEADS, LINES, type Cue, type End, type Line } from './lines.ts';
 
 /** How much a cue matters: 3 cuts in on anything lighter, 0 waits for quiet. */
 const WEIGHT: Record<Cue, number> = { contact: 3, ram: 3, brakes: 3, snatch: 3, coast: 3, swing: 3, load: 3, turnpin: 3, loose: 3, died: 2, limit: 2, fold: 2, tip: 2, hooked: 2, rough: 2, inside: 2, tight: 1, miss: 1, bump: 1, cough: 1, idle: 0, chat: 0 };
@@ -17,7 +17,7 @@ export class Talk {
     const few = Math.min(...pool.map(q => this.used.get(q) ?? 0)), fresh = pool.filter(q => (this.used.get(q) ?? 0) === few), other = fresh.filter(q => q.who !== this.last), from = other.length ? other : fresh, q = from[Math.min(from.length - 1, Math.floor(this.random() * from.length))]; this.used.set(q, few + 1); this.last = q.who; return q;
   }
   brief(id: string) { return this.pick(BRIEFS[id] ?? BRIEFS.free); }
-  end(kind: End) { this.hush(); return this.pick(ENDS[kind]); }
+  end(kind: End, id = '') { this.hush(); return this.pick(LEADS[id]?.[kind] ?? ENDS[kind]); }
   /** Something happened. Returns the line if somebody has something to say about it. `key` makes it once a job. */
   cue(c: Cue, key?: string): Line | null {
     const w = WEIGHT[c]; if (!this.on || key && this.once.has(key) || this.now && w <= this.weight || !this.now && this.t < this.quietFrom + QUIET[w]) return null; const q = this.pick(LINES[c]); if (!q) return null; if (key) this.once.add(key); return this.say(q, w);
