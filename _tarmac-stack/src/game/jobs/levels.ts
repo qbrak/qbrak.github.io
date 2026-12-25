@@ -13,7 +13,7 @@ function level(j: JobDef, n: number): Level {
   return {
     id: j.id, name: j.name, brief: j.brief, how: j.how, tug: tugOf(j).id, zone: j.zone, aircraft: movers.map(strip), plan: movers.map(q => p.end[q.i]), order, obstacles: solids(j), door: doorOf(j),
     ...(stays.length ? { parked: stays } : {}), site: !j.h ? 'apron' as const : j.zone.d > 25 || j.zone.w > 31 ? 'east2' as const : 'east1' as const, ...(j.h && movers.length > 1 ? { stack: true } : {}),
-    job: { part: j.part, idea: j.idea, sign: `Hangar ${n + 1}`, hall: !!j.h, tows: p.tows.length, begin: first, box: j.box, out: movers.filter(q => j.planes[q.i].goal === 'box').map(q => q.id), first: j.first === undefined ? undefined : idOf(j, j.first), tugOut: j.tugOut, opened: opened(j, p.tows[0]), diagonal: j.diagonal, noHint: j.noHint, told: j.told },
+    job: { part: j.part, idea: j.idea, hall: !!j.h, tows: p.tows.length, begin: first, box: j.box, out: movers.filter(q => j.planes[q.i].goal === 'box').map(q => q.id), first: j.first === undefined ? undefined : idOf(j, j.first), tugOut: j.tugOut, opened: opened(j, p.tows[0]), diagonal: j.diagonal, noHint: j.noHint, told: j.told },
   };
 }
 export const JOB_LEVELS: Level[] = JOBS.map(level);

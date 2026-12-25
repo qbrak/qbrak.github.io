@@ -15,7 +15,8 @@ import * as THREE from 'three';
 import { clamp, heading, patches, patchesAt, headX, planHull, rad, toWorld, type Aircraft, type AircraftSpec, type Pose, type Towbar, type TowWorld, type Tug, type Zone } from '../engine/index.ts';
 import { AircraftMesh, cyl, dark, metal, rubber, std, wheel } from './aircraft-mesh.ts';
 import { AIR } from './air.ts';
-import { Airfield, SUN, type Site } from './billings.ts';
+import { Airfield, stood, SUN, type Site } from './billings.ts';
+import { Laid, layAt, layBoth } from './swell.ts';
 import { Precip, type Shelter } from './precip.ts';
 import { HEAVEN, LIGHT, YEAR, lightUp, settle } from './sky.ts';
 import { Soup } from './soup.ts';
@@ -96,13 +97,13 @@ export class TowScene {
   }
   /** Metres the real buildings stand further back than usual (negative) for the next `load`, or null to work it out from the job. */ back: number | null = null;
   /** Which hangar row the work is at. */ site: Site = 'ramp';
-  load(world: TowWorld, zone: Zone | null, plan: { pose: Pose; id: string }[], name = '', site: Site = 'ramp', box: Zone | null = null) {
+  load(world: TowWorld, zone: Zone | null, plan: { pose: Pose; id: string }[], site: Site = 'ramp', box: Zone | null = null) {
     this.hangar?.dispose(); this.hangar = null;
     this.tug?.driver.dispose(); this.danger = null; this.zoneAt = zone; this.world = world; this.dyn.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const q = m.material as THREE.MeshStandardMaterial; q.map?.dispose(); } }); this.dyn.clear(); this.setPlan([]); this.bars.clear(); this.clearLimit(); this.limitFor = null;
     this.planes = world.aircraft.map(a => { const m = a.spec.cart ? new CartMesh(a) : new AircraftMesh(a); this.dyn.add(m.root); return m; }); for (const [k, b] of world.bars) { const m = new BarMesh(b); this.bars.set(k, m); this.dyn.add(m.root); }
     this.hand = null; this.climbed = 0; this.tug = world.tug.spec.id === 'loader' ? new LoaderMesh(world.tug, this.digger) : new TugMesh(world.tug); this.dyn.add(this.tug.root);
     this.planes.forEach((p, i) => dress(p.root, undefined, this.loads[i] ??= { value: 0 })); for (const b of this.bars.values()) dress(b.root); dress(this.tug.root, o => o === this.tug.driver.root, this.tugLoad);
-    const walls = world.obstacles.filter(hangarWall); if (zone && walls.length === 3) { this.hangar = new Hangar(zone, walls, name, world.door); this.job.add(this.hangar.root); }
+    const walls = world.obstacles.filter(hangarWall); if (zone && walls.length === 3) { this.hangar = new Hangar(zone, walls, world.door); this.job.add(this.hangar.root); }
     // In front of the hangar line: the job's back edge lies along the front of the real buildings.
     const a0 = world.aircraft[0], front = this.back ?? (this.hangar ? 0 : !zone || Math.abs(zone.z) > 1000 ? Math.min(0, 14.7 - (headX(a0.spec) + world.bars.get(a0.id)!.spec.length + 5.5 + world.tug.spec.length + 22)) : Math.min(0, zone.z - zone.d / 2 + 5)), mid = this.hangar?.middle; this.front = this.hangar ? null : front; this.flood.position.set(mid?.x ?? 0, (this.hangar?.eave ?? 8) + 1, mid ? Math.max(...walls.map(o => o.z + o.d / 2)) + 9 : front - 6);
     if (this.hangar) this.hangar.light(FRAME.hall.value, FRAME.hallTop.value); else FRAME.hall.value.set(1, 1, -1, -1);
@@ -465,8 +466,22 @@ export class TowScene {
   private drawnAt = 0;
   /** Where tyres and shoes meet the ground. */
   /** Shoes of the people who work here. Last in line, so theirs are the first to go without when there are too many. */ shoes: () => Iterable<{ x: number; z: number; yaw: number; lift: number; pitch: number }> = () => [];
-  private touch() { const c = this.contact; c.begin(1 - AIR.through); /* With the heel up only the ball of the foot is near the ground. */ const sole = (f: { x: number; z: number; yaw: number; lift: number; pitch: number }, mid: number) => { const k = Math.sin(Math.min(1.5, Math.max(0, f.pitch))), at = mid + 0.075 * k; c.put(f.x + Math.cos(f.yaw) * at, f.z - Math.sin(f.yaw) * at, f.yaw, 0.2 - 0.1 * k, 0.1, f.lift); }; for (const p of this.people) if (p.root.visible) for (const f of p.gait.feet) sole(f, 0.04); for (const f of this.shoes()) sole(f, 0.075); c.end(); }
-  render() { /* The last picture ended with its shadows, and three.js takes this one for the same moment. It would then draw moving crowds where they stood before. */ this.renderer.info.render.frame++; this.lights(); this.touch(); this.snow?.update(this.renderer, this.camera); const began = performance.now(); this.hangar?.swing(Math.min(0.1, (began - this.drawnAt) / 1000)); this.drawnAt = began; const i = this.renderer.info, k = this.gfx.key, w = this.world, t = this.sun.target.position; k.length = 0; k.push(t.x, t.z, this.sun.shadow.camera.right, SUN.x, w.tug.body.pos.x, w.tug.body.pos.z, w.tug.body.yaw, w.door?.open ?? 0, this.climbed); for (const a of w.aircraft) k.push(a.body.pos.x, a.body.pos.z, a.body.yaw); k.push(...this.stir); if (this.driven) k.push(...this.driven.root.matrixWorld.elements);
+  private touch(out: boolean) { const c = this.contact; c.begin(1 - AIR.through, out ? this.rise : null); /* With the heel up only the ball of the foot is near the ground. */ const sole = (f: { x: number; z: number; yaw: number; lift: number; pitch: number }, mid: number) => { const k = Math.sin(Math.min(1.5, Math.max(0, f.pitch))), at = mid + 0.075 * k; c.put(f.x + Math.cos(f.yaw) * at, f.z - Math.sin(f.yaw) * at, f.yaw, 0.2 - 0.1 * k, 0.1, f.lift); }; for (const p of this.people) if (p.root.visible) for (const f of p.gait.feet) sole(f, 0.04); for (const f of this.shoes()) sole(f, 0.075); c.end(); }
+  /** Height of the real ground over the job's plane. Nothing near the job, where everything was built to be flat, and all of it from 60 m on. */
+  private rise = (x: number, z: number) => {
+    let far = Infinity; for (const b of this.busy) far = Math.min(far, Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1))); if (!this.busy.length) far = Math.hypot(x, z); const k = THREE.MathUtils.smoothstep(far, 20, 60); if (!k) return 0;
+    const r = this.field.root, p = r.worldToLocal(V(x, 0, z)); p.y = stood(p.x, p.z); const h = r.localToWorld(p).y; return h * k * THREE.MathUtils.smoothstep(Math.abs(h), 0.004, 0.03);
+  };
+  private laid = new Laid();
+  /** Out on the airfield the job's things are drawn on the ground as it is there, and the camera goes along. See `swell.ts`. */
+  private lay() {
+    const w = this.world, t = w.tug.body.pos, h = w.hooked, a = h?.aircraft, own = a ? layBoth(this.rise, t, a.pose) : layAt(this.rise, t), L = this.laid, bar = h && [...this.bars.values()].find(m => m.b === h), mine = new Set<THREE.Object3D>([this.tug.root, this.track, this.gap, this.smoke.root]); if (a) mine.add(this.meshOf(a.id)!.root); if (bar) mine.add(bar.root);
+    for (const o of [...this.job.children, ...this.dyn.children]) { if (o === this.dyn || o === this.contact.mesh || !o.visible) continue; const p = o.position; if (mine.has(o)) L.put(o, own); else if (p.x || p.z) L.put(o, layAt(this.rise, p)); }
+    if (this.walked || !own) return; const c = this.camera, up = V(t.x, 0, t.z).applyMatrix4(own).y;
+    if (this.view === 'pov' && !this.portrait && !this.gaze && !this.visit || this.portrait) L.put(c, own); else L.put(c, new THREE.Matrix4().makeTranslation(0, up, 0)); const least = this.rise(c.position.x, c.position.z) + 0.6; if (c.position.y < least) { c.position.y = least; c.updateMatrixWorld(true); }
+  }
+  render() { this.lay(); try { this.drawAll(this.laid.some); } finally { this.laid.back(); } }
+  private drawAll(out: boolean) { /* The last picture ended with its shadows, and three.js takes this one for the same moment. It would then draw moving crowds where they stood before. */ this.renderer.info.render.frame++; this.lights(); this.touch(out); this.snow?.update(this.renderer, this.camera); const began = performance.now(); this.hangar?.swing(Math.min(0.1, (began - this.drawnAt) / 1000)); this.drawnAt = began; const i = this.renderer.info, k = this.gfx.key, w = this.world, t = this.sun.target.position; k.length = 0; k.push(t.x, t.z, this.sun.shadow.camera.right, SUN.x, w.tug.body.pos.x, w.tug.body.pos.z, w.tug.body.yaw, w.door?.open ?? 0, this.climbed); for (const a of w.aircraft) k.push(a.body.pos.x, a.body.pos.z, a.body.yaw); k.push(...this.stir); if (this.driven) k.push(...this.driven.root.matrixWorld.elements);
     this.gfx.shiny = FRAME.wet.value > 0.3 || !!this.hangar; this.gfx.draw(this.scene, this.camera); if (this.insets.length) this.windows(); this.drawn = { calls: i.render.calls, tris: i.render.triangles }; i.reset(); this.cost = performance.now() - began; }
   /** People on foot: where they are and what they signal. */ private crew: readonly Shown[] = []; private people: WalkerFigure[] = []; /** People take short, flat steps. */ icy = false;
   /** Show the walkers, or nobody. Call it before `warm`, so that nothing about them is built during play. */

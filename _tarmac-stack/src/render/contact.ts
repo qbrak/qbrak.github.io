@@ -10,7 +10,7 @@ const ROOM = 96, C = new THREE.Vector3(), X = new THREE.Vector3(), M = new THREE
  * One draw call for all of them.
  */
 export class Contact {
-  readonly mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; private shape: THREE.InstancedBufferAttribute; private n = 0; private feet: Foot[] = [];
+  readonly mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; private shape: THREE.InstancedBufferAttribute; private n = 0; private rise: ((x: number, z: number) => number) | null = null; private feet: Foot[] = [];
   constructor() {
     const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2); g.setAttribute('shape', this.shape = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 3), 3).setUsage(THREE.DynamicDrawUsage));
     this.mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
@@ -25,10 +25,10 @@ export class Contact {
   /** What stands on the ground in this job. */ set(feet: Foot[]) { this.feet = feet; }
   /** One more spot this frame: a point on the ground, the way it runs, its size, and how far it is lifted. */
   put(x: number, z: number, yaw: number, r: number, w: number, high = 0) {
-    const k = 1 - Math.max(0, high) / (r * 0.35); if (k <= 0 || this.n >= ROOM) return; M.makeRotationY(yaw).scale(C.set(r * 1.75, 1, w / 2 + r * 1.45)).setPosition(x, 0.02, z); this.mesh.setMatrixAt(this.n, M); this.shape.setXYZ(this.n++, r, w / 2, k);
+    const k = 1 - Math.max(0, high) / (r * 0.35); if (k <= 0 || this.n >= ROOM) return; M.makeRotationY(yaw).scale(C.set(r * 1.75, 1, w / 2 + r * 1.45)).setPosition(x, 0.02 + (this.rise?.(x, z) ?? 0), z); this.mesh.setMatrixAt(this.n, M); this.shape.setXYZ(this.n++, r, w / 2, k);
   }
   /** `flat` is how much of the light comes from the whole sky, 0 to 1. After everything has moved. */
-  begin(flat: number) {
+  begin(flat: number, /** Height of the ground at a point, where it is not flat. */ rise: ((x: number, z: number) => number) | null = null) { this.rise = rise;
     this.n = 0; this.mesh.material.uniforms.wide.value = 0.42 + 0.3 * flat;
     for (const { m, r, w } of this.feet) { let o: THREE.Object3D | null = m; while (o && o.visible) o = o.parent; if (o) continue; const up = m.parent; if (!up) continue; up.updateWorldMatrix(true, false); C.copy(m.position).applyMatrix4(up.matrixWorld); this.mesh.parent?.worldToLocal(C); X.setFromMatrixColumn(up.matrixWorld, 0); const { x, y, z } = C; this.put(x, z, Math.atan2(-X.z, X.x), r, w, y - r); }
   }

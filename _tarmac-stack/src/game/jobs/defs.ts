@@ -1,4 +1,4 @@
-import { AIRCRAFT, doorway, tugFor, type DoorSpec, type Obstacle, type Pose, type Zone } from '../../engine/index.ts';
+import { AIRCRAFT, bayOf, doorway, trackOf, tugFor, type DoorSpec, type Obstacle, type Pose, type Zone } from '../../engine/index.ts';
 
 /** A beam across a hangar with `lo` metres under it. With a slot, it is missing for `w` metres around `x`, so that a fin can pass. */
 export interface Beam { z: number; lo: number; slot?: { x: number; w: number } }
@@ -75,14 +75,13 @@ export const JOBS: JobDef[] = [
 
 /** The tug for the heaviest aircraft that has to be moved. */
 export const tugOf = (j: JobDef) => tugFor(j.planes.filter(q => q.goal !== 'stay').map(q => AIRCRAFT[q.type]).reduce((a, b) => (a.mtow > b.mtow ? a : b)));
-/** Every hangar has sliding panels. A lifting leaf would swing out over whoever waits in front of it. */
-export const doorOf = (j: JobDef): DoorSpec | undefined => (j.h ? doorway(j.zone, j.h, 'slide') : undefined);
+export const doorOf = (j: JobDef): DoorSpec | undefined => (j.h ? doorway(j.zone, j.h) : undefined);
 /** The tug begins at an aircraft that is already in the hangar, or at one so close that the doors could not open past its wing. */ export const opened = (j: JobDef, begin: number) => j.id === 'j-corner' || !!j.h && !!j.planes[begin].at && j.planes[begin].at!.z < j.zone.z + j.zone.d / 2;
 /** Walls, door head and beams, then whatever stands on the ramp. */
 export function solids(j: JobDef): Obstacle[] {
   const { x, z, w, d } = j.zone, h = j.h, t = 0.6, m = 0.5, out: Obstacle[] = []; if (h) {
-    const top = h + 1.5, y = z + d / 2 + m, l = x - w / 2 - m, r = x + w / 2 + m;
-    out.push({ name: 'hangar back wall', x, z: z - d / 2 - m - t / 2, w: w + 2 * m + 2 * t, d: t, h }, { name: 'hangar left wall', x: l - t / 2, z, w: t, d: d + 2 * m, h }, { name: 'hangar right wall', x: r + t / 2, z, w: t, d: d + 2 * m, h }, { name: 'door head', x, z: y - 0.15, w: w + 2 * m, d: 0.3, lo: h, h: top });
+    const top = h + 1.5, y = z + d / 2 + m, l = x - w / 2 - m, r = x + w / 2 + m, bay = bayOf(w + 2 * m), track = trackOf(w + 2 * m);
+    out.push({ name: 'hangar back wall', x, z: z - d / 2 - m - t / 2, w: w + 2 * m + 2 * t, d: t, h }, { name: 'hangar left wall', x: l - t / 2, z: z + track / 2, w: t, d: d + 2 * m + track, h }, { name: 'hangar right wall', x: r + (t + bay) / 2, z: z + track / 2, w: t + bay, d: d + 2 * m + track, h }, { name: 'door head', x, z: y - 0.15, w: w + 2 * m, d: 0.3, lo: h, h: top });
     for (const b of j.beams ?? []) { const put = (a: number, c: number) => { if (c - a > 0.05) out.push({ name: 'low beam', x: (a + c) / 2, z: b.z, w: c - a, d: 0.35, lo: b.lo, h: top }); }; if (b.slot) { put(l, b.slot.x - b.slot.w / 2); put(b.slot.x + b.slot.w / 2, r); } else put(l, r); }
   } return [...out, ...(j.things ?? [])];
 }

@@ -7,14 +7,15 @@ import { BAY, bayCorners } from '../render/bay.ts';
 import { DUSK } from '../render/billings.ts';
 import { TINT } from '../render/rooms.ts';
 import { drawEmblem, drawName } from '../render/sign.ts';
-import type { Build, Flap, Mat } from './build.ts';
+import { Build, type Flap, type Mat } from './build.ts';
 import { INNER, OUTER, leafParts, type Leaf } from './leaves.ts';
 import { LIGHT, POINTS } from './light.ts';
 import { unpack } from './pack.ts';
 import { Radar } from './radar.ts';
 import type { Screens } from './screens.ts';
 import { partOf, placeAt, seenFrom, type Place } from './sight.ts';
-import { BOARD, BOTTLE, CABINET, CLOCKS, E, KITCHEN, LAMPS, LINE, LOW, N, OFFICE, PARTY, RADAR, RAMP_WINDOWS, S1, W, room, roomStep } from './room.ts';
+import { BOARD, BOTTLE, CABINET, CLOCKS, E, KITCHEN, LAMPS, LINE, LOW, N, OFFICE, PARTY, RADAR, RAMP_WINDOWS, S1, STAND, W, room, roomStep } from './room.ts';
+import { toy } from './toys.ts';
 
 /** Things on this layer show in the polished floor. */ const SHINE = 4;
 /** One line on the job board. */ export interface Job { name: string; state: 'done' | 'next' | 'open' }
@@ -361,15 +362,17 @@ export class LobbyMesh {
   private hands() {
     const m = new THREE.MeshBasicMaterial({ color: '#0c0d0c' }), made: THREE.Mesh[] = []; this.trash.push(m); for (const c of CLOCKS) { const o = new THREE.Group(); o.position.set(c.x, c.y, c.z); o.rotation.y = c.yaw; for (const [i, [l, w]] of [[0.5, 0.075], [0.76, 0.05]].entries()) { const g = new THREE.PlaneGeometry(w * c.r, l * c.r * 1.12); g.translate(0, l * c.r * 0.44, 0.042 + i * 0.004); const q = new THREE.Mesh(g, m); q.renderOrder = 9; this.solid.push(q); q.layers.enable(SHINE); this.trash.push(g); o.add(q); made.push(q); } this.root.add(o); } return made;
   }
-  /** A small model of every aircraft the player has parked, in the cabinet. */
+  /** The front row in the cabinet: a small model of every aircraft the player has parked, and toys on the rest of the places. */
   private models(list: AircraftSpec[]) {
-    if (!list.length) return null; const pos: number[] = [], col: number[] = [], lit: number[] = [], nor: number[] = [], v = new THREE.Vector3(), c = new THREE.Color(), nm = new THREE.Matrix3();
-    list.slice(0, 14).forEach((spec, i) => {
-      const m = new AircraftMesh({ spec, parkingBrake: false, steer: 0, triangle: !!spec.taildragger, pose: { x: 0, z: 0, yaw: 0 } } as unknown as Aircraft), size = 0.28 / Math.max(spec.length, spec.span), box = new THREE.Box3(); m.root.updateMatrixWorld(true); box.setFromObject(m.root); const mid = box.getCenter(new THREE.Vector3()), at = new THREE.Vector3(CABINET.x0 + [0.1875, 0.4575, 0.7825, 1.0525][i % 4], CABINET.shelves[3 - (i >> 2)] + 0.002, CABINET.z0 + 0.29), turn = new THREE.Matrix4().makeRotationY(-0.62 - (i % 4 - 1.5) * 0.08), M = new THREE.Matrix4().makeTranslation(at.x, at.y, at.z).multiply(turn).multiply(new THREE.Matrix4().makeScale(size, size, size)).multiply(new THREE.Matrix4().makeTranslation(-mid.x, -box.min.y, -mid.z));
+    const pos: number[] = [], col: number[] = [], lit: number[] = [], nor: number[] = [], v = new THREE.Vector3(), c = new THREE.Color(), nm = new THREE.Matrix3();
+    const place = (i: number) => new THREE.Vector3(CABINET.x0 + [0.1875, 0.4575, 0.7825, 1.0525][i % 4], CABINET.shelves[3 - (i >> 2)] + 0.002, CABINET.z0 + 0.29), shine = () => { const z = 0.15 + 0.2 * Math.max(0, v.y * 0.75 + v.z * 0.65); lit.push(z, z * 0.6, 0); };
+    list.slice(0, 16).forEach((spec, i) => {
+      const m = new AircraftMesh({ spec, parkingBrake: false, steer: 0, triangle: !!spec.taildragger, pose: { x: 0, z: 0, yaw: 0 } } as unknown as Aircraft), size = 0.28 / Math.max(spec.length, spec.span), box = new THREE.Box3(); m.root.updateMatrixWorld(true); box.setFromObject(m.root); const mid = box.getCenter(new THREE.Vector3()), at = place(i), turn = new THREE.Matrix4().makeRotationY(-0.62 - (i % 4 - 1.5) * 0.08), M = new THREE.Matrix4().makeTranslation(at.x, at.y, at.z).multiply(turn).multiply(new THREE.Matrix4().makeScale(size, size, size)).multiply(new THREE.Matrix4().makeTranslation(-mid.x, -box.min.y, -mid.z));
       m.root.traverse(o => { const q = o as THREE.Mesh; if (!q.isMesh || !q.visible) return; const s = q.material as THREE.MeshStandardMaterial, g = q.geometry.index ? q.geometry.toNonIndexed() : q.geometry, p = g.attributes.position, n = g.attributes.normal, k = g.attributes.color, X = M.clone().multiply(q.matrixWorld), flip = X.determinant() < 0; nm.getNormalMatrix(X); if (!n || Array.isArray(q.material)) return;
-        for (let t = 0; t + 2 < p.count; t += 3) for (const j of flip ? [0, 2, 1] : [0, 1, 2]) { const e = t + j; v.fromBufferAttribute(p, e).applyMatrix4(X); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, e).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); const z = 0.15 + 0.2 * Math.max(0, v.y * 0.75 + v.z * 0.65); lit.push(z, z * 0.6, 0); c.copy(s.color ?? c.set('#999999')); if (s.vertexColors && k) c.multiply(new THREE.Color(k.getX(e), k.getY(e), k.getZ(e))); if (s.map) c.set('#dcdcd6'); col.push(c.r, c.g, c.b); } });
+        for (let t = 0; t + 2 < p.count; t += 3) for (const j of flip ? [0, 2, 1] : [0, 1, 2]) { const e = t + j; v.fromBufferAttribute(p, e).applyMatrix4(X); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, e).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); shine(); c.copy(s.color ?? c.set('#999999')); if (s.vertexColors && k) c.multiply(new THREE.Color(k.getX(e), k.getY(e), k.getZ(e))); if (s.map) c.set('#dcdcd6'); col.push(c.r, c.g, c.b); } });
       m.root.traverse(o => { const q = o as THREE.Mesh; if (q.isMesh) { q.geometry.dispose(); (q.material as THREE.MeshStandardMaterial).map?.dispose(); } });
     });
+    for (let i = list.length; i < 16; i++) { const b = new Build(), at = place(i); toy(b, STAND[(i * 5 + 3) % STAND.length], 0.225, (i + (i >> 2)) % 2 ? -0.7 : -2.4); for (const p of b.parts.values()) for (const e of p.idx) { pos.push(p.pos[e * 3] + at.x, p.pos[e * 3 + 1] + at.y, p.pos[e * 3 + 2] + at.z); v.fromArray(p.nor, e * 3); nor.push(v.x, v.y, v.z); shine(); col.push(p.col[e * 3], p.col[e * 3 + 1], p.col[e * 3 + 2]); } }
     const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', pos], ['normal', nor], ['color', col], ['light', lit]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); const q = new THREE.Mesh(g, this.material('plain', null)); q.name = 'models'; q.renderOrder = 9; this.solid.push(q); this.trash.push(g); return q;
   }
   private people: THREE.Group[] = []; private seen = new THREE.Frustum(); private view = new THREE.Matrix4(); private scene: THREE.Scene | null = null;

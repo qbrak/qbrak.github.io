@@ -93,7 +93,7 @@ class Player {
   async open() {
     const { school: S, film: f } = this, sc = S.game.scene; try {
       const set = await Stage.open(f, this.crew()); if (this.dead) { set.dispose(); return; } this.set = set; S.dirty = true; S.frame(this.q('.pic'));
-      const L = f.level; sc.close = null; sc.portrait = false; sc.admire = null; sc.free = null; sc.act = null; sc.spot = L.parked || L.stack ? L.zone : null; sc.spotBehind = false; sc.glance = 0; sc.shake = 0; sc.showPlan = false; sc.setPath(null, [], 0); sc.setGap(null); sc.load(set.w, L.zone, [], L.stack ? L.name : 'Workshop', L.site ?? 'ramp'); sc.clearMarks(false); sc.view = 'chase'; this.q('.wait').hidden = true; S.show = (dt, ms) => this.frame(dt, ms);
+      const L = f.level; sc.close = null; sc.portrait = false; sc.admire = null; sc.free = null; sc.act = null; sc.spot = L.parked || L.stack ? L.zone : null; sc.spotBehind = false; sc.glance = 0; sc.shake = 0; sc.showPlan = false; sc.setPath(null, [], 0); sc.setGap(null); sc.load(set.w, L.zone, [], L.site ?? 'ramp'); sc.clearMarks(false); sc.view = 'chase'; this.q('.wait').hidden = true; S.show = (dt, ms) => this.frame(dt, ms);
     } catch (e) { this.fail(e); }
   }
   private fail(e: unknown) { console.warn(e); this.school.show = () => {}; this.school.frame(null); const w = this.q('.wait'); w.hidden = false; w.textContent = 'This video is not available. Please continue as if you had seen it.'; this.over(); }

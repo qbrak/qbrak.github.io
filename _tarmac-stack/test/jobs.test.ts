@@ -34,7 +34,7 @@ describe('handmade jobs', () => {
     expect(JOB_LEVELS.filter(l => l.job!.diagonal).map(l => l.id)).toEqual(['j-diamond']);
   });
   test('every hangar has a door that can open all the way at the start, and it stands open when the tug begins inside', async () => {
-    for (const L of JOB_LEVELS) { expect(!!L.door, L.id).toBe(L.job!.hall); if (!L.door) continue; const w = await world(L), a = w.aircraft.find(q => q.id === L.job!.begin)!, p = tugPoseFor(a.spec, TUGS[L.tug], a.pose, 0, 1); w.setTug(TUGS[L.tug], p); const d = w.addDoor(L.door); expect(d.inPath(1), L.id).toBe(null); expect(L.job!.opened, L.id).toBe(a.pose.z < L.door.z || L.id === 'j-corner'); w.dispose(); }
+    for (const L of JOB_LEVELS) { expect(!!L.door, L.id).toBe(L.job!.hall); if (!L.door) continue; const w = await world(L), a = w.aircraft.find(q => q.id === L.job!.begin)!, p = tugPoseFor(a.spec, TUGS[L.tug], a.pose, 0, 1); w.setTug(TUGS[L.tug], p); /* With the tug inside, the door is open already, and only the stack of panels has to stand clear. */ const d = w.addDoor(L.door, { open: L.job!.opened ? 1 : 0, run: 0 }); expect(d.inPath(1), L.id).toBe(null); if (L.job!.opened) expect(Math.min(...d.patches().flatMap(q => q.pts.map(v => Math.hypot(v.x - p.x, v.z - p.z)))), L.id).toBeGreaterThan(TUGS[L.tug].length / 2 + 0.5); expect(L.job!.opened, L.id).toBe(a.pose.z < L.door.z || L.id === 'j-corner'); w.dispose(); }
   });
   // The layouts and ways that ship, not new ones. ALL_JOBS=1 drives every job; do that before a merge.
   const some = ['j-under', 'j-corner', 'j-duck', 'j-diamond', 'j-low', 'j-beside'];

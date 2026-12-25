@@ -34,8 +34,8 @@ it('cockpit, dashboard, tools and the person on foot', async () => {
 it('every hangar, with its door shut, on the way and open', async () => {
   const { Hangar, hangarWall } = await import('../src/render/hangar.ts'), done = new Set<string>();
   for (const l of [...LEVELS, ...SHIFT]) {
-    const walls = (l.obstacles ?? []).filter(hangarWall), key = JSON.stringify([l.zone?.w, l.zone?.d, l.door?.kind]); if (walls.length !== 3 || !l.zone || done.has(key)) continue; done.add(key);
-    const w = await TowWorld.create(); if (l.door) w.addDoor(l.door); for (const open of w.door ? [0, 0.4, 1] : [0]) { if (w.door) w.door.open = open; clean(new Hangar(l.zone, walls, l.name, w.door).root, FAR); }
+    const walls = (l.obstacles ?? []).filter(hangarWall), key = JSON.stringify([l.zone?.w, l.zone?.d, !!l.door]); if (walls.length !== 3 || !l.zone || done.has(key)) continue; done.add(key);
+    const w = await TowWorld.create(); if (l.door) w.addDoor(l.door); for (const open of w.door ? [0, 0.4, 1] : [0]) { if (w.door) w.door.open = open; clean(new Hangar(l.zone, walls, w.door).root, FAR); }
   }
   expect(done.size).toBeGreaterThan(1);
 }, LONG);

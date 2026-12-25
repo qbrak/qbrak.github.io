@@ -1,5 +1,5 @@
 import { patchesAt, type Aircraft, type Obstacle, type Pose } from '../engine/index.ts';
-import { CARTS, CREW, CREW_Z, DUMPSTER, FENCE, FUEL, FUEL_Z, GATE, ground, PYLON } from '../render/billings.ts';
+import { AIRFIELD, airfield, keepIn, CARTS, stood, CREW, CREW_Z, DUMPSTER, FENCE, FUEL, FUEL_Z, GATE, ground, PYLON, WALKS } from '../render/billings.ts';
 import { MAP } from '../render/billings-data.ts';
 import { CARS, PARK_LAMPS, SIZE } from '../render/car-park.ts';
 import { TANKER } from '../render/fuel-truck.ts';
@@ -16,7 +16,7 @@ import { outline, RIDES } from './rides.ts';
  */
 export interface P { x: number; z: number }
 /** Something solid: a convex outline, with a circle round it for a quick look. */
-export interface Block { pts: P[]; x: number; z: number; r: number; /** Part of an airplane. */ plane?: boolean; /** Something that can be driven away: its name in `RIDES`. */ ride?: string }
+export interface Block { pts: P[]; x: number; z: number; r: number; /** Part of an airplane. */ plane?: boolean; /** Where the airport ends for wheels. Nothing can be seen there. */ edge?: boolean; /** Something that can be driven away: its name in `RIDES`. */ ride?: string }
 /** Radius of a person, m, and the height below which a wing cannot be walked under. */
 export const GIRTH = 0.32, HEAD = 1.72;
 /** The rock to sit on, in the grass across Aviation Place. */
@@ -32,14 +32,13 @@ export const LOT = [{ x: -35.4, z: CREW_Z + 0.2, paint: '#efece2', low: '#31506e
 const SLAB = 6.1;
 
 /** Height of what someone on foot stands on: the ground, or the walk beside the building. */
-export const footing = (x: number, z: number) => onWalk(x, z, ground(x, z));
+export const footing = (x: number, z: number) => onWalk(x, z, stood(x, z));
 
 export const block = (pts: P[]): Block => { const x = pts.reduce((s, p) => s + p.x, 0) / pts.length, z = pts.reduce((s, p) => s + p.z, 0) / pts.length; return { pts, x, z, r: Math.max(...pts.map(p => Math.hypot(p.x - x, p.z - z))) }; };
 export const box = (x: number, z: number, l: number, w: number, yaw = 0): Block => { const c = Math.cos(yaw), s = Math.sin(yaw); return block([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: x + i * l / 2 * c + j * w / 2 * s, z: z - i * l / 2 * s + j * w / 2 * c }))); };
 /** The barriers along the road, east of the fence's last corner. */ const ROAD = { a: { x: -51.5, z: -148 }, b: { x: -215, z: -178 } };
 /** How far south the airport goes at `x`: the grass strip, the fence by the line crew's building, then the barriers. */
 const edge = (x: number) => x > 6.6 ? -106.5 : x > -51.5 ? GATE.z : ROAD.a.z + (ROAD.a.x - x) * (ROAD.b.z - ROAD.a.z) / (ROAD.a.x - ROAD.b.x);
-/** How far west one can go: to the fence at the terminal's car park. */ const WEST = 248;
 /** On the airport's side of the fence. */ const inside = (p: P) => p.z >= edge(p.x);
 
 /** Things that are out only in this job, in the airport's frame: a fuel truck beside an airplane. */ export const GUESTS: Block[] = [];
@@ -67,9 +66,15 @@ export function survey(planes: readonly Aircraft[], tug: { pose: Pose; length: n
 }
 /** What stops wheels and not feet: the steps at the doors, the walk, and the edges of the airport, where `settle` keeps people in. */
 export function curbs(): Block[] {
-  const wide = 600; return [box((STEP.x0 + STEP.x1) / 2, (WALK.face + STEP.z) / 2, STEP.x1 - STEP.x0, STEP.z - WALK.face), box((BACK.x0 + BACK.x1) / 2, BACK.z - BACK.run * 1.5, BACK.x1 - BACK.x0, BACK.run * 3), box((WALK.x0 + WALK.wall) / 2, (WALK.face + WALK.foot) / 2, WALK.wall - WALK.x0, WALK.face - WALK.foot),
-    box(-100, 117, wide, 10), box(-390, -20, 10, wide), box(WEST + 5, -20, 10, wide), box(130, edge(75) - 5, 247, 10), block([ROAD.a, { x: -400, z: edge(-400) }, { x: -400, z: edge(-400) - 20 }, { x: ROAD.a.x, z: ROAD.a.z - 20 }])];
+  return [box((STEP.x0 + STEP.x1) / 2, (WALK.face + STEP.z) / 2, STEP.x1 - STEP.x0, STEP.z - WALK.face), box((BACK.x0 + BACK.x1) / 2, BACK.z - BACK.run * 1.5, BACK.x1 - BACK.x0, BACK.run * 3), box((WALK.x0 + WALK.wall) / 2, (WALK.face + WALK.foot) / 2, WALK.wall - WALK.x0, WALK.face - WALK.foot),
+    ...[...limits(), box(130, edge(75) - 5, 247, 10), block([ROAD.a, { x: -400, z: edge(-400) }, { x: -400, z: edge(-400) - 20 }, { x: ROAD.a.x, z: ROAD.a.z - 20 }])].map(b => ({ ...b, edge: true }))];
 }
+/** The edges of the ramp and of the airfield, `keepIn` in blocks ten metres thick. */
+function limits(): Block[] {
+  const { east, west, gates, clear } = AIRFIELD, S = -320, N = WALKS.north, strip = (a: number, b: number, z: (x: number) => number, d: number) => block([{ x: a, z: z(a) }, { x: b, z: z(b) }, { x: b, z: z(b) + d }, { x: a, z: z(a) + d }]), rect = (x0: number, x1: number, z0: number, z1: number) => box((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0), low = (x: number) => airfield(Math.min(x, WALKS.east - 1e-6)).low, high = (x: number) => airfield(x).high;
+  return [strip(east, west, high, 10), rect(east - 10, east, low(east) - 10, high(east) + 10), rect(west, west + 10, clear - 10, high(west) + 10), rect(gates, west, clear - 10, clear), rect(gates, gates + 10, N - 10, clear), rect(WALKS.west, gates, N - 10, N), rect(WALKS.west, WALKS.west + 10, S, N), rect(WALKS.east - 10, WALKS.east, S, low(WALKS.east)), strip(east, WALKS.east, low, -10)];
+}
+/** True when something solid touches a circle of radius `r`. */ export const hits = (p: P, blocks: Block[], r: number) => blocks.some(b => push(b, p, r));
 /** Nearest way out of a block for a circle of radius `r`, or null when they do not touch. */
 function push(b: Block, p: P, r: number): P | null {
   if (Math.hypot(p.x - b.x, p.z - b.z) > b.r + r) return null; const n = b.pts.length; let area = 0; for (let i = 0; i < n; i++) { const a = b.pts[i], c = b.pts[(i + 1) % n]; area += a.x * c.z - c.x * a.z; } const w = Math.sign(area);
@@ -80,7 +85,7 @@ function push(b: Block, p: P, r: number): P | null {
 /** Slide a person out of everything solid and back inside the airport. */
 export function settle(p: P, blocks: Block[], r = GIRTH): P {
   let q = { ...p }; for (let k = 0; k < 4; k++) { let moved = false; for (const b of blocks) { const o = push(b, q, r); if (o) { q = o; moved = true; } } if (!moved) break; }
-  if (!inside(q)) { if (q.x > 5.5 || q.x < -51.5) { if (p.z > -112 && q.x > 5.5) q.z = edge(q.x); else q.x = Math.max(-51, Math.min(5.5, q.x)); } q.z = Math.max(-162.5, q.z); } else { q.x = Math.max(-385, Math.min(WEST, q.x)); q.z = Math.min(112, q.z); } return q;
+  if (!inside(q)) { if (q.x > 5.5 || q.x < -51.5) { if (p.z > -112 && q.x > 5.5) q.z = edge(q.x); else q.x = Math.max(-51, Math.min(5.5, q.x)); } q.z = Math.max(-162.5, q.z); } else { q = keepIn(q.x, q.z); } return q;
 }
 /** A step from one place to another, taken in pieces short enough that a slow frame cannot carry anyone through a fence. */
 export function stride(from: P, to: P, blocks: Block[]): P { const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / GIRTH)), d = { x: (to.x - from.x) / n, z: (to.z - from.z) / n }; let q = from; for (let i = 0; i < n; i++) q = settle({ x: q.x + d.x, z: q.z + d.z }, blocks); return q; }

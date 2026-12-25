@@ -1,3 +1,4 @@
+import { keepIn } from '../render/billings.ts';
 import type { Mount } from './mount.ts';
 import type { Host, Walk } from './walk.ts';
 
@@ -17,8 +18,10 @@ export class Foot {
     // Where one hands over to the other, the new one sets the camera at once, or a single picture flashes by with the wrong lens.
     if (on && !m!.active && w?.active) w.frame(0, ms); else if (!on && m?.active) m.frame(0, ms);
   }
+  /** The tug stands where one can walk: whoever got off anywhere else would find themselves back at the edge. */
+  private get inside() { const o = this.host.scene.airport.position, p = this.host.world.tug.body.pos, x = p.x - o.x, z = p.z - o.z, q = keepIn(x, z); return q.x === x && q.z === z; }
   /** Nothing moves: not the tug, not an aircraft, and no pin is just going in. */
-  private get can() { const h = this.host, w = h.world; return h.walkable && !w.hooked?.aligning && Math.abs(w.tug.forwardSpeed) < 0.04 && Math.abs(w.tug.throttle) < 0.02 && w.aircraft.every(a => a.speed < 0.04); }
+  private get can() { const h = this.host, w = h.world; return h.walkable && this.inside && !w.hooked?.aligning && Math.abs(w.tug.forwardSpeed) < 0.04 && Math.abs(w.tug.throttle) < 0.02 && w.aircraft.every(a => a.speed < 0.04); }
   /** Called every frame while driving. Standing for half a second brings the button up, so it does not flash by between two moves. */
   watch(ms: number) { const dt = Math.min(200, ms - this.last); this.last = ms; this.still = this.can ? this.still + dt : 0; this.show(this.still > 500 || this.busy); }
   private show(on: boolean) { if (on === this.shown) return; this.shown = on; this.button.hidden = !on; }
