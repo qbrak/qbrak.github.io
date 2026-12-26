@@ -3,7 +3,7 @@
  * No graphics or browser code in here, so the bake can run it in Node.
  */
 export type V3 = [number, number, number];
-export type Mat = 'plain' | 'wall' | 'ceiling' | 'tile' | 'carpet' | 'lino' | 'vinyl' | 'runner' | 'wood' | 'stone' | 'leather' | 'leaf' | 'art' | 'board' | 'radar' | 'mesh' | 'glow' | 'glass' | 'granite' | 'hide' | 'paint' | 'metal' | 'amber' | 'cloth';
+export type Mat = 'plain' | 'wall' | 'ceiling' | 'tile' | 'carpet' | 'lino' | 'vinyl' | 'runner' | 'wood' | 'stone' | 'leather' | 'leaf' | 'art' | 'cover' | 'board' | 'radar' | 'mesh' | 'glow' | 'glass' | 'granite' | 'hide' | 'paint' | 'metal' | 'amber' | 'cloth';
 /** A hole in a wall: from, to along it, then low and high edge. */ export type Hole = [number, number, number, number];
 export interface Part { pos: number[]; nor: number[]; uv: number[]; col: number[]; idx: number[] }
 const srgb = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);

@@ -6,7 +6,7 @@ import { TugMesh } from '../render/tug-mesh.ts';
 import { tint } from './blue.ts';
 import { CartMesh } from './cart-mesh.ts';
 import { AIRLINER, type Order } from './jobs.ts';
-import { Field, along, apart, blocksOf, boxAt, lengthOf, type Block, type P2 } from './nav.ts';
+import { Field, along, apart, blocksOf, boxAt, lengthOf, type Block, type P2 } from '../truck/nav.ts';
 import { DRAIN, FILL, HANDLE } from './panel-mesh.ts';
 import { LOCK, Plumbing, type Act, type News } from './plumbing.ts';
 import { LavScene, type Puller } from './scene.ts';

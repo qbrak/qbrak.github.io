@@ -11,10 +11,9 @@ export interface Hand { u: number; v: number; /** In use, rather than hanging at
 /** What the job is up to, which settles what a one-handed signal means. */
 export type Phase = 'arrive' | 'taxi' | 'stopped' | 'braked' | 'cut';
 
-export const NAMES: Record<Kind, string> = { none: 'Arms down', gate: 'This is your stand', ahead: 'Straight ahead', left: 'Turn → (their left)', right: '← Turn (their right)', slow: 'Slow down', closing: 'Stop coming', stop: 'Stop', estop: 'Emergency stop', brakes: 'Set brakes', cut: 'Cut engines' };
 
 /** Shortest stroke that counts as a beat of the wand. */ const STROKE = 0.15;
-/** Hand speed, in arm lengths a second, that turns a stop into an emergency stop. */ const SNAP = 2.7;
+/** Hand speed, in arm lengths a second, that turns a stop into an emergency stop. An ordinary quick push of the thumbs is about 4. */ const SNAP = 6;
 class Beat {
   /** Smoothed speed of the hand up and down. */ energy = 0; /** Height of the hand, smoothed over a beat. */ mid = 0; since = 9; private hi = 0; private lo = 0; private dir = 0; private last = 0; private on = false;
   move(h: Hand, dt: number) {

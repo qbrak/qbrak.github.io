@@ -3,7 +3,7 @@ import { COLOUR, DOTS, FAR, MAP, NEAR } from './billings-data.ts';
 import { AIR } from './air.ts';
 import { COLOURS, FINISH, HAZE, HEAVEN, LAND, LOOKUP, LOW, PICTURE, SkyDome, YEAR, season, settle } from './sky.ts';
 import { LitRooms } from './rooms.ts';
-import { ParkedPlanes, type Area } from './parked-planes.ts';
+import { ParkedPlanes, type Area, type Parked } from './parked-planes.ts';
 import { NearPlanes } from './parked-near.ts';
 import { BAY, bayCorners } from './bay.ts';
 import { BACK_DOOR, BAND, CORNER, LINE_DOOR, METAL, PIERS, PORCH, WINDOWS } from './front.ts';
@@ -221,6 +221,7 @@ export class Airfield {
   /** The golf cart, where it stands: somebody may have driven it. */ private cart() { const r = RIDES.get('cart')!; r.mesh = golfCart(); park(r, r.at); return r.mesh; }
   /** The tug's headlights, for their streaks on wet ground. */ readonly heads = new Headlights(); private lampBase: THREE.Color[] = [];
   /** Snow that can be driven through, lit as the ground is. */ snow(s: SnowLayer) { const o = this.root.position; return new SnowLook(s, this.detail, { tUp: SKY_MAP.tUp, upLight: this.env }, (x, z) => { const y = drawn(x - o.x, z - o.z); return Math.abs(y) < 0.02 ? 0 : y; }); }
+  running(on: Parked[]) { this.near.run(on); }
   update(camera: THREE.Camera, time: number) { this.near.update(camera, time); const p = camera.position; this.dome.mesh.position.copy(p); this.time.value = time; this.env.value = this.scene.environmentIntensity; if (DUSK.value > 0.01 && (AIR.wet > 0.01 || AIR.ice > 0.01)) this.lampAt.value.forEach((l, i) => { const x = l.x - p.x, y = -l.y - p.y, z = l.z - p.z, far = Math.hypot(x, y, z); this.lampDir.value[i].set(x / far, y / far, z / far, 1 / (0.0035 + 0.9 * l.w / far)); this.lampCol.value[i].copy(this.lampBase[i]); }), this.heads.streaks(p, this.lampDir.value, this.lampCol.value); }
 
   private land(tex: THREE.Texture) {

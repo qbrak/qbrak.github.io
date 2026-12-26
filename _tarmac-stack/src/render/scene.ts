@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { clamp, heading, patches, patchesAt, headX, planHull, rad, toWorld, type Aircraft, type AircraftSpec, type Pose, type Towbar, type TowWorld, type Tug, type Zone } from '../engine/index.ts';
 import { AircraftMesh, cyl, dark, metal, rubber, std, wheel } from './aircraft-mesh.ts';
 import { AIR } from './air.ts';
+import type { Parked } from './parked-planes.ts';
 import { Airfield, stood, SUN, type Site } from './billings.ts';
 import { Laid, layAt, layBoth } from './swell.ts';
 import { Precip, type Shelter } from './precip.ts';
@@ -281,7 +282,7 @@ export class TowScene {
   /** Leave the walk: the next `update` takes the camera back. */
   endWalk() { this.camera.near = 0.1; this.camera.fov = this.camera.aspect < 1 ? 62 : 46; /* Never 0: the view from above divides by it. */ this.camera.updateProjectionMatrix(); this.walked = 0; this.lobby = false; this.precip.shelter(this.roof); }
   /** Ground that the job needs. */ busy: { x0: number; x1: number; z0: number; z1: number }[] = [];
-  /** The airport's own frame: x is west, z is north, metres from the workshop. */ get airport() { return this.field.root; } /** The parked planes that are there now. */ get standing() { return this.field.parked.standing; }
+  /** The airport's own frame: x is west, z is north, metres from the workshop. */ get airport() { return this.field.root; } /** These parked planes have their engines running from now on, and no others. */ engines(on: Parked[]) { this.field.running(on); } /** The parked planes that are there now. */ get standing() { return this.field.parked.standing; }
   closeShadows(p: THREE.Vector3, r: number) { const c = this.sun.shadow.camera; this.sun.target.position.copy(p); this.sun.position.copy(p).addScaledVector(SUN, 110); if (c.right !== r) { c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 260; c.updateProjectionMatrix(); } }
   /** How a result card should find the driver. */ cheer: 'plain' | 'good' | 'bad' = 'plain'; private danger: { at: THREE.Vector3; d: number } | null = null;
   /** Something was touched, rammed or snapped. */ flinch() { this.tug.driver.mind.bump(); }

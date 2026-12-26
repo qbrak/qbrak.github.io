@@ -20,6 +20,7 @@ let ready: Promise<void> | null = null;
 
 /** The simulation. No rendering or DOM: it runs the same in a browser, a worker, Node or a test. */
 export class TowWorld {
+  /** One more, where there has been one before: the physics is loaded by then. */ static now() { return new TowWorld(); }
   static async create() { await (ready ??= RAPIER.init() as Promise<void>); return new TowWorld(); }
   readonly physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   readonly aircraft: Aircraft[] = []; readonly bars = new Map<string, Towbar>();

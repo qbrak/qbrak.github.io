@@ -8,7 +8,7 @@ import { driveJob, planJob } from '../scripts/jobs/solve.ts';
 import { SnowLayer } from '../src/snow/layer.ts';
 import { rolling, WeatherSnow } from '../src/snow/weather-snow.ts';
 import { Tracks } from '../src/snow/tracks.ts';
-import { Drive, RIDES, ROAD, wrap } from '../src/walk/rides.ts';
+import { Drive, DRIVEN, ROAD, wrap } from '../src/walk/rides.ts';
 
 /** As slippery as snow from the weather ever gets, everywhere. */
 const WORST: Surface = { id: 'snow', name: 'Snow', mu: 0.2, rolling: 0.018, slide: 0.9 };
@@ -41,7 +41,7 @@ describe('grip on the weather\'s snow', () => {
   it('gives every wheel of the tug and the airplanes a track of its own', async () => { const w = await TowWorld.create(); w.addAircraft('a', 'b350', { x: 0, z: 0, yaw: 0 }); w.setTug(TUGS.open5, { x: 9, z: 0, yaw: 0 }); const r = rolling(w); expect(new Set(r.map(q => q.key)).size).toBe(r.length); expect(r.length).toBeGreaterThanOrEqual(7); w.dispose(); });
 });
 describe('driving about on snow', () => {
-  const run = (mu: number | null, secs: number, ask: (t: number) => { go: number; turn: number; brake: boolean }, v = 0) => { ROAD.mu = mu === null ? null : () => mu; const d = new Drive(RIDES.get('wagon')!.kind, { x: 0, z: 0, yaw: 0 }); d.v = v; let turned = 0, slid = 0, yaw = 0; for (let t = 0; t < secs; t += 1 / 60) { d.step(1 / 60, ask(t), []); turned += Math.abs(wrap(d.at.yaw - yaw)); yaw = d.at.yaw; slid = Math.max(slid, Math.abs(d.slide)); if (ask(t).brake && Math.abs(d.v) < 0.01) break; } ROAD.mu = null; return { d, turned, slid }; };
+  const run = (mu: number | null, secs: number, ask: (t: number) => { go: number; turn: number; brake: boolean }, v = 0) => { ROAD.mu = mu === null ? null : () => mu; const d = new Drive(DRIVEN, { x: 0, z: 0, yaw: 0 }); d.v = v; let turned = 0, slid = 0, yaw = 0; for (let t = 0; t < secs; t += 1 / 60) { d.step(1 / 60, ask(t), []); turned += Math.abs(wrap(d.at.yaw - yaw)); yaw = d.at.yaw; slid = Math.max(slid, Math.abs(d.slide)); if (ask(t).brake && Math.abs(d.v) < 0.01) break; } ROAD.mu = null; return { d, turned, slid }; };
   it('the Subaru does donuts', () => { const q = run(0.34, 12, () => ({ go: 0.6, turn: 1, brake: false })); expect(q.slid).toBeGreaterThan(1); expect(q.turned).toBeGreaterThan(2 * Math.PI); expect(Math.hypot(q.d.at.x, q.d.at.z)).toBeLessThan(45); });
   it('takes longer to stop, and on dry ground nothing slides', () => { const b = () => ({ go: 0, turn: 0, brake: true }), snow = run(0.34, 20, b, 12), dry = run(null, 20, b, 12); expect(snow.d.at.x).toBeGreaterThan(dry.d.at.x * 2); expect(run(null, 8, () => ({ go: 1, turn: 1, brake: false })).slid).toBe(0); });
   it('catches itself once the wheel is straight', () => { const q = run(0.34, 9, t => ({ go: t < 5 ? 0.6 : 0.2, turn: t < 5 ? 1 : 0, brake: false })); expect(Math.abs(q.d.slide)).toBeLessThan(0.1); });

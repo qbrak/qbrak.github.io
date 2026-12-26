@@ -44,9 +44,9 @@ const edge = (x: number) => x > 6.6 ? -106.5 : x > -51.5 ? GATE.z : ROAD.a.z + (
 /** Things that are out only in this job, in the airport's frame: a fuel truck beside an airplane. */ export const GUESTS: Block[] = [];
 /** Everything that stands in the way of someone on foot. `at` is where the towing frame starts in the airport's frame, `walls` stand in that frame, and `without` is the footprint of a building that the game has replaced by an open hangar. Whatever has more than `tall` metres above it does not count. */
 export function survey(planes: readonly Aircraft[], tug: { pose: Pose; length: number; width: number } | null, at: P, standing: readonly Parked[] = PARKED.filter(p => p.line !== 'east' && p.line !== 'gates'), walls: readonly Obstacle[] = [], without = 0, tall = HEAD): Block[] {
-  const out: Block[] = [...GUESTS], plane = (t: string, pose: Pose) => { for (const p of patchesAt(specOf(t), pose)) if (p.lo < tall) out.push({ ...block(p.pts), plane: true }); };
+  const out: Block[] = [...GUESTS], plane = (t: string, pose: Pose, open = false) => { for (const p of patchesAt(specOf(t), pose)) if (p.lo < tall && !(open && p.name.endsWith('propeller'))) out.push({ ...block(p.pts), plane: true }); };
   for (const b of MAP.near) { if (b[0] === without) continue; if (b[0] === MAIN.id) { for (const [x0, x1, z0, z1] of MAIN.boxes) out.push(box((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0)); continue; } const xs = b.filter((_, i) => i % 2), zs = b.filter((_, i) => i && !(i % 2)), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs); if (x1 > -420 && x0 < 260 && z1 > -230 && z0 < 200) out.push(box((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0)); }
-  for (const p of standing) if (p.x > -420 && p.x < 260) plane(p.type, p);
+  for (const p of standing) if (p.x > -420 && p.x < 260) plane(p.type, p, /* A turning propeller stops nobody: see danger.ts. */ p.runs);
   for (const o of walls) out.push(box(o.x - at.x, o.z - at.z, o.w, o.d, o.yaw ?? 0));
   for (const a of planes) plane(a.spec.id, { x: a.pose.x - at.x, z: a.pose.z - at.z, yaw: a.pose.yaw });
   if (tug) out.push(box(tug.pose.x - at.x, tug.pose.z - at.z, tug.length, tug.width, tug.pose.yaw));

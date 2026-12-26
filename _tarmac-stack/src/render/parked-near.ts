@@ -5,6 +5,8 @@ import { openings } from './exhausts.ts';
 import { dress } from './gfx/finish.ts';
 import { onQuality } from './gfx/quality.ts';
 import { lean } from './lean.ts';
+import { AIR } from './air.ts';
+import { Live } from '../marshal/live.ts';
 import { Kit, Hull, PAINTS, RED, REGISTRATION, REG_AT, dressing, emblem, paintBody, paintEmblem, paintFin, specOf, streamer, type Parked, type ParkedPlanes, type Scheme } from './parked-planes.ts';
 import { paint } from './plane/parts.ts';
 import { straps } from './plane/strap.ts';
@@ -46,15 +48,15 @@ function meshOf(k: Kit, mat: THREE.Material) {
   const g = new THREE.BufferGeometry(); for (const [n, a, m] of [['position', k.pos, 3], ['normal', k.nor, 3], ['uv', k.uv, 2], ['color', k.col, 3]] as const) g.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); g.setIndex(k.idx); return new THREE.Mesh(g, mat);
 }
 /** One parked plane with every detail of those that are towed, made in a few steps so that no single frame has to wait for all of it. */
-export function* detailed(p: Parked, paintMat: THREE.Material, load: { value: number }): Generator<void, THREE.Object3D> {
-  const s = specOf(p.type), c: Scheme = PAINTS[p.paint], coat = coatOf(p.type, c, s, !!p.shades); yield; const m = new AircraftMesh({ spec: s, parkingBrake: false, steer: 0, triangle: false, pose: { x: 0, z: 0, yaw: 0 } } as unknown as Aircraft, coat), root = m.root; yield* m.rest!;
-  // Nothing on it turns, so all of it can be joined.
-  root.traverse(o => { delete o.userData.moves; });
+export function* detailed(p: Parked, paintMat: THREE.Material, load: { value: number }, /** Gets its engines running. */ start?: (l: Live) => void): Generator<void, THREE.Object3D> {
+  const s = specOf(p.type), c: Scheme = PAINTS[p.paint], coat = coatOf(p.type, c, s, !!p.shades), a = { spec: s, parkingBrake: false, steer: 0, triangle: false, live: !!start, pose: { x: 0, z: 0, yaw: 0 } } as unknown as Aircraft; yield; const m = new AircraftMesh(a, coat), root = m.root; yield* m.rest!;
+  // Nothing on it turns but a running propeller, so all the rest can be joined.
+  root.traverse(o => { if (!m.props.includes(o as THREE.Group)) delete o.userData.moves; });
   const fin = panels(s).find(q => q.name === 'fin'); if (fin && c.emblem) { const k = new Kit(); emblem(k, fin, 0.36, [SIZE + 4, 4, SIZE - 8, SIZE - 8], 10); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(k.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(k.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(k.uv.map((v, i) => i % 2 ? v * 2048 / SIZE : v * 1024 / (SIZE * 2)), 2)); g.setIndex(k.idx); let art: THREE.Material | undefined; root.traverse(o => { const q = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (q?.map === coat.fin) art = q; }); root.add(new THREE.Mesh(g, art)); }
   yield; dress(root, undefined, load); settle(root, load); yield;
   const k = new Kit(); dressing(k, s, new Hull(s), p); if (p.covers) covers(k, s); const extra = meshOf(k, paintMat); root.add(extra);
   for (const o of [...root.children]) { lean(o); yield; }
-  root.traverse(o => { o.castShadow = o.receiveShadow = false; }); return root;
+  root.traverse(o => { o.castShadow = o.receiveShadow = false; }); start?.(new Live(a, m)); return root;
 }
 
 /**
@@ -62,15 +64,18 @@ export function* detailed(p: Parked, paintMat: THREE.Material, load: { value: nu
  * `ParkedPlanes` keeps in one mesh a row. One is built at a time, so that walking along the row never stops for long.
  */
 export class NearPlanes {
-  readonly root = new THREE.Group(); private made = new Map<Parked, THREE.Object3D>(); private at = new THREE.Vector3(); private most = 4; private reach = 75; private last = -1; private busy: { p: Parked; job: Generator<void, THREE.Object3D> } | null = null; private known: Parked[] = [];
+  readonly root = new THREE.Group(); private made = new Map<Parked, THREE.Object3D>(); private at = new THREE.Vector3(); private most = 4; private reach = 75; private last = -1; private busy: { p: Parked; job: Generator<void, THREE.Object3D> } | null = null; private known: Parked[] = []; /** Those with their engines running. */ private lives = new Map<Parked, Live>(); private on: Parked[] = []; private then = 0;
   constructor(private parked: ParkedPlanes, private ground: (x: number, z: number) => number, private load: { value: number }) { this.root.name = 'parked near'; onQuality((_, q) => { this.most = q.lean ? 2 : 4; this.reach = q.lean ? 38 : 75; }); }
+  /** Start the engines of these, and stop all others. */
+  run(planes: Parked[]) { for (const p of new Set([...this.on, ...planes])) { if (this.on.includes(p) === planes.includes(p)) continue; const o = this.made.get(p); if (o) { this.drop(o); this.made.delete(p); } this.lives.delete(p); if (this.busy?.p === p) this.busy = null; } this.on = planes; this.last = -1; this.parked.yield(new Set(this.made.keys())); }
   update(camera: THREE.Camera, time: number) {
+    const dt = Math.min(0.1, Math.max(0, time - this.then)); this.then = time; for (const l of this.lives.values()) l.update(dt, time, 0, AIR.lamps, 0);
     const fresh = this.known !== this.parked.standing; if (!fresh && this.busy) { this.work(); return; } if (!fresh && Math.abs(time - this.last) < 0.25) return; this.last = time; this.known = this.parked.standing;
     const eye = this.root.worldToLocal(this.at.setFromMatrixPosition(camera.matrixWorld)), far = (p: Parked) => Math.hypot(p.x - eye.x, p.z - eye.z) - (this.made.has(p) ? 6 : 0), want = this.known.filter(p => p.line !== 'gates' && far(p) < this.reach).sort((a, b) => far(a) - far(b)).slice(0, this.most); let changed = false;
-    for (const [p, o] of this.made) if (!want.includes(p)) { this.drop(o); this.made.delete(p); changed = true; }
+    for (const [p, o] of this.made) if (!want.includes(p)) { this.drop(o); this.made.delete(p); this.lives.delete(p); changed = true; }
     if (changed || fresh) this.parked.yield(new Set(this.made.keys())); if (this.busy && !want.includes(this.busy.p)) this.busy = null;
     // A new job loads behind a curtain, so there everything can be made at once.
-    for (const p of want) if (!this.made.has(p) && this.busy?.p !== p) { this.busy = { p, job: detailed(p, this.parked.paint, this.load) }; if (!fresh) return; while (this.busy) this.work(); }
+    for (const p of want) if (!this.made.has(p) && this.busy?.p !== p) { this.busy = { p, job: detailed(p, this.parked.paint, this.load, this.on.includes(p) ? l => this.lives.set(p, l) : undefined) }; if (!fresh) return; while (this.busy) this.work(); }
   }
   /** One more step of the plane being made. It takes the simple one's place when it is whole. */
   private work() {

@@ -13,7 +13,7 @@ import { Tracks } from '../truck/tracks.ts';
 import { TruckMesh } from './truck-mesh.ts';
 import { JetTruck, type TruckLook } from './jet-truck.ts';
 import { OTHER, TRUCKS, type Grade } from './trucks.ts';
-import { Walker } from './walker.ts';
+import { Walker } from '../truck/walker.ts';
 import { YardMesh, coneMesh } from './yard-mesh.ts';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);

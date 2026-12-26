@@ -60,5 +60,6 @@ export class Quiet {
     this.hiss.gain.setTargetAtTime(spray * 0.16, t, 0.03); this.hissTone.frequency.setTargetAtTime(2100 + spray * 1500, t, 0.05); this.crickets.gain.setTargetAtTime(sings.crickets && Math.sin(this.time * 2.1) > -0.25 ? 0.011 * thin : 0, t, 0.09);
     this.lark -= dt; if (this.lark < 0 && sings.larks) { if (!this.muffled) this.meadowlark(0.02 + Math.random() * 0.03); this.lark = 11 + Math.random() * 16; }
   }
+  /** Silence, or back again. */ hold(on: boolean) { if (this.c) this.out.gain.setTargetAtTime(on ? 0 : 1, this.c.currentTime, on ? 0.02 : 0.4); }
   stop() { if (!this.c) return; const c = this.c, out = this.out, bed = this.bed; out.gain.setTargetAtTime(0, c.currentTime, 0.15); setTimeout(() => { for (const s of bed) s.stop(); out.disconnect(); }, 900); this.c = null; this.bed = []; this.far = this.motor = null; }
 }
