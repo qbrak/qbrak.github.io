@@ -28,6 +28,7 @@ export const hhmm = (m: number) => `${Math.floor(m / 60)}:${String(Math.floor(m 
 export const NAMES: Record<Service, string> = { bags: 'bags', cater: 'meals', lav: 'lav' };
 
 export class Turn {
+  /** On a winter's day a blizzard shuts the ramp, not lightning. */ constructor(readonly winter = false) {}
   clock = TIMES.start; /** Share of the passengers off and on. */ off = 0; on = 0; /** What the flight goes without. */ readonly skipped = new Set<Service>();
   /** Clock minute at which it was on the stand, had chocks, and pushed. */ readonly when: { parked?: number; chocked?: number; pushed?: number; out?: number } = {};
   /** Minutes on its own generator. */ apu = 0; /** Minutes it stood at the edge with nobody there. */ alone = 0; storm: 'away' | 'closed' | 'over' = 'away'; reopen = 0; over = false; gone = false; touches = 0; bill = 0; wands: number | null = null; /** Lines the stations add: a spill, a torn hose. */ mess: string[] = [];
@@ -66,10 +67,10 @@ export class Turn {
       if (t > TIMES.out + 10) this.tell('miss', { who: 'Front desk', text: 'The first passengers will miss their connection in Denver.', bad: true });
       if (this.ready(f) && !Object.keys(f.tied).length) this.tell('close', { who: 'Captain', text: 'Doors are closed and the paperwork is signed. Ready to push.' });
     }
-    if (this.storm === 'away' && t > TIMES.storm - 9 && !this.gone) this.tell('cloud', { who: 'Tower', text: 'Thunderstorm west of the field, moving this way.', bad: true });
+    if (this.storm === 'away' && t > TIMES.storm - 9 && !this.gone) this.tell('cloud', { who: 'Tower', text: this.winter ? 'Blizzard west of the field, moving this way.' : 'Thunderstorm west of the field, moving this way.', bad: true });
     // Real ramps shut when lightning is close. One that has already pushed is on its way.
-    if (this.storm === 'away' && t >= TIMES.storm && !this.gone && !f.rolling) { this.storm = 'closed'; this.reopen = t + RULES.closed; this.news.push({ who: 'Tower', text: `Lightning within five miles. The ramp is closed until ${hhmm(this.reopen)}.`, bad: true, order: 'storm' }); }
-    if (this.storm === 'closed' && t >= this.reopen) { this.storm = 'over'; this.news.push({ who: 'Tower', text: 'Ramp is open again. Mind the wet concrete.', order: 'open' }); }
+    if (this.storm === 'away' && t >= TIMES.storm && !this.gone && !f.rolling) { this.storm = 'closed'; this.reopen = t + RULES.closed; this.news.push({ who: 'Tower', text: `${this.winter ? 'Nobody can see the wingtips in this.' : 'Lightning within five miles.'} The ramp is closed until ${hhmm(this.reopen)}.`, bad: true, order: 'storm' }); }
+    if (this.storm === 'closed' && t >= this.reopen) { this.storm = 'over'; this.news.push({ who: 'Tower', text: this.winter ? 'Ramp is open again. Mind the ice.' : 'Ramp is open again. Mind the wet concrete.', order: 'open' }); }
     if (f.rolling && w.pushed === undefined) { w.pushed = t; this.left = { ...f, tied: { ...f.tied } }; }
     if (f.out && !this.gone) { this.gone = true; w.out = t; this.news.push({ who: 'Captain', text: this.late < 1 ? 'Bar is off, salute received. Thank you, Billings.' : `Bar is off. ${Math.round(this.late)} minutes late, but we are going. Thank you.`, order: 'leave' }); }
     if (t >= TIMES.last && !f.rolling) this.finish('The crew ran out of hours. The passengers get a hotel, and you get a phone call.');

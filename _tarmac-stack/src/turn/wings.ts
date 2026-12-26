@@ -20,6 +20,7 @@ export class Wings {
   /** Right after the scene has loaded. */
   show() { const m = this.plane.place(0, 0), w = this.inn = new WalkIn(this.plane.a.spec, { stand: { ...m, yaw: this.plane.plan.stand.yaw }, wait: MEET }, outlines([], this.things())); this.crew = w.walkers; }
   /** For whoever draws them. */ get hands(): Partial<Record<Who, Hand>> { const [a, b] = this.crew; return { ...(a && a.x < 999 ? { left: a } : {}), ...(b && b.x < 999 ? { right: b } : {}) }; }
+  /** For their tracks. */ get feet() { return this.crew.filter(m => m.x < 999).map((m, i) => ({ key: `wing${i}`, x: m.x, z: m.z })); }
   /** What stands on the ramp, the machine that is driven too. */
   private things(): Obstacle[] { const w = this.world, t = w.tug, c = w.aircraft.find(a => a.spec === CART); return [...w.obstacles, ...w.standing, { name: 'pushback tug', x: t.body.pos.x, z: t.body.pos.z, yaw: t.body.yaw, w: t.spec.length, d: t.spec.width, h: t.spec.height }, ...(c ? [{ name: 'power cart', x: c.pose.x, z: c.pose.z, yaw: c.pose.yaw, w: CART.length, d: CART.span, h: CART.height }] : [])]; }
   /** Once a frame, after the world has moved. `ask` is the lever of the pushback tug. */
@@ -31,7 +32,7 @@ export class Wings {
       if (p.parked) { this.go('off'); for (const m of this.crew) { m.signal = 'idle'; m.held = 0; m.why = null; } }
     } else if (this.stage === 'off') { let left = 0; if (this.since > 3) this.crew.forEach((m, i) => { if (this.stroll(m, i, dt)) left++; }); else left = 2; for (const m of this.crew) m.held += dt; if (!left) { this.go('away'); this.crew = []; } }
     else if (this.stage === 'away') { if (h?.aircraft === ship) { const t = this.tow = new Walkers(); t.place(this.world, ship); this.crew = t.walkers; this.go('push'); } }
-    else if (this.stage === 'push') { const t = this.tow!; t.update(this.world, h, dt, ask); if (t.whistle) this.sound.whistle(t.whistle === 'long'); if (gone) { this.go('stay'); for (const m of this.crew) { m.signal = 'idle'; m.held = 0; m.speed = 0; } } }
+    else if (this.stage === 'push') { const t = this.tow!; t.update(this.world, h?.aircraft === ship ? h : null, dt, ask); if (t.whistle) this.sound.whistle(t.whistle === 'long'); if (gone) { this.go('stay'); for (const m of this.crew) { m.signal = 'idle'; m.held = 0; m.speed = 0; } } }
     else for (const m of this.crew) { m.held += dt; const to = Math.atan2(-(ship.pose.z - m.z), ship.pose.x - m.x); m.yaw = wrap(m.yaw + clamp(wrap(to - m.yaw), -1.5 * dt, 1.5 * dt)); }
   }
   private go(s: typeof this.stage) { this.stage = s; this.since = 0; }

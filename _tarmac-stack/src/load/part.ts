@@ -13,7 +13,7 @@ import { LoadScene } from './scene.ts';
 
 /** Where the work takes place: a world, a scene and a box for buttons that somebody else owns. */
 export interface LoadHost { world: TowWorld; scene: TowScene; ui: HTMLElement; toast(text: string, seconds?: number, bad?: boolean): void }
-interface Input { steer: number; drive: number; brake: boolean }
+interface Input { steer: number; drive: number; brake: boolean; strength?: number }
 export type MachineName = 'loader' | 'bagtug' | 'catering';
 const KIND: Record<MachineName, Kind> = { loader: 'loader', bagtug: 'tug', catering: 'cater' };
 
@@ -50,7 +50,7 @@ abstract class Work {
 
   /** The world must already be in the machine that `needs` names. With another one it only says which. */
   begin(host: LoadHost, aircraftId: string) {
-    this.end(); const w = host.world, q = viewOf(host.scene); this.host = host; this.view = q.v; this.open = q.open; this.plane = w.aircraft.find(a => a.id === aircraftId)!; this.aimAt(); this.kind = this.needs ? KIND[this.needs] : KIND[w.driving as MachineName] ?? 'loader'; this.truck.reset(); this.lever = { up: 0, out: 0 }; this.seen = false; w.tug.gear = 3;
+    this.end(); const w = host.world, q = viewOf(host.scene); this.host = host; this.view = q.v; this.open = q.open; this.plane = w.aircraft.find(a => a.id === aircraftId)!; this.aimAt(); this.kind = this.needs ? KIND[this.needs] : KIND[w.driving as MachineName] ?? 'loader'; this.truck.reset(); this.lever = { up: 0, out: 0 }; this.seen = false;
     this.box = document.createElement('div'); this.box.className = 'load-part'; this.drawn = ''; host.ui.append(this.box); this.view.attach(w, this.kind); this.survey(); this.mark(); if (this.ready) this.measure();
   }
   /** Leave everything as it is now. */
@@ -79,16 +79,17 @@ abstract class Work {
   private roomAt = 0;
   /** Tells the camera which part of the screen has no buttons on it. */
   private room() { const W = innerWidth, H = innerHeight, r = this.box!.getBoundingClientRect(), f = this.view.free, wide = W > H; f.x0 = wide ? Math.min(W / 2, 330) : 6; f.x1 = wide ? W - 112 : W - 6; f.y0 = wide ? 8 : 190; f.y1 = wide ? H - 8 : (r.height > 20 ? r.top : H - 100) - 6; }
-  /** Lever and wheel, with everything that slows the machine down near things. */
+  /** So near the door that first gear suits it. */ close = false;
+  /** Lever and wheel, and the help on the last metres to a door. */
   protected drive(dt: number, input: Input, train?: Train) {
     const t = this.host!.world.tug; let { drive } = input; this.measure(); const s = this.stand, g = !s || s.past ? Infinity : s.gap; let fold = false; if (train && drive < 0 && this.truck.against <= 0 /* With something in front, back is the only way out. */ && train.folded(hitchOf(this.pose, SPECS.tug.length), this.pose.yaw)) { drive = 0; fold = true; if (this.v < -0.02) this.host!.toast('The carts are folding up. Pull forward to straighten them.', 4, true); }
-    this.truck.step(dt, t, { ...input, drive }, Math.min(this.near.d, Math.max(0, g))); if (fold) t.brake = 1; if (this.docking && drive >= 0 && g < 16) { /* Walking pace on the way in, so there is time to steer. */ t.speedLimit = Math.min(t.speedLimit, 2); if (this.v > 2.1) t.brake = Math.max(t.brake, 0.3); } if (this.docking && drive >= 0 && g < 4.5) { t.speedLimit = Math.min(t.speedLimit, creep(this.kind as 'loader' | 'cater', g)); if (this.v > t.speedLimit + 0.06) t.brake = Math.max(t.brake, 0.5); if (g < 1.2 && Math.abs(drive) < 0.02) t.brake = Math.max(t.brake, 0.6); }
+/* The last metres to a door: the brake is covered. */ const last = this.docking && drive >= 0 && g < 4.5; this.close = this.docking && g < 14 && drive >= 0; this.truck.step(dt, t, { ...input, drive }, Math.min(this.near.d, Math.max(0, g)), last ? creep(this.kind as 'loader' | 'cater', g) : undefined); if (fold) t.brake = 1; if (last && g < 1.2 && Math.abs(drive) < 0.02) t.brake = Math.max(t.brake, 0.6);
     if (s && g <= 0 || this.near.d <= 0.01) this.touched();
   }
   /** Driving up to the door: brake check, advice, facts. True when it stands right. */
   protected approach(dt: number, input: Input): boolean {
     this.drive(dt, input); const s = this.stand!, kind = this.kind as 'loader' | 'cater'; if (!this.checked && Math.abs(this.v) < STILL && atCheck(s)) { this.checked = true; this.host!.toast('Brakes are good.', 2); } if (!this.checked && s.gap < OK.stop[0] && Math.abs(s.off) < 3) { this.checked = true; this.unchecked++; this.host!.toast('You drove straight in. Always stop short and check the brakes first.', 4, true); }
-    const a: Advice = this.coach.dock(kind, this.gate, s, this.pose, this.v, this.checked); this.say = a.goal; this.steer = a.steer; const r = kind === 'loader' ? OK.belt : OK.cab, straight = lined(kind, this.gate, s); this.facts = s.gap < 12 && !s.past ? [{ t: `${how(Math.max(0, s.gap))} off the skin`, ok: s.gap < r[0] ? false : within(s.gap, r) ? true : null }, ...(straight ? [{ t: 'Lined up', ok: true }] : []), ...(kind === 'loader' ? [{ t: within(s.high, OK.beltHigh) ? 'Level with the sill' : `Belt ${how(s.high)} ${s.high < 0 ? 'low' : 'high'}`, ok: within(s.high, OK.beltHigh) || null }] : [])] : []; this.beside();
+    const a: Advice = this.coach.dock(kind, this.gate, s, this.pose, this.v, this.checked, this.host!.world.tug.steerAngle); this.say = a.goal; this.steer = a.steer; const r = kind === 'loader' ? OK.belt : OK.cab, straight = lined(kind, this.gate, s); this.facts = s.gap < 12 && !s.past ? [{ t: `${how(Math.max(0, s.gap))} off the skin`, ok: s.gap < r[0] ? false : within(s.gap, r) ? true : null }, ...(straight ? [{ t: 'Lined up', ok: true }] : []), ...(kind === 'loader' ? [{ t: within(s.high, OK.beltHigh) ? 'Level with the sill' : `Belt ${how(s.high)} ${s.high < 0 ? 'low' : 'high'}`, ok: within(s.high, OK.beltHigh) || null }] : [])] : []; this.beside();
     if (this.checked && !this.seen && s.gap < 2 && straight) this.seen = true; return a.ok;
   }
   private beside() { if (this.near.d < 2.5 && this.near.d < (this.stand?.gap ?? 99) - 0.3) this.facts.push({ t: `${how(this.near.d)} to ${this.near.id === this.plane.id ? `the ${this.near.part}` : CALLED[this.near.id] ?? 'something'}`, ok: this.near.d < 0.4 ? false : null }); }
@@ -144,6 +145,10 @@ export class BagsPart extends Work {
   /** The loader stands at the door or the carts beside it. */ get tied() { return this.stage !== 'dock' && this.stage !== 'done'; }
   /** Nobody waits for the rest: what is on the belt goes, the carts leave and the loader packs up. Call it between `end` and `begin`. */
   stop() { if (this.stage === 'dock') { this.stage = 'done'; return; } if (!['bring', 'off', 'ahead', 'on'].includes(this.stage)) return; for (const b of this.belt.splice(0)) this.view?.drop(b.m); if (this.view) this.view.loader.run = 0; this.tag = null; this.stage = 'away'; }
+
+  /** Every bag is dealt with and only the carts still stand beside the loader. */ get emptied() { return this.stage === 'away' || this.stage === 'on' && this.order.on.length > 0 && this.at >= this.order.on.length; }
+  /** Somebody else took the carts away: the loader is next. Call it between `end` and `begin`. */
+  cleared() { if (!this.emptied) return; for (const b of this.belt.splice(0)) this.view?.drop(b.m); if (this.view) { this.view.loader.run = 0; this.view.hand.root.visible = false; } this.stage = 'pack'; this.kind = 'tug'; }
 
   /** Show the carts behind the tug before the work begins. `begin` does it too. */
   show(host: Pick<LoadHost, 'world' | 'scene'>) { if (this.train) return; const t = host.world.machine('bagtug')!.body, p = { x: t.pos.x, z: t.pos.z, yaw: t.yaw }, q = hitchOf(p, SPECS.tug.length), v = viewOf(host.scene).v; this.train = new Train(this.order.carts, q, p.yaw); v.setCarts(this.order.carts, this.order.on, 1); v.placeCarts(this.train, q); }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TUGS, clamp, quatFromYaw, toWorld, type Pose, type TowWorld, type Tug, type TugSpec } from '../engine/index.ts';
+import { TUGS, clamp, drive, quatFromYaw, toWorld, type Pose, type TowWorld, type Tug, type TugSpec } from '../engine/index.ts';
 import { dress } from '../render/gfx/finish.ts';
 import type { TowScene } from '../render/scene.ts';
 import { TugMesh } from '../render/tug-mesh.ts';
@@ -16,7 +16,7 @@ import { CART, REACH, Trailer } from './trailer.ts';
 
 /** Where the work takes place: a world, a scene and a box for buttons that somebody else owns. */
 export interface LavHost { world: TowWorld; scene: TowScene; ui: HTMLElement; toast(text: string, seconds?: number, bad?: boolean): void }
-export interface LavInput { /** -1..1, positive steers left. */ steer: number; drive: number; brake: boolean }
+export interface LavInput { /** -1..1, positive steers left. */ steer: number; drive: number; brake: boolean; strength?: number }
 export interface LavOptions {
   /** Say what comes next, light up its button and paint the way in on the ramp. */ steps?: boolean;
   /** Sounds, if the host has none of its own for this. */ sound?: LavSound | null;
@@ -95,7 +95,7 @@ export class LavPart {
   /** Everything left open or hooked up. */ get open() { return this.plumb.left; }
   /** Out of the airplane's way. */ get clear() { return this.phase === 'drive' && this.reach > CLEAR && this.gap > 2; }
   /** Drained, rinsed, refilled, shut, and the cart is clear. */ get done() { return this.served && this.plumb.finished && this.clear; }
-  get foot() { return this.phase !== 'drive'; }
+  get foot() { return this.phase !== 'drive'; } /** Where the player stands. */ get stands() { const w = this.view?.walker.root; return w?.visible ? w.position : null; }
   /** One line for the panel. */ get say() { return this.words; }
   get waste() { return this.order.cartHas + this.plumb.cart; }
 
@@ -109,7 +109,7 @@ export class LavPart {
 
   /** The world's tug must already be this one: `world.board('lav')`. */
   begin(host: LavHost, aircraftId: string) {
-    this.end(); this.host = host; this.plane = aircraftId; const w = host.world, t = w.tug, m = own(this.opt.pull ? null : t); if (this.placed) this.solid(w, false); else { this.cart.set(t.hitch(-1), t.body.yaw); this.placed = true; } t.gear = 3; this.hit = this.pinned = this.late = 0; this.halt = false; this.safe = []; this.act = null;
+    this.end(); this.host = host; this.plane = aircraftId; const w = host.world, t = w.tug, m = own(this.opt.pull ? null : t); if (this.placed) this.solid(w, false); else { this.cart.set(t.hitch(-1), t.body.yaw); this.placed = true; } this.hit = this.pinned = this.late = 0; this.halt = false; this.safe = []; this.act = null;
     let v = views.get(host.scene); if (!v) views.set(host.scene, v = new LavScene(host.scene, m.cart)); this.view = v; v.attach(w, aircraftId, this.order, this.opt.pull?.() ?? m.tug!); this.survey(); v.outline(this.blocks); v.walker.dye(this.plumb.splash); this.build();
     if (this.phase === 'walk') this.phase = 'plane'; if (this.phase === 'drive') this.wheel(); else this.arrive(this.phase);
   }
@@ -133,15 +133,15 @@ export class LavPart {
   }
 
   // ---- Driving ----
+  /** The blue circle, while it is still some way off. */ get aim() { return this.host && this.phase === 'drive' && this.wanted && this.reach > 12 ? { at: { x: this.view.foot.x, z: this.view.foot.z }, name: 'Blue circle' } : null; }
   /** There is still work to do at the panel. */ private get wanted() { return !this.served || !this.plumb.finished && this.reach > 5; }
   private wheel() { this.phase = 'drive'; const v = this.view; v.spot = 'drive'; v.orbit = { az: 0, el: 0, zoom: 1 }; v.glance = 0; v.walker.root.visible = false; this.halt = false; this.late = 0; }
   private drive(dt: number, input: LavInput) {
-    const t = this.host!.world.tug, ease = (v: number, to: number, r: number) => v + clamp(to - v, -r * dt, r * dt), v = t.forwardSpeed, lever = this.halt ? 0 : input.drive; if (Math.abs(input.drive) > 0.1 && this.halt && Math.abs(v) < 0.1) this.halt = false;
+    const t = this.host!.world.tug, v = t.forwardSpeed, lever = this.halt ? 0 : input.drive; if (Math.abs(input.drive) > 0.1 && this.halt && Math.abs(v) < 0.1) this.halt = false;
     // A folded drawbar takes no more pushing. After a touch only the way back is open, until there is some air again.
     const moved = Math.hypot(this.pose.x - this.hitAt.x, this.pose.z - this.hitAt.z); if (this.hit && (moved > 0.35 && this.gap > 0.2 || moved > 1.5)) this.hit = 0; const held = this.hit !== 0 && Math.sign(lever) === this.hit || this.cart.folded && lever < 0, ask = held ? 0 : lever;
-    t.throttle = ease(t.throttle * ask < 0 ? 0 : t.throttle, ask, Math.abs(ask) > Math.abs(t.throttle) ? 4 : 6); t.steer = ease(t.steer, input.steer, 2.2); t.pace = 1.7; t.pickUp = Math.abs(v) < 0.9 ? 2.6 : 1.5;
-    // The cart's maker allows 10 mph. Near an airplane it is walking pace.
-    t.speedLimit = ask < 0 ? 1.2 : this.gap < 1.5 ? 1.8 : this.gap < 4 ? 2.6 : 4.4; const foot = held || input.brake || this.halt, against = ask * v < 0 && Math.abs(v) > 0.15, over = Math.abs(v) > t.speedLimit + 0.25; t.brake = held ? 1 : foot ? Math.min(1, t.brake + dt * 4) : against ? 0.4 : over ? 0.22 : Math.abs(ask) < 0.02 && Math.abs(v) > 0.05 ? 0.35 : 0;
+    // It is one of the tugs, and drives like one.
+    drive(t, dt, { steer: input.steer, drive: ask, brake: input.brake || this.halt }, { strength: input.strength }); if (held) t.brake = 1;
     // Pushing the lever and going nowhere: somebody will have to help.
     if (Math.abs(lever) > 0.3 && Math.abs(v) < 0.12) this.pinned += dt; else if (Math.abs(v) > 0.4) this.pinned = Math.max(0, this.pinned - dt);
     const last = this.safe[this.safe.length - 1], here = this.pose; if (!this.hit && this.gap > 0.7 && !this.cart.folded && (!last || Math.hypot(last.tug.x - here.x, last.tug.z - here.z) > 0.6)) { this.safe.push({ tug: here, cart: this.cart.state }); if (this.safe.length > 60) this.safe.shift(); }

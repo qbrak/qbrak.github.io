@@ -61,6 +61,7 @@ This is a game. Use the aircraft's own placard and manual for real towing.
 
 ## Driving feel and guides
 - `Tug.pace` scales gear speeds and `Tug.pickUp` caps how fast the pedal builds speed (m/s²). The game sets both from Throttle strength in the menu.
+- `drive(tug, dt, feet, orders)` in `engine/vehicles.ts` is how everything on wheels is driven, from the pushback tug to the fuel truck: pedal, wheel, gears and brakes. A machine differs by its `TugSpec` only: weight, `maxSpeed`, `reverse` and `response`. Don't set `pace`, `pickUp` or `speedLimit` anywhere else; a job that has to slow somebody down passes `limit`. The snow plow still has its own.
 - `predictPath` rolls the hooked rig forward on geometry. The game draws wingtip and tail tracks from it, red where they would hit something. It never affects the physics.
 - `game/crew.ts` is the optional ground crew that calls stop before the nose gear limit or a folded tug (76 degrees, shown on the dial as Fold). When it holds the tug it picks one way out, direction and wheel, and never stops the tug on that way.
 - Jobs can have `parked` aircraft, which stay on stand and must not be touched.

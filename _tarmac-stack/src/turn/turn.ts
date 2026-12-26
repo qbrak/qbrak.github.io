@@ -52,15 +52,15 @@ const tractor = (name: string, spec: TugSpec): Machine => ({ name, spec, look(tu
 /** How it stands in the box after a tidy push. */ const OUT: Pose = { x: -13, z: 28, yaw: 0 };
 /** Runs one turnaround: the clock and the news, who sits in what, the arrival and the push. The stations do their own work. */
 export class Turnaround {
-  readonly day = new Turn(); seat: Seat = 'wands'; part: Part | null = null; readonly facts: Facts; readonly ship: Aircraft; readonly plane: Arrival; private wands: MarshalPart; private signs: ArrivalLook | null = null; private cabin: Cabin; private wings: Wings; private crew = new RampCrew();
+  /** It was snowing when the player came: then it is a winter's day here too. */ readonly winter: boolean; readonly day: Turn; seat: Seat = 'wands'; part: Part | null = null; readonly facts: Facts; readonly ship: Aircraft; readonly plane: Arrival; private wands: MarshalPart; private signs: ArrivalLook | null = null; private cabin: Cabin; private wings: Wings; private crew = new RampCrew();
   private looks = new Map<string, Look>(); private machines: Machine[]; /** Sits on whatever of the loading machines is driven. */ private man = new DriverMesh(); private parts: Record<Exclude<Seat, 'wands' | 'push'>, Part>; private kept: Kept; private ui: HTMLElement; private open = false; private busy = false; private slow = 0; private radioAt = 0; private queue: { who: string; text: string; bad?: boolean }[] = []; private roll: Roll | null = null; private clouds = false; private get chocked() { return this.chocks.chocked; } private told = 0; private began = false;
   private chocks: ChocksPart; private power: PowerPart; private tank: LavPart; private bags = new BagsPart({ door: 27.97, to: 'DEN', carts: 3, ...BAGS }); private meals = new CateringPart({ doors: [5, 31.9] });
   private fuel = new FuelPart({ want: { P: RULES.gallons - RULES.has }, has: { P: RULES.has }, seconds: 50, helper: true, where: 'Drive to the blue ring beside the right wing.' });
   constructor(private g: Game, tug: TugSpec) {
-    const w = g.world; this.kept = g.weather.save(); this.sky(); this.ship = w.aircraft[0]; this.ship.served = true; w.addAircraft('cart', CART, PLACES.cart);
+    const w = g.world; this.winter = g.weather.air.snow > 0.05 || g.weather.air.snowRamp > 0.2; this.day = new Turn(this.winter); this.kept = g.weather.save(); this.sky(); this.ship = w.aircraft[0]; this.ship.served = true; w.addAircraft('cart', CART, PLACES.cart);
     this.machines = [tractor('tug', styledTug(TUGS.open5, 'white')), loader, bagtug, catering, FUEL, LAV];
     w.park('pusher', tug, PLACES.pusher, true); for (const m of this.machines) w.park(m.name, m.spec, PLACES[m.name as 'tug' | 'loader' | 'bagtug' | 'catering' | 'fuel' | 'lav'], m.name === 'tug');
-    w.board('tug'); w.bars.get('ship')!.stowed = true; w.board('pusher'); w.bars.get('cart')!.stowed = true; w.tug.gear = 1; w.surface = SURFACES.dry;
+    w.board('tug'); w.bars.get('ship')!.stowed = true; w.board('pusher'); w.bars.get('cart')!.stowed = true; w.tug.gear = 1; /* A gear stays as it was left, on each machine. Across the open ramp third is right. */ for (const m of this.machines) w.machine(m.name)!.gear = 3; w.surface = SURFACES.dry;
     this.plane = new Arrival(w, this.ship, { start: PLACES.start, edge: PLACES.edge, stand: PLACES.stand, /* No faster than the wing walkers walk. */ pilot: { ...PILOTS.june, taxi: 1.9 } }); this.wands = new MarshalPart(this.plane);
     this.facts = { parked: false, chocked: false, powered: false, plugged: false, off: 0, on: 0, meals: 0, gallons: RULES.has, pumping: false, lav: false, tied: {}, blocked: '', hooked: false, rolling: false, out: false, minded: false };
     const sound = g.sound; this.chocks = new ChocksPart({ sound, ready: way => way === 'on' ? this.plane.parked : this.facts.hooked && !this.power.plugged });
@@ -73,8 +73,8 @@ export class Turnaround {
     this.cabin = new Cabin(w, this.ship, o => g.scene.ready(o)); openPage(); this.ui = document.createElement('div'); this.ui.id = 'work'; $('shiftbar').before(this.ui); this.wings = new Wings(w, this.plane, g.scene, sound, this.ui, this.crew, g.signs); document.body.classList.add('ramp-job', 'turn'); if (!document.getElementById('loadcss')) { const c = document.createElement('style'); c.id = 'loadcss'; c.textContent = PART_CSS; document.head.append(c); } $('shiftbar').onclick = () => this.sheet(!this.open); $('shiftclose').onclick = () => this.sheet(false); $('shiftradio').onclick = () => { this.radioAt = 0; };
   }
   /** Things are on their way out again: power off, chocks out, push. */ private get leaving() { return this.day.ready(this.facts); }
-  /** A hot afternoon in July, with something building in the west. */
-  private sky() { const w = this.g.weather, a = w.air; a.day = 200; a.hour = TIMES.start / 60; w.auto = false; w.rate = 0; w.jump('fair'); a.snowLand = a.snowRamp = a.wet = a.ice = 0; }
+  /** A hot afternoon in July, or a white one in January, with something building in the west. */
+  private sky() { const w = this.g.weather, a = w.air; a.day = this.winter ? 20 : 200; a.hour = TIMES.start / 60; w.auto = false; w.rate = 0; w.jump(this.winter ? 'snow' : 'fair'); a.wet = a.ice = 0; if (!this.winter) a.snowLand = a.snowRamp = 0; }
   /** After the scene has loaded the ramp. */
   show() {
     /* Behind the start card it is coming in. */ this.g.scene.stand = { x: PLACES.start.x, z: PLACES.start.z - 6, az: -2.6, dist: 50 };
@@ -88,12 +88,14 @@ export class Turnaround {
     return { x, y, w: Math.max(60, (tall ? W : R('brake').left - 8) - x), h: Math.max(60, low - 8 - y) };
   }
 
+  /** The player sits at the wheel of something, so there is a gear to pick. */ get driving() { const p = this.part; return !this.busy && (this.seat === 'push' || !!p && !p.foot && this.seat !== 'chocks' && this.seat !== 'wands'); }
   /** The player is not on the pushback tug: the game's own towing controls stand aside. */ get away() { return this.seat !== 'push'; }
   get elsewhere() { const n = this.next; return !this.g.world.hooked && !!n && n.job !== 'push'; }
   /** Once a frame, before the world moves. */
   before(dt: number, input: Input) { if (!this.began) { this.began = true; this.g.scene.stand = null; void this.go('marshal'); } /* Nobody drives on the walk over, or while lightning keeps everybody inside. */ if (this.busy) input = { steer: 0, drive: 0, brake: true }; this.wands.active ? this.wands.step(dt) : this.part?.step(dt, input); this.plane.step(dt); if (this.seat !== 'fuel') this.fuel.away(dt); }
   event(e: WorldEvent) { this.plane.event(e); if (e.type === 'contact' && (e.a === 'tug' || e.b === 'tug')) this.seat === 'lav' ? this.tank.touched(e.speed, e.a === 'tug' ? e.b : e.a) : this.part === this.bags || this.part === this.meals ? (this.part as BagsPart | CateringPart).touched(e.a === 'tug' ? e.b : e.a) : this.part?.touched?.(); }
   view(dt: number, time: number) { if (!this.wands.active) return false; this.wands.view(dt, time); return true; }
+  /** Everybody on foot, for their tracks. */ get feet() { const p = this.part, a = p?.foot ? (p as { stands?: { x: number; z: number } | null }).stands : null; return [...this.wands.feet, ...this.wings.feet, ...(a ? [{ key: 'player', x: a.x, z: a.z }] : [])]; }
   look(dt: number) { this.showAim(); if (this.away) this.part?.look?.(dt); }
   /** The guide at the door and the one at the belt. */
   private get helpers() { const p = this.part === this.bags ? this.bags.helpers : this.part === this.meals ? this.meals.helpers : null, at = (q?: CrewPerson): Hand | null => { if (!q?.root.visible) return null; if (this.crew.here) q.bare(); return { x: q.root.position.x, z: q.root.position.z, yaw: q.root.rotation.y, signal: q.pose }; }; return { guide: at(p?.guide), loader: at(p?.hand) }; }
@@ -102,12 +104,12 @@ export class Turnaround {
   /** Once a frame, after the world has moved. */
   after(dt: number, time: number) {
     const d = this.day, g = this.g, air = g.weather.air; d.step(dt, this.facts); air.hour = d.clock / 60; this.signs!.update(dt, time);
-    if (!this.clouds && d.clock > TIMES.storm - 16) { this.clouds = true; g.weather.bring('storm', (TIMES.storm - d.clock) / PACE * 1.2); }
+    if (!this.clouds && d.clock > TIMES.storm - 16) { this.clouds = true; g.weather.bring(this.winter ? 'blizzard' : 'storm', (TIMES.storm - d.clock) / PACE * 1.2); }
     this.cabin.update(dt, d.off, d.on, d.when.chocked !== undefined); this.cabin.view(g.scene.camera, dt); this.wings.update(dt, this.ship, g.world.tug.throttle, !!this.roll); if (this.wings.news) { this.queue.unshift({ who: 'Wing walker', text: this.wings.news, bad: true }); this.radioAt = 0; this.wings.news = ''; } this.crew.draw(g.scene.camera, dt, { ...this.wings.hands, ...this.helpers }); const drive = this.drives(this.seat); if (drive && drive !== 'pusher') { this.looks.get(drive)?.update(dt, time); this.sit(drive, dt); } else this.man.root.visible = false;
     // Nobody lets the brakes off with a chock behind the wheel.
     if (this.chocked && !this.ship.parkingBrake) { this.ship.parkingBrake = true; if (time - this.told > 4) { this.told = time; g.toast('The chocks are still in. Pull them first.', 4, true); } }
     if (this.roll) { this.roll.step(dt); this.watch(); if (this.roll.done) { this.roll = null; d.finish(); } }
-    for (const n of d.drain()) { this.queue.push(n); if (n.order === 'storm') void this.shut(); if (n.order === 'open') g.world.surface = SURFACES.wet; if (n.order === 'leave') this.leave(); if (n.order === 'over') this.finish(); }
+    for (const n of d.drain()) { this.queue.push(n); if (n.order === 'storm') void this.shut(); if (n.order === 'open') { if (this.winter) g.weather.bring('snow', 20); else g.world.surface = SURFACES.wet; } if (n.order === 'leave') this.leave(); if (n.order === 'over') this.finish(); }
     { const a = String(this.part === this.bags ? this.bags.steer : this.part === this.meals ? this.meals.steer : 0), e = $('steer').dataset; if (e.turn !== a) e.turn = a; }
     this.radio(time); this.slow -= dt; if (this.slow <= 0) { this.slow = 0.2; this.read(); this.bar(); }
   }
@@ -127,7 +129,7 @@ export class Turnaround {
   }
   /** How far it is to the place where this machine has to go, and which way from the driver's seat. Close by, the words of the job itself are better. */
   private get whither() {
-    const out = this.exitAt, p = this.part, b = this.g.world.tug.body, n = this.ship.pose, q = this.busy || p?.foot ? null : out ? { at: out, name: 'Blue ring', near: 4 } : p === this.bags && this.bags.aim ? { ...this.bags.aim, near: 9 } : p === this.meals && this.meals.aim && !this.meals.steer ? { ...this.meals.aim, near: 9 } : p === this.power && this.power.way === 'on' && !this.power.powered ? { at: { x: n.x + Math.cos(n.yaw) * this.ship.spec.wheelbase, z: n.z - Math.sin(n.yaw) * this.ship.spec.wheelbase }, name: 'The nose', near: 14 } : p === this.fuel && this.fuel.left.length ? { at: SPOT, name: 'Blue ring', near: 6 } : null;
+    const out = this.exitAt, p = this.part, b = this.g.world.tug.body, n = this.ship.pose, q = this.busy || p?.foot ? null : out ? { at: out, name: 'Blue ring', near: 4 } : p === this.bags && this.bags.aim ? { ...this.bags.aim, near: 9 } : p === this.meals && this.meals.aim && !this.meals.steer ? { ...this.meals.aim, near: 9 } : p === this.power && this.power.way === 'on' && !this.power.powered ? { at: { x: n.x + Math.cos(n.yaw) * this.ship.spec.wheelbase, z: n.z - Math.sin(n.yaw) * this.ship.spec.wheelbase }, name: 'The nose', near: 14 } : p === this.tank && this.tank.aim ? { ...this.tank.aim, near: 10 } : p === this.fuel && this.fuel.left.length ? { at: SPOT, name: 'Blue ring', near: 6 } : null;
     if (!q) return ''; const d = Math.hypot(q.at.x - b.pos.x, q.at.z - b.pos.z), a = Math.atan2(-(q.at.z - b.pos.z), q.at.x - b.pos.x) - b.yaw, t = Math.atan2(Math.sin(a), Math.cos(a)); return d < q.near ? '' : ` ${q.name}: ${Math.round(d)} m ${Math.abs(t) < 0.35 ? 'ahead' : Math.abs(t) > 2.5 ? 'behind you' : t > 0 ? 'to the left' : 'to the right'}.`;
   }
   /** Where the machine goes: a ring on the ground with an arrow over it, seen from far off, and arrows on the ground toward it when it is on the way out. */ private aim: THREE.Group | null = null;
@@ -135,14 +137,15 @@ export class Turnaround {
     const out = this.exitAt, on = !!out || this.seat === 'fuel' && !this.busy && !!this.fuel.left.length && !this.fuel.foot, to = out ?? SPOT; if (!this.aim) {
       if (!on) return; const g = this.aim = new THREE.Group(), blue = new THREE.MeshBasicMaterial({ color: '#3f9bf0', transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), ring = new THREE.Mesh(new THREE.RingGeometry(2.7, 3.05, 56).rotateX(-Math.PI / 2), blue), tip = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.7, 4).rotateX(Math.PI), blue);
       ring.position.y = 0.05; tip.name = 'tip'; const v = new THREE.Shape([[0.6, 0], [-0.3, 0.75], [-0.6, 0.75], [0.1, 0], [-0.6, -0.75], [-0.3, -0.75]].map(([x, y]) => new THREE.Vector2(x, y))), way = new THREE.InstancedMesh(new THREE.ShapeGeometry(v).rotateX(-Math.PI / 2), blue, 20); way.name = 'way'; way.frustumCulled = false; g.add(ring, tip, way); this.g.scene.scene.add(g);
-    } this.aim.visible = on; if (!on) return; this.aim.position.set(to.x, 0, to.z); const t = this.g.world.tug.body.pos, dx = to.x - t.x, dz = to.z - t.z, far = Math.hypot(dx, dz), tip = this.aim.getObjectByName('tip')!, way = this.aim.getObjectByName('way') as THREE.InstancedMesh; tip.visible = far >= 7; tip.position.y = 5 + Math.sin(this.g.world.time * 3) * 0.35;
+    } this.aim.visible = on; if (!on) return; this.aim.position.set(to.x, this.g.scene.lies, to.z); const t = this.g.world.tug.body.pos, dx = to.x - t.x, dz = to.z - t.z, far = Math.hypot(dx, dz), tip = this.aim.getObjectByName('tip')!, way = this.aim.getObjectByName('way') as THREE.InstancedMesh; tip.visible = far >= 7; tip.position.y = 5 + Math.sin(this.g.world.time * 3) * 0.35;
     way.count = out && this.seat !== 'lav' /* It has arrows of its own. */ ? Math.max(0, Math.min(20, Math.floor((far - 4) / 2.6))) : 0; const m = new THREE.Matrix4().makeRotationY(Math.atan2(-dz, dx)); for (let i = 0; i < way.count; i++) { const d = 4.4 + i * 2.6; way.setMatrixAt(i, m.setPosition(-dx / far * d, 0.05, -dz / far * d)); } way.instanceMatrix.needsUpdate = true;
   }
+  /** Where the airplane stood when the first chocks went in. */ private stood: { x: number; z: number } | null = null;
   /** Read the ramp. */
   private read() {
     const f = this.facts, w = this.g.world, a = this.ship, d = this.day, q = this.fuel; f.minded = this.wands.active || this.plane.moving; f.parked = this.plane.parked; f.chocked = this.chocked; f.plugged = this.power.plugged; f.powered = this.power.powered; f.off = this.bags.unloaded; f.on = this.bags.loaded; f.meals = this.meals.share; f.lav = this.tank.served && this.tank.plumb.finished; f.gallons = q.tanks.P?.gal ?? RULES.has; f.pumping = q.pumping;
     /* Whoever still stands at the cart when the captain is done with the power goes straight on to taking it off. */ if (this.leaving && this.seat === 'power') this.chocks.way = this.power.way = 'off';
-    f.tied = {}; if (this.leaving && (f.plugged || !this.power.cartClear)) f.tied.unplug = 'the power cart'; if (q.tied.chocks || q.tied.wire || q.hoseOut) f.tied.fuel = 'the fuel truck'; else if (this.seat === 'fuel' && !q.left.length && !q.done) f.tied.fuel = 'the fuel truck'; if (this.tank.open.length || this.tank.foot) f.tied.lav = 'the lav cart'; if (this.bags.tied) f.tied.bags = 'the belt loader'; if (this.meals.tied || this.meals.stage === 'out' && this.meals.meals) f.tied.cater = 'the catering truck'; f.hooked = w.hooked?.aircraft === a; const st = PLACES.stand, moved = Math.hypot(a.body.pos.x - st.x, a.body.pos.z - st.z); f.rolling ||= d.when.chocked !== undefined && moved > 4;
+    f.tied = {}; if (this.leaving && (f.plugged || !this.power.cartClear)) f.tied.unplug = 'the power cart'; if (q.tied.chocks || q.tied.wire || q.hoseOut) f.tied.fuel = 'the fuel truck'; else if (this.seat === 'fuel' && !q.left.length && !q.done) f.tied.fuel = 'the fuel truck'; if (this.tank.open.length || this.tank.foot) f.tied.lav = 'the lav cart'; if (this.bags.tied) f.tied.bags = 'the belt loader'; if (this.meals.tied || this.meals.stage === 'out' && this.meals.meals) f.tied.cater = 'the catering truck'; f.hooked = w.hooked?.aircraft === a; /* From where it was chocked, which may be metres short of the mark. */ if (d.when.chocked !== undefined) this.stood ??= { x: a.body.pos.x, z: a.body.pos.z }; f.rolling ||= !!this.stood && Math.hypot(a.body.pos.x - this.stood.x, a.body.pos.z - this.stood.z) > 4;
     if (f.parked && !f.rolling) { const p = a.pose, back = Array.from({ length: 13 }, (_, i) => ({ ...p, x: p.x - Math.cos(p.yaw) * i * 2, z: p.z + Math.sin(p.yaw) * i * 2 })), /* From the stand into the box, and from there out along the lane: whatever stands there has to go before the push. */ skip = ['pusher', ...this.finished.flatMap(n => (n === 'bagtug' ? [n, 'carts'] : n === 'lav' ? [n, 'tank'] : [n]))], n = this.clash(back, 0.5, skip) || (this.leaving ? this.clash(this.ahead(4, OUT), 0.8, skip) : ''); f.blocked = n || (d.on >= 1 && !this.cabin.away ? NAMES.stairs : ''); }
     if (f.rolling && !d.gone) { const inside = overhang(a.spec, a.pose, BOX) <= 0, home = inside && this.square && a.parkingBrake && !f.hooked; f.askew = inside && !this.square; f.blocked = home ? this.clash(this.ahead(), 0.8) : ''; f.out = home && !f.blocked; }
     for (const m of [...this.power.mistakes, ...this.chocks.mistakes]) if (!d.mess.includes(m)) d.mess.push(m); d.touches = this.g.stats.touches; d.bill = this.g.stats.bill; d.wands = this.plane.grade?.wands ?? null;
@@ -177,13 +180,13 @@ export class Turnaround {
   /** Time to climb onto the other machine of the same job. */ private get swap() { return this.seat === 'bags' && !!this.bags.needs && this.bags.needs !== this.g.world.driving; }
   /** The bag carts are only drawn. While nobody pulls them they are made solid here. */
   private solid(on: boolean) { const w = this.g.world; w.removeObstacle('bag cart'); if (on) for (const q of this.bags.carts) w.addObstacle({ ...q, name: 'bag cart', unseen: true }); }
-  /** Machines nobody needs any more. */ private get finished() { const b = this.bags, q = this.fuel, done = { bagtug: ['pack', 'out', 'done'].includes(b.stage), loader: b.done, catering: this.meals.done, fuel: !q.left.length && !q.tied.chocks && !q.tied.wire && !q.hoseOut, lav: this.tank.done }; return Object.entries(done).filter(e => e[1]).map(e => e[0]); }
+  /** Machines nobody needs any more. */ private get finished() { const b = this.bags, q = this.fuel, done = { bagtug: b.emptied || ['pack', 'out', 'done'].includes(b.stage), loader: b.done, catering: this.meals.done, fuel: !q.left.length && !q.tied.chocks && !q.tied.wire && !q.hoseOut, lav: this.tank.done }; return Object.entries(done).filter(e => e[1]).map(e => e[0]); }
   /** While you walk to the next job a colleague parks what is finished where it came from, so nothing is left in the way of the push. */
   private tidy() {
     const w = this.g.world, b = this.bags, went: string[] = [];
     for (const name of this.finished) {
       const m = w.machine(name), to = PARKED[name] ?? PLACES[name as 'fuel']; if (!m || w.driving === name || Math.hypot(m.body.pos.x - to.x, m.body.pos.z - to.z) < 2) continue; if (w.standing.some(o => o.name !== name && Math.hypot(o.x - to.x, o.z - to.z) < 5)) continue;
-      const rb = m.body.rb; rb.setTranslation({ x: to.x, y: rb.translation().y, z: to.z }, false); rb.setRotation({ x: 0, y: Math.sin(to.yaw / 2), z: 0, w: Math.cos(to.yaw / 2) }, false); m.body.load(); if (name === 'bagtug') { b.follow(w); this.solid(true); } if (name === 'lav') this.tank.stand(w, m); this.looks.get(name)?.update(0, 0); went.push(NAMES[name]);
+      const rb = m.body.rb; rb.setTranslation({ x: to.x, y: rb.translation().y, z: to.z }, false); rb.setRotation({ x: 0, y: Math.sin(to.yaw / 2), z: 0, w: Math.cos(to.yaw / 2) }, false); m.body.load(); if (name === 'bagtug') { b.cleared(); b.follow(w); this.solid(true); } if (name === 'lav') this.tank.stand(w, m); this.looks.get(name)?.update(0, 0); went.push(NAMES[name]);
     }
     if (went.length) this.g.toast(`A colleague parks ${went.join(' and ')}.`, 3);
   }
@@ -191,7 +194,7 @@ export class Turnaround {
   private where(seat: Seat) { const p = this.ship.body.pos, m = this.drives(seat); return m ? this.g.world.machine(m)!.body.pos : seat === 'wands' ? this.plane.spot : p; }
   private get host(): Host { return { world: this.g.world, scene: this.g.scene, ui: this.ui, toast: (t, s, b) => this.g.toast(t, s, b), snow: null, skins: null }; }
   /** Lightning: everybody waits inside, and the clock does not. */
-  private async shut() { const v = $('veil'), t = this.g.world.tug; t.throttle = 0; t.brake = 1; this.busy = true; v.textContent = `Lightning. The ramp is closed until ${hhmm(this.day.reopen)}, and everybody waits inside.`; v.classList.add('on'); await new Promise(r => setTimeout(r, 3600)); if (this.gone) return; this.day.sit(); v.classList.remove('on'); this.busy = false; }
+  private async shut() { const v = $('veil'), t = this.g.world.tug; t.throttle = 0; t.brake = 1; this.busy = true; v.textContent = `${this.winter ? 'A blizzard' : 'Lightning'}. The ramp is closed until ${hhmm(this.day.reopen)}, and everybody waits inside.`; v.classList.add('on'); await new Promise(r => setTimeout(r, 3600)); if (this.gone) return; this.day.sit(); v.classList.remove('on'); this.busy = false; }
 
   // The screen: a bar with the clock and the next thing, the list behind it, and the radio.
   private get items(): Item[] {

@@ -62,25 +62,33 @@ export function clash(a: Block, b: Block): { x: number; z: number; d: number } |
   return { x: nx, z: nz, d: best };
 }
 
+/** Friction of the ground at a place on the airport, or nothing on a dry one. */ export const ROAD: { mu: ((x: number, z: number) => number) | null } = { mu: null };
+/** Less friction than this and tyres let go sideways. */ const SLICK = 0.45;
 /** What the driver's hands and feet ask for. */ export interface Ask { /** -1 to 1, ahead. */ go: number; /** -1 to 1, to the left. */ turn: number; brake: boolean }
 /** Seen as far as it takes to stop, for people in the way: how much closer than that it still creeps, m. */ const SHY = 0.9;
 /** One of them being driven. The rear wheels follow the front ones without slipping, and it does not go through anything solid: it stops, or slides along. */
 export class Drive {
   /** Speed ahead, m/s. */ v = 0; /** Angle of the front wheels, positive to the left. */ steer = 0; /** How hard the pedal is pressed, 0 to 1, and the brake. */ foot = 0; braking = 0; /** Speed at which it ran into something in the last step, m/s, and what that was. */ hit = 0; struck: Block | null = null; /** Somebody stands in the way. */ shy = false;
   /** The gear picked, for a tug. With nothing behind it third is the one to drive off in. */ gear: Gear = 3;
+  /** On snow it also slides sideways, m/s, positive to the left, and the tail comes round. */ slide = 0;
   constructor(readonly kind: Kind, readonly at: Pose) {}
   private geared(back: boolean) { const g = gearing(this.kind.gears!, this.gear, back, this.v); return { ...g, back: g.top }; }
   /** Top speed the way it goes now. */ get top() { return this.kind.gears ? this.geared(this.v < -0.05).top : this.kind.top; }
   step(dt: number, ask: Ask, solid: readonly Block[], people: readonly P[] = []) {
-    const back = ask.go < 0, k = this.kind.gears ? { ...this.kind, ...this.geared(back) } : this.kind, want = ask.go * (back ? k.back : k.top); this.hit = 0; this.struck = null; dt = Math.min(dt, 0.1); if (dt <= 0) return;
+    const back = ask.go < 0, mu = ROAD.mu?.(this.at.x, this.at.z) ?? 1, slick = mu < SLICK, most_ = mu * 9.81, k = { ...this.kind, ...(this.kind.gears ? this.geared(back) : {}) }; if (slick) { k.push = Math.min(k.push, most_); k.brake = Math.min(k.brake, most_); k.grip = Math.min(k.grip, most_); } const want = ask.go * (back ? k.back : k.top); this.hit = 0; this.struck = null; dt = Math.min(dt, 0.1); if (dt <= 0) return;
     // Against the way it rolls the pedal is the brake. It stands before it goes the other way.
     const against = want * this.v < 0 && Math.abs(this.v) > 0.05, brake = ask.brake || against, goal = brake ? 0 : want, rate = brake ? k.brake : Math.abs(goal) > Math.abs(this.v) ? (k.gears ? k.push : k.push * (1 - 0.55 * Math.abs(this.v) / k.top)) : k.drag; this.v += Math.max(-rate * dt, Math.min(rate * dt, goal - this.v));
     this.foot = brake ? 0 : Math.abs(ask.go); this.braking = brake && Math.abs(this.v) > 0.05 ? 1 : ask.brake ? 0.6 : 0;
     // For people it brakes by itself.
     this.shy = false; const way = Math.sign(this.v || want); for (const p of people) { const h = heading(this.at.yaw), dx = p.x - this.at.x, dz = p.z - this.at.z, a = (dx * h.x + dz * h.z) * way - k.l / 2, s = Math.abs(dz * h.x - dx * h.z) - k.w / 2; if (s > 0.45 || a < -0.6 || a > Math.max(12, this.v * this.v / k.brake + 2)) continue; const most = Math.sqrt(2 * k.brake * 0.6 * Math.max(0, a - SHY)); if (Math.abs(this.v) > most) { this.v = way * most; this.shy = true; } }
     // Fast, the wheel turns less: nobody rolls a golf cart here.
-    const base = k.axles[0] - k.axles[1], most = Math.min(k.lock, Math.atan(k.grip * base / Math.max(0.5, this.v * this.v))), to = Math.max(-1, Math.min(1, ask.turn)) * most, pace = Math.min(k.turn, k.ease ? most / k.ease : Infinity) * dt; this.steer += Math.max(-pace, Math.min(pace, to - this.steer)); this.steer = Math.max(-most, Math.min(most, this.steer));
-    const n = Math.max(1, Math.ceil(Math.abs(this.v) * dt / 0.06)), t = dt / n; for (let i = 0; i < n && Math.abs(this.v) > 1e-3; i++) this.move(t, base, solid);
+    const base = k.axles[0] - k.axles[1], most = Math.min(k.lock, Math.atan((slick ? k.grip * 2.2 : k.grip) * base / Math.max(0.5, this.v * this.v))), to = Math.max(-1, Math.min(1, ask.turn)) * most, pace = Math.min(k.turn, k.ease ? most / k.ease : Infinity) * dt; this.steer += Math.max(-pace, Math.min(pace, to - this.steer)); this.steer = Math.max(-most, Math.min(most, this.steer));
+    const n = Math.max(1, Math.ceil(Math.abs(this.v) * dt / 0.06)), t = dt / n; for (let i = 0; i < n && Math.abs(this.v) > 1e-3; i++) { const yaw = this.at.yaw; this.move(t, base, solid); this.skid(t, wrap(this.at.yaw - yaw), slick ? k.grip : 0); }
+  }
+  /** The nose has turned, but on snow the car goes on the way it went, until the tyres have caught it: with the pedal down they take longer. */
+  private skid(dt: number, turned: number, grip: number) {
+    if (!grip) { this.slide = 0; return; } this.slide -= this.v * Math.sin(turned); const take = grip * (1 - 0.45 * this.foot) * dt; this.slide -= Math.max(-take, Math.min(take, this.slide)); const most = Math.abs(this.v) * 0.6; this.slide = Math.max(-most, Math.min(most, this.slide)); /* Sliding sideways costs speed. */ this.v *= 1 - Math.min(0.6, Math.abs(this.slide) / Math.max(0.5, Math.abs(this.v))) * 0.6 * dt;
+    if (Math.abs(this.slide) < 0.02) return; const h = heading(this.at.yaw); this.at.x += h.z * this.slide * dt; this.at.z -= h.x * this.slide * dt;
   }
   /** How hard it goes round the bend, to the left, m/s². */ get bend() { return this.v * this.v * Math.tan(this.steer) / (this.kind.axles[0] - this.kind.axles[1]); }
   /** Seconds since it last touched something: scraping along is one knock, not one a frame. */ private apart = 9;
@@ -88,7 +96,7 @@ export class Drive {
     const k = this.kind, p = this.at, was = { ...p }, r = on(p, k.axles[1]), f = heading(p.yaw), d = this.v * dt; r.x += f.x * d; r.z += f.z * d; p.yaw = wrap(p.yaw + d * Math.tan(this.steer) / base); { const q = on({ ...r, yaw: p.yaw }, -k.axles[1]); p.x = q.x; p.z = q.z; }
     this.apart += dt; let out = 0; for (let i = 0; i < 5; i++) {
       const me = outline(k, p); let worst: ReturnType<typeof clash> = null, of: Block | null = null; for (const b of solid) { const c = clash(me, b); if (c && (!worst || c.d > worst.d)) { worst = c; of = b; } } if (!worst) return;
-      const h = heading(p.yaw), into = Math.max(0, -(worst.x * h.x + worst.z * h.z) * Math.sign(this.v)), bump = Math.abs(this.v) * into; if (this.apart > 0.25 && bump > this.hit) { this.hit = bump; this.struck = of; }
+      const h = heading(p.yaw), into = Math.max(0, -(worst.x * h.x + worst.z * h.z) * Math.sign(this.v)), bump = Math.abs(this.v) * into; this.slide = 0; if (this.apart > 0.25 && bump > this.hit) { this.hit = bump; this.struck = of; }
       /* Head on it stops. At a slant it scrapes along, and the wall turns it. */ if (!i) { if (into > 0.75) this.v *= 1 - into; else { this.v *= Math.exp(-into * 5 * dt); p.yaw = wrap(p.yaw + Math.sign((-Math.sin(p.yaw) * worst.x - Math.cos(p.yaw) * worst.z) * this.v) * Math.abs(this.v) * into * dt * 0.6); } } p.x += worst.x * (worst.d + 0.002); p.z += worst.z * (worst.d + 0.002); out += worst.d; this.apart = 0; if (out > 0.4) break;
     }
     /* Wedged between two things: back to where it was. */ Object.assign(p, was); this.v = 0;

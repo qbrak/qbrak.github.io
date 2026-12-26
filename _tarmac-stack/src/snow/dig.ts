@@ -36,6 +36,7 @@ export class SnowGame {
   /** Snow on the aircraft, for as long as the job lasts. */ planes: PlaneSnow | null = null; private powder: Powder | null = null; /** Metres of powder that have come down since the start. It never counts against the driver. */ fallen = 0; private rate = 1; private speeds = new Map<string, number>(); private rest_ = new Map<string, number>();
   constructor(private weather: Weather) {}
   get on() { return !!this.job; }
+  /** The player's own weather back, for a job that brings its own right after. */ leaveSky() { if (this.before) { this.weather.load(this.before); this.before = null; } }
   /** A new world is ready, and nothing is drawn yet. */
   begin(w: TowWorld, L: Level) {
     this.planes?.undraw(); this.planes = null; this.powder = null; this.fallen = 0; this.speeds.clear(); this.world = w; this.plowing = false; this.layer = this.ramp = this.digger = this.idle = null; this.map?.dispose(); this.map = null; const J = this.job = L.snow ?? null;

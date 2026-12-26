@@ -24,3 +24,17 @@ test('ice under the wheels makes the stop longer', async () => {
   const base = { id: 'dry', name: 'Dry', mu: 0.8, rolling: 0.012 }, one = { ...base, id: 'spot' }, icy = { ...base, at: () => Object.assign(one, { mu: 0.05, rolling: 0.012 }) } as Surface; const dry = await stop(), ice = await stop(icy); console.log('stop', dry, ice); expect(ice).toBeGreaterThan(dry * 1.3);
 });
 test('it gets through snow that drags', async () => { const deep = { id: 'snow', name: 'Snow', mu: 0.3, rolling: 0.03, at: () => ({ id: 'snow', name: 'Snow', mu: 0.3, rolling: 0.09 }) } as Surface; const { w, v } = await setup(deep); run(w, v, 90, () => v.waiting); expect(v.waiting).toBe(true); marshal(w, v, 160); console.log('snow', v.state, JSON.stringify(v.grade)); expect(v.parked).toBe(true); w.dispose(); });
+test('stopped by itself in front of the marshaller, it can still set its brakes and be parked', async () => { const { w, v } = await setup(); run(w, v, 40, () => v.waiting); marshal(w, v, 12); v.attended = true; v.halt(true); run(w, v, 6, () => v.phase === 'stopped'); expect(v.phase).toBe('stopped'); expect(v.moving).toBe(false); marshalled(w, v, 'brakes'); expect(v.phase).toBe('braked'); marshalled(w, v, 'cut'); expect(v.parked).toBe(true); w.dispose(); });
+function marshalled(w: TowWorld, v: Arrival, kind: Kind) { const s = { kind, rate: 1 }; for (let t = 0; t < 1.5; t += dt) { v.signal = s; v.step(dt); w.advance(dt); w.drainEvents().forEach(e => v.event(e)); } }
+test('waved round too far, it stops while it can still see the wands, and comes back', async () => {
+  for (const [away, back] of [['left', 'right'], ['right', 'left']] as [Kind, Kind][]) {
+    const { w, v } = await setup(); run(w, v, 40, () => v.waiting); marshal(w, v, 12); v.attended = true; v.signal = { kind: away, rate: 1 }; run(w, v, 60, () => !!v.astray && !v.moving && v.phase === 'stopped'); expect(v.touched, away).toBeNull(); expect(v.astray, away).toBe(back === 'left' ? 1 : -1);
+    v.signal = { kind: 'ahead', rate: 1 }; run(w, v, 4); expect(v.moving, away).toBe(false); v.signal = { kind: back, rate: 1 }; run(w, v, 40, () => !v.astray); expect(v.astray, back).toBe(0); expect(v.moving, back).toBe(true); w.dispose();
+  }
+});
+test('a hard turn ends when the wands say straight on: no towbar pushes a nose wheel that has none', async () => {
+  for (const type of ['v35', 'g58']) for (const mu of [0.8, 0.34]) {
+    const w = await TowWorld.create(); w.surface = { id: 'x', name: 'x', mu, rolling: 0.018 }; const a = w.addAircraft('a', type, PLAN.start); w.setTug(Object.keys(TUGS)[0], { x: 0, z: 0, yaw: 0 }); const v = new Arrival(w, a, PLAN), show = (kind: Kind, secs: number) => { v.attended = true; v.signal = { kind, rate: 1 }; run(w, v, secs); };
+    run(w, v, 60, () => v.waiting); show('gate', 1); show('ahead', 4); show('right', 1.7); const most = Math.abs(a.body.ang.y); show('ahead', 2); expect(most, type).toBeLessThan(1.1); expect(Math.abs(a.body.ang.y), type).toBeLessThan(0.1); w.dispose();
+  }
+});

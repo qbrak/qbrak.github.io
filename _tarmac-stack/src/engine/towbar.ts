@@ -249,6 +249,10 @@ export class Towbar {
     if (tri) {
       if (over > 0 && !this.over) this.events.push({ type: 'oversteer', value: Math.abs(s) });
       if (over > 0) this.over = true; else if (over < -rad(3)) this.over = false;
+    } else if (this.stowed) {
+      // No bar, so nothing to push with. An aircraft that taxis by itself may turn its nose wheel farther than a bar may.
+      if (over > 0 && (this.rate - A.ang.y) * s > 0) this.rate = A.ang.y;
+      this.over = false;
     } else if (over > 0) {
       const j = stop(Math.sign(s) * over, this.rate - A.ang.y, 1 / A.inertia.y);
       if (j * s < 0) { this.rate += j / I; A.yawImpulse(-j); this.turnMoment = Math.abs(j / dt); }

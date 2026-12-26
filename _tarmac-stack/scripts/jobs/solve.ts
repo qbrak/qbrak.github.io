@@ -2,7 +2,7 @@
  * Proves jobs: plans every tow of a recipe, then drives them in the real physics, hookups and all, with nothing touched and no pin broken.
  * prove.ts runs it from the command line.
  */
-import { AIRCRAFT, TowWorld, overhang, rad, tugPoseFor, wrap, type Pose, type Zone } from '../../src/engine/index.ts';
+import { type Surface, AIRCRAFT, TowWorld, overhang, rad, tugPoseFor, wrap, type Pose, type Zone } from '../../src/engine/index.ts';
 import { JOBS, doorOf, solids, tugOf, type JobDef } from '../../src/game/jobs/defs.ts';
 import { Bot, reversed } from './bot.ts';
 import { anyHit, at, barPoly, footprint, move, rigPath, rigSweep, spent, tugPath, wallPoly, type Bounds, type Node, type Poly } from './plan.ts';
@@ -51,8 +51,8 @@ const rigHit = (J: JobDef, i: number, path: Node[], others: Poly[]) => anyHit(ri
 export const goalZone = (J: JobDef, i: number): Zone => (J.planes[i].goal === 'box' ? J.box! : J.zone);
 /** Where the tug waits: a few metres short of the first plane's bar, a little off line, as the game sets it up. */
 export function tugStart(J: JobDef, i: number, p: Pose): Pose { const t = tugPoseFor(AIRCRAFT[J.planes[i].type], tugOf(J), p, 0, 1), c = Math.cos(t.yaw), s = Math.sin(t.yaw); return { x: t.x - c * 3 - s * 0.35, z: t.z + s * 3 - c * 0.35, yaw: t.yaw + rad(4) }; }
-export async function driveJob(J: JobDef, S: { start: Pose[]; legs: Leg[] }): Promise<{ time: number; gap: number; gapWhere: string; end: Pose[]; events: string[]; why?: string }> {
-  const tug = tugOf(J), T = J.planes.map(q => q.type), hard = solids(J), w = await TowWorld.create(); w.setTug(tug, tugStart(J, S.legs[0].i, S.start[S.legs[0].i])); const planes = S.start.map((p, i) => w.addAircraft(`${T[i]}-${i}`, T[i], p)); hard.forEach(o => w.addObstacle(o)); { const d = doorOf(J); if (d) w.addDoor(d, { open: 1, run: 0 }); } J.planes.forEach((q, i) => { if (q.goal === 'stay') w.bars.get(planes[i].id)!.stowed = true; }); for (let i = 0; i < 60; i++) w.step(); w.drainEvents();
+export async function driveJob(J: JobDef, S: { start: Pose[]; legs: Leg[] }, ground?: Surface): Promise<{ time: number; gap: number; gapWhere: string; end: Pose[]; events: string[]; why?: string }> {
+  const tug = tugOf(J), T = J.planes.map(q => q.type), hard = solids(J), w = await TowWorld.create(); if (ground) w.surface = ground; w.setTug(tug, tugStart(J, S.legs[0].i, S.start[S.legs[0].i])); const planes = S.start.map((p, i) => w.addAircraft(`${T[i]}-${i}`, T[i], p)); hard.forEach(o => w.addObstacle(o)); { const d = doorOf(J); if (d) w.addDoor(d, { open: 1, run: 0 }); } J.planes.forEach((q, i) => { if (q.goal === 'stay') w.bars.get(planes[i].id)!.stowed = true; }); for (let i = 0; i < 60; i++) w.step(); w.drainEvents();
   const bot = new Bot(w); let gap = 9, gapWhere = '', n = 0; bot.onStep = () => { const h = w.hooked; if (!h || n++ % 3) return; const c = w.clearance(h.aircraft, Math.min(gap, 3)); if (c && c.distance < gap) { gap = c.distance; gapWhere = `${c.partA} / ${c.partB} ${c.b}`; } };
   const R = RECIPES[J.id], walls = [...hard, ...panels(J)].map(wallPoly), done = (why?: string) => { const e = bot.log.events.filter(q => q.type !== 'clunk' && !(q.type === 'bar-bump' && q.value < 0.12)), out = { time: Math.round(bot.log.time), gap: +gap.toFixed(2), gapWhere, end: planes.map(a => r3(a.pose)), events: e.map(q => JSON.stringify(q)), why }; w.dispose(); return out; };
   const go = (to: Pose, but = -1) => { const b = w.tug.body, stand = planes.flatMap((q, i) => (J.planes[i].goal === 'stay' ? at(T[i], q.pose) : [...at(T[i], q.pose), ...(i === but ? [] : [barPoly(T[i], q.pose, q.steer)])])), p = [0.7, 0.45, 0.2].reduce<Node[] | null>((r, m) => r ?? tugPath(tug, { x: b.pos.x, z: b.pos.z, yaw: b.yaw }, to, [...walls, ...stand], B, 60000, m), null); if (!p) { bot.log.why = 'no way for the tug'; return false; } return bot.drive(p, to); };

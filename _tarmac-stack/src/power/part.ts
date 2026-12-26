@@ -13,7 +13,7 @@ import { FAULTS, Procedure, type FaultId } from './procedure.ts';
 
 /** Where the work takes place: a world, a scene and a box for buttons that somebody else owns. The same as `Host` in `shift/part.ts`, as far as it is used here. */
 export interface PowerHost { world: TowWorld; scene: TowScene; ui: HTMLElement; toast(text: string, seconds?: number, bad?: boolean): void }
-export interface PowerInput { steer: number; drive: number; brake: boolean }
+export interface PowerInput { steer: number; drive: number; brake: boolean; strength?: number }
 /** On when the aircraft comes in, off again before it leaves. */ export type Way = 'on' | 'off';
 
 /**
@@ -34,7 +34,7 @@ abstract class OnFoot {
   constructor(protected readonly sound: Sound) { this.noise = new Noise(sound); }
   protected abstract readonly work: Procedure; protected abstract make(): PowerKit; protected abstract buttons(): Button[];
   get faults(): readonly FaultId[] { return this.work.faults; } /** The faults in words. */ get mistakes() { return this.work.faults.map(f => FAULTS[f]); }
-  get foot() { return this.walking; }
+  get foot() { return this.walking; } /** Where the player stands. */ get stands() { return this.walking ? this.at : null; }
 
   protected enter(host: PowerHost, id: string) {
     this.host = host; this.plane = host.world.aircraft.find(a => a.id === id)!; if (this.seen?.scene !== host.scene || this.seen.plane !== this.plane) { this.kit?.dispose(); this.kit = this.make(); this.seen = { scene: host.scene, plane: this.plane }; this.does = new Handwork(this.kit, this.work, this.sound, this.noise, { end: () => this.sync(), fault: () => { const f = this.work.faults.at(-1); if (f) host.toast(`${FAULTS[f]}.`, 4, true); } }); } this.box = document.createElement('div'); this.box.className = 'power-part'; if (!document.getElementById('powercss')) { const s = document.createElement('style'); s.id = 'powercss'; s.textContent = CSS; document.head.append(s); } this.box.append(document.createElement('p')); host.ui.append(this.box); this.drawn = '-'; this.kit!.place(); this.sync();
@@ -109,7 +109,7 @@ export class PowerPart extends OnFoot {
   private get cart() { return this.host!.world.aircraft.find(a => a.id === (this.opt.cart ?? 'cart'))!; }
   protected make() { const t = SOCKETS[this.plane.spec.id] ?? SOCKETS.b738, h = this.host!; return new PowerKit(h.scene, this.plane, meshOf(h, this.plane), { socket: t.at, plug: t.plug, length: this.opt.length ?? 12, cart: this.cart, cartMesh: meshOf(h, this.cart) as unknown as CartMesh, bare: true }); }
   begin(host: PowerHost, id: string) {
-    this.enter(host, id); const w = host.world, t = w.tug; t.gear = 2; this.rig = new CartDrive(t, w.bars.get(this.cart.id)!); this.cart.parkingBrake = false; if (!this.ring) this.paint(); this.measure();
+    this.enter(host, id); const w = host.world, t = w.tug; this.rig = new CartDrive(t, w.bars.get(this.cart.id)!); this.cart.parkingBrake = false; if (!this.ring) this.paint(); this.measure();
     /* Whoever left the cart connected or running comes back to it on foot. */ if (this.work.plug !== 'cart' || this.work.generator !== 'off') this.off(); else this.stand(false);
   }
   end() { if (!this.host) return; if (this.hand === 'plug') { this.work.plug = 'cart'; this.hand = null; } this.cart.parkingBrake = true; this.host.scene.setPath(null, [], 0); this.leave(); this.ring?.removeFromParent(); this.ring = null; }
@@ -119,8 +119,8 @@ export class PowerPart extends OnFoot {
     if (drive) {
       const p = this.rig!.route(input.steer); h.scene.setPath(this.cart.spec, p, p.length); if (w.plug === 'aircraft' && k.reach > k.length + 0.4) { w.tear(); k.arc(); this.noise.arc(); h.toast(`${FAULTS.torn}.`, 5, true); }
       if (this.direction === 'on' && this.gap < KEEP && this.opt.chocked && !this.opt.chocked() && w.fault('early')) h.toast(`${FAULTS.early}.`, 4, true); this.sync();
-    } else k.dials(w); this.gone ||= this.direction === 'off' && drive && this.cartClear; this.near = k.spare >= 0;
-    if (this.ring) { this.ring.visible = drive && this.direction === 'on' && !this.powered; for (const m of this.ring.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(this.near ? '#7dff9a' : '#ffffff'); } this.say = this.words(); this.frame(dt);
+    } else k.dials(w); if (drive) this.gone = this.direction === 'off' && this.cartClear; /* It can come back too close. */ this.near = k.spare >= 0;
+    if (this.ring) { this.ring.position.y = h.scene.lies; this.ring.visible = drive && this.direction === 'on' && !this.powered; for (const m of this.ring.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(this.near ? '#7dff9a' : '#ffffff'); } this.say = this.words(); this.frame(dt);
   }
   private words() {
     const w = this.work, ok = this.opt.ready?.() ?? true; if (this.does!.busy) return ''; if (this.direction === 'on') { if (this.powered) return 'Power is on.'; if (!this.walking) return this.near ? 'The cable reaches. Stop here.' : `Bring the back of the cart closer: ${Math.max(1, Math.ceil(-this.kit!.spare))} m to go.`; return this.hand === 'plug' ? 'To the socket: right side of the nose.' : w.plug === 'aircraft' ? 'Plugged in. Now the power.' : w.generator === 'off' ? 'Start it and let the volts settle.' : 'Take the cable over, with the power still off.'; }

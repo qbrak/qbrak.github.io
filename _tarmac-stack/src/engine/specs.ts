@@ -49,7 +49,7 @@ export interface TugSpec {
   length: number; width: number; height: number;
   wheelbase: number; track: number; wheelR: number; /** How far the middle between the axles lies ahead of the middle of the body. 0 when left out. */ axle?: number;
   /** Peak tractive effort at the wheels. */ maxForce: number;
-  power: number; maxSpeed: number; brakeForce: number; maxSteer: number;
+  power: number; maxSpeed: number; /** Top speed backing up, for a machine geared lower that way. The same as forward when left out. */ reverse?: number; brakeForce: number; maxSteer: number;
   /** Diameter of the pin that joins the rings. */ pintle: number; /** Hole diameter of the tug's own ring. */ ringBore: number;
   hitchHeight: number;
   /** Which of the three tugs this is. Burgundy when left out. */ style?: TugStyle;

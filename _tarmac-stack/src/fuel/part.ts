@@ -52,7 +52,7 @@ export class FuelPart {
   begin(host: FuelHost, aircraftId: string) {
     if (this.seen !== host.scene) { this.seen = host.scene; this.view = new FuelScene(host.scene, { [GRADE]: truck() }); } const v = this.view!, w = host.world, a = w.aircraft.find(q => q.id === aircraftId)!; this.plane = aircraftId;
     for (const f of fillersOf(a.spec)) if (f.key in this.order.want) { const has = this.order.has[f.key] ?? 0; this.tanks[f.key] ??= { cap: f.cap, start: has, gal: has, spilt: 0 }; }
-    w.tug.gear = 3; this.host = host; this.drive.reset(); this.lost = 0; this.squeeze = false; this.survey();
+    this.host = host; this.drive.reset(); this.lost = 0; this.squeeze = false; this.survey();
     v.attach(w, this.job, GRADE); v.serve(aircraftId); v.chocks.root.visible = this.tied.chocks; v.trucks[GRADE].bondOut = this.tied.wire; this.box = document.createElement('div'); this.box.className = 'fuel-part'; this.drawn = '-'; host.ui.append(this.box);
     // Whoever left the truck tied down comes back to it on foot.
     this.inside = !this.tied.chocks && !this.tied.wire; if (this.tied.wire) this.bond(); if (this.held) { this.me = this.side(T.length * 0.28); this.afoot(); this.run(this.fuel(this.held)); } else if (this.inside) this.sit(); else { this.me = this.side(T.length * 0.28); this.afoot(); }
@@ -62,10 +62,10 @@ export class FuelPart {
     const h = this.host; if (!h) return; const helped = this.held; this.act?.return(); this.act = null; this.pump = null; if (!helped) this.hoseIn(); this.host = null; this.view!.detach(); if (helped) this.view!.walker.root.visible = true; this.box?.remove(); this.box = null;
   }
 
-  step(dt: number, input: { steer: number; drive: number; brake: boolean }) {
+  step(dt: number, input: { steer: number; drive: number; brake: boolean; strength?: number }) {
     const h = this.host; if (!h) return; const w = h.world, t = w.tug, v = this.view!; this.clock += dt; this.late -= dt;
     let drive = this.inside && !this.act ? input.drive : 0; if (this.tied.chocks && Math.abs(drive) > 0.1) { drive = 0; if (this.lost < this.clock) { this.lost = this.clock + 4; h.toast('The chocks are still at the back wheel. Get out and pull them.', 4, true); } }
-    this.drive.step(dt, t, { steer: this.inside ? input.steer : 0, drive, brake: input.brake || !this.inside || this.tied.chocks }, this.gap.d);
+    this.drive.step(dt, t, { steer: this.inside ? input.steer : 0, drive, brake: input.brake || !this.inside || this.tied.chocks, strength: input.strength }, this.gap.d);
     if (this.act) { if (this.act.next(dt).done) this.act = null; }
     if (this.tied.wire && this.stood && this.gone > WIRE) { this.tied.wire = false; this.torn = true; v.cable.mesh.visible = v.clip.root.visible = false; h.toast('The ground wire was still on the plane. It tore off the truck.', 5, true); }
     if (this.late < 0) { this.late = 0.2; this.gap = truckGap(T, this.pose, this.near, 12); if (this.inside && !this.act) this.reach(); }
@@ -80,7 +80,7 @@ export class FuelPart {
   touched() { if (!this.host) return; this.touches++; this.drive.touched(this.host.world.tug); }
   /** After the scene's own update: puts truck and people in place and takes the camera. */
   look(dt: number) { if (!this.host) return; const v = this.view!, t = this.host.world.tug, W = innerWidth, H = innerHeight, f = v.free; if (W > H) { f.x0 = Math.min(W / 2, 330); f.x1 = W - 112; f.y0 = 8; f.y1 = H - 8; } else { f.x0 = 8; f.x1 = W - 112; f.y0 = 170; f.y1 = H - 258; } if (this.inside && !this.act) v.tracks.set(T, this.pose, t.steerAngle, t.forwardSpeed < -0.05 || t.throttle < 0, this.blocks); else v.tracks.hide(); v.update(dt, this.clock); }
-  /** What the player should do now, in words. */ get goal() { return this.say; } get foot() { return !this.inside || !!this.act; }
+  /** What the player should do now, in words. */ get goal() { return this.say; } get foot() { return !this.inside || !!this.act; } /** Where the player stands. */ get stands() { const w = this.view?.walker.root; return w?.visible ? w.position : null; }
 
   private get gone() { const p = this.pose, s = this.stood ?? p; return Math.hypot(p.x - s.x, p.z - s.z); }
   private get job(): Job { const w = this.host!.world; return { id: 'part', name: '', brief: '', how: '', planes: w.aircraft.map(a => ({ id: a.id, type: a.spec.id, tail: a.id, pose: a.pose, grade: GRADE })), orders: [] }; }

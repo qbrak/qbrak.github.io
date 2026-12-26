@@ -86,9 +86,10 @@ export function haste(gear: Gear, speed: number, towing: boolean) {
 /** Engine speed at idle and held by the governor, rpm (estimates for a four-cylinder petrol tug), and how quickly the revs rise and fall, seconds. */
 export const REVS = { idle: 800, top: 2500, rise: 0.22, fall: 0.35 };
 
+const topOf = (s: TugSpec, back: boolean) => (back ? s.reverse ?? s.maxSpeed : s.maxSpeed);
 /** What a tug does by itself in a gear, for driving that is not worked out tyre by tyre: top speed, gathering speed at `v`, rolling out with the pedal up and braking, m/s and m/s². The numbers are those of `Tug`. */
 export function gearing(s: TugSpec, gear: Gear, back: boolean, v: number) {
-  const g = (back ? REVERSE : GEARS)[gear]; return { top: s.maxSpeed * g.speed, push: PICK_UP * haste(gear, v, false) * g.brisk * (s.response ?? 1), drag: g.hold * 9.81, brake: s.brakeForce / (s.chassis + s.ballast) };
+  const g = (back ? REVERSE : GEARS)[gear]; return { top: topOf(s, back) * g.speed, push: PICK_UP * haste(gear, v, false) * g.brisk * (s.response ?? 1), drag: g.hold * 9.81, brake: s.brakeForce / (s.chassis + s.ballast) };
 }
 
 /** Four-wheel drive, front-wheel steering. The engine pulls through a torque converter: the revs rise first and the pull follows. */
@@ -123,7 +124,7 @@ export class Tug {
   get lever(): Lever { return this.back ? 'R' : this.inGear; }
   private get ratio() { return (this.back ? REVERSE : GEARS)[this.inGear]; }
   /** Top speed in the current gear, in m/s. */
-  get gearSpeed() { return Math.min(this.speedLimit, this.spec.maxSpeed * Math.min(1, this.ratio.speed * this.pace)); }
+  get gearSpeed() { return Math.min(this.speedLimit, topOf(this.spec, this.back) * Math.min(1, this.ratio.speed * this.pace)); }
   /** 0 at idle, 1 at the governor. */ private revs = 0;
   /** How hard the engine works, 0 to 1. */ get load() { return clamp(Math.abs(this.effort) / (this.spec.maxForce * this.ratio.pull), 0, 1); }
 /** Engine speed between idle (0) and the governor (1). It runs ahead of the wheels, climbs with them, and sags when the tug pulls hard and hardly moves. */
@@ -168,4 +169,23 @@ export class Tug {
       const g = under(surface, this.body, t); solveTyre(this.body, t, g.mu, g.rolling, dt, undefined, g.slide);
     });
   }
+}
+
+/** What the driver of any machine asks for. */
+export interface Feet { /** -1..1, positive steers left. */ steer: number; /** -1..1, positive drives forward. */ drive: number; /** Foot on the brake. */ brake: boolean }
+/** What a job adds to that. */
+export interface Orders {
+  /** Pedal strength from the menu. 1 when left out. */ strength?: number; /** An airplane hangs on the bar, so everything comes on more gently. */ towing?: boolean;
+  /** No faster than this, m/s, whatever the gear. */ limit?: number; /** Somebody else has the wheel, so it is taken as it is given. */ wheel?: boolean; /** How hard the machine brakes by itself, 0 to 1. */ check?: number;
+}
+/**
+ * How anybody drives anything here, from the pushback tug to the fuel truck. Call it once a frame, before the world moves.
+ * A boot on a pedal, not a switch: drive and brake come on over about a second and lift off quickly. The gear the driver picked sets the speed and how it is reached, and the machine's own numbers do the rest.
+ */
+export function drive(t: Tug, dt: number, ask: Feet, { strength = 1, towing = false, limit = t.spec.maxSpeed, wheel = false, check = 0 }: Orders = {}) {
+  const ease = (v: number, to: number, r: number) => v + clamp(to - v, -r * dt, r * dt), go = ask.drive, v = t.forwardSpeed, against = go * v < 0 && Math.abs(v) > 0.15, own = Math.max(check, against ? 0.14 : 0);
+  t.throttle = ease(t.throttle * go < 0 ? 0 : t.throttle, go, Math.abs(go) > Math.abs(t.throttle) ? 0.6 : 2.5); t.steer = wheel ? ask.steer : ease(t.steer, ask.steer, 1.5);
+  t.pace = strength; t.pickUp = PICK_UP * strength * haste(t.gear, v, towing); t.speedLimit = limit;
+  // With the lever pulled against the way it rolls the machine brakes itself, more gently than with the pedal.
+  t.brake = ask.brake || own ? Math.min(ask.brake ? towing ? 0.7 : 1 : own, t.brake + dt * (ask.brake && towing ? 0.6 : towing ? 1.2 : 3)) : 0;
 }

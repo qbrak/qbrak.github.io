@@ -4,6 +4,7 @@ import { LOOKS } from '../src/render/plane/types/index.ts';
 import { BELT, OK, PLATFORM, SPECS, beltEnd, gateOf, nearest, parked, shapesOf, solidsOf, standAt } from '../src/load/gear.ts';
 import { Coach, lined } from '../src/load/coach.ts';
 import { JOBS } from '../src/load/jobs.ts';
+import { BagsPart } from '../src/load/part.ts';
 import { CART, Train, cartOk, hitchOf } from '../src/load/train.ts';
 
 const home: Pose = { x: 0, z: 0, yaw: -Math.PI / 2 };
@@ -32,15 +33,23 @@ describe('bag carts', () => {
 });
 describe('tags', () => { it('have some for another city in every load, and never only those', () => { for (const j of JOBS) for (const l of j.legs) if (l.do === 'bags') { const w = l.bags.filter(b => b.to !== j.to).length; expect(w).toBeGreaterThan(0); expect(w).toBeLessThan(l.bags.length / 2); } }); });
 describe('advice at a door', () => {
-  /** Somebody who looks every 0.8 s and does what the words and the arrow say. Seconds until it stands right. */
+  /** Somebody who looks every 0.8 s and does what the words and the arrow say. Seconds until it stands right, and how often left turned into right within 1.5 s. */
   const follow = (kind: 'loader' | 'cater', d: number, gap: number, off: number, twist: number) => {
-    const g = gate('b738', d), S = SPECS[kind], h = kind === 'cater' ? PLATFORM.low : g.sill, half = S.wheelbase / 2, dt = 0.1, c = new Coach(); let p = at('b738', d, kind, h, gap, off, twist), s = standAt(g, kind, p, h), wheel = 0, ask = 0, v = 0, dir = 1, look = 0, backs = 0;
+    const g = gate('b738', d), S = SPECS[kind], h = kind === 'cater' ? PLATFORM.low : g.sill, half = S.wheelbase / 2, dt = 0.1, c = new Coach(); let p = at('b738', d, kind, h, gap, off, twist), s = standAt(g, kind, p, h), wheel = 0, ask = 0, v = 0, dir = 1, look = 0, backs = 0, last = 0, at0 = -9, flips = 0;
     for (let t = 0; t < 120; t += dt) {
-      if (t >= look) { const a = c.dock(kind, g, s, p, v, true), back = /Back out/.test(a.goal) ? -1 : 1; if (back < dir) backs++; dir = back; ask = a.steer * 0.8; look = t + 0.8; } if (dir > 0 && s.gap <= (kind === 'cater' ? 0.9 : 0.15) && lined(kind, g, s)) return { t, backs };
+      if (t >= look) { const a = c.dock(kind, g, s, p, v, true, rad(wheel * S.maxSteer)), back = /Back out/.test(a.goal) ? -1 : 1; if (back < dir) backs++; dir = back; ask = a.steer * 0.8; look = t + 0.8; } { const q = c.dock(kind, g, s, p, v, true, rad(wheel * S.maxSteer)), now = q.steer; if (/Back out/.test(q.goal)) last = 0; else if (now) { if (last && now !== last && t - at0 < 1.5) flips++; last = now; at0 = t; } } if (dir > 0 && s.gap <= (kind === 'cater' ? 0.9 : 0.15) && lined(kind, g, s)) return { t, backs, flips };
       wheel += Math.max(-0.26, Math.min(0.26, ask - wheel)); v += Math.max(-0.15, Math.min(0.15, (dir < 0 ? -1.5 : s.gap < 2.2 ? 0.5 : 1.4) - v)); const e = heading(p.yaw), x = p.x + e.x * (v * dt - half), z = p.z + e.z * (v * dt - half); p = { x, z, yaw: p.yaw + v * dt / S.wheelbase * Math.tan(rad(wheel * S.maxSteer)) }; const f = heading(p.yaw); p.x += f.x * half; p.z += f.z * half; s = standAt(g, kind, p, h);
     }
-    return { t: Infinity, backs };
+    return { t: Infinity, backs, flips };
   };
   it('brings the belt and the truck in from a crooked start, without going back and forth', () => { for (const [kind, d] of [['loader', 27.97], ['cater', 31.9], ['cater', 5.02]] as const) for (const gap of [4, 8, 12]) for (const off of [-2.5, 0, 2.5]) for (const twist of [-0.35, 0, 0.35]) { const q = follow(kind, d, gap, off, twist), at = `${kind} ${d}: ${gap} m off, ${off} m aside, ${twist} round`; expect(q.t, at).toBeLessThan(75); expect(q.backs, at).toBeLessThan(7); } });
+  it('does not call left and right in turns while it comes in', () => {
+    let runs = 0, flips = 0; for (const gap of [4, 8, 12, 18]) for (const off of [-2.5, 0, 2.5]) for (const twist of [-0.35, 0, 0.35]) { runs++; flips += follow('loader', 27.97, gap, off, twist).flips; } expect(flips / runs).toBeLessThan(2.2) /* It was 6. */;
+  });
   it('says to back out while there is still room to stop, not at the door', () => { const g = gate('b738', 31.9), p = at('b738', 31.9, 'cater', PLATFORM.low, 6, 3), s = standAt(g, 'cater', p, PLATFORM.low); expect(new Coach().dock('cater', g, s, p, 1, true).goal).toMatch(/Back out to \d+ m/); });
+});
+
+describe('the bag carts', () => {
+  const bag = (to: string) => ({ to, who: 'Reyes', lb: 33 }) as never, bags = () => new BagsPart({ door: 27.97, to: 'DEN', carts: 3, off: [], on: [bag('DEN')] });
+  it('are taken away by somebody else once every bag is dealt with, and the loader is next', () => { const b = bags(); b.stage = 'on'; expect(b.emptied).toBe(false); b.cleared(); expect(b.stage).toBe('on'); b.stage = 'away'; expect(b.emptied).toBe(true); b.cleared(); expect(b.stage).toBe('pack'); expect(b.needs).toBe('loader'); });
 });
