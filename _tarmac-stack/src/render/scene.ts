@@ -347,6 +347,7 @@ export class TowScene {
   /** Where a point in the world is on the screen, in CSS pixels. `front` is false behind the camera. */
   project(x: number, y: number, z: number) { const p = V(x, y, z).applyMatrix4(this.camera.matrixWorldInverse), front = p.z < -0.1; p.applyMatrix4(this.camera.projectionMatrix); return { x: (p.x + 1) / 2 * this.size.w, y: (1 - p.y) / 2 * this.size.h, front }; }
   bearing(p: { x: number; z: number }) { return this.cam.az + Math.PI - Math.atan2(-(p.z - this.target.z), p.x - this.target.x); }
+  /** How deep the weather's snow lies around the player, metres. What a job paints on the ground goes on top of it. */ lies = 0;
   /** How deep the snow is around the tug, metres. */ private over = 0;
   /** Snow on this job's ramp, or none. `around` is how white the land beyond it is, 0 to 1. */ snow: SnowLook | null = null;
   setSnow(s: SnowLayer | null, around = 1) { if (!s) this.coats = null; if (this.snow) { this.job.remove(this.snow.root); this.snow.dispose(); this.snow = null; } if (!s) return; this.snow = this.field.snow(s); SNOW.snowK.value.y = around; this.job.add(this.snow.root); }

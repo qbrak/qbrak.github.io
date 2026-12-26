@@ -35,6 +35,6 @@ export function blocker(w: TowWorld, a: Aircraft, zone: Zone): string | null {
 export function unfinished(L: Level, w: TowWorld): string | null {
   const J = L.job, short = (s: string) => s.replace(/^(Beechcraft|Cessna|Pilatus|Piaggio|Bombardier) /, '');
   if (J?.first) { const a = w.aircraft.find(q => q.id === J.first)!, by = blocker(w, a, L.zone); if (by) return `The ${short(a.spec.name)} cannot leave first: ${by === 'the way it stands' ? 'it stands sideways' : `${by.startsWith('the ') ? by : `the ${short(by)}`} is in its way`}.`; }
-  if (J?.tugOut || L.tugOut) { const t = w.tug, z = L.zone, r = t.spec.length / 2; if (t.body.pos.z - r < z.z + z.d / 2 + 0.5 && Math.abs(t.body.pos.x - z.x) < z.w / 2 + 2) return L.tugOut ? 'Parked. Now drive your tug out, under the wing and outside the propeller.' : 'Parked. Now get your tug out.'; }
+  if (J?.tugOut || L.tugOut) { const t = w.tug, z = L.zone, r = t.spec.length / 2; if (t.body.pos.z - r < z.z + z.d / 2 + 0.5 && Math.abs(t.body.pos.x - z.x) < z.w / 2 + 2) return L.tugOut && t.body.pos.z < Math.max(...w.aircraft.map(a => a.pose.z)) /* Shut in behind an airplane. After a push it already stands at the door. */ ? 'Parked. Now drive your tug out, under the wing and outside the propeller.' : 'Parked. Now get your tug out.'; }
   return null;
 }

@@ -38,6 +38,7 @@ export class Visit {
     if (!document.getElementById('visit-css')) { const c = document.createElement('style'); c.id = 'visit-css'; c.textContent = CSS; document.head.append(c); } const b = document.createElement('button'); b.className = 'leave'; b.textContent = 'Skip'; b.onclick = () => v.go(null); v.root.id = 'arrival'; v.root.append(b); document.body.append(v.root); document.body.classList.add('visiting');
     await part.begin({ world, scene, ui: v.root, toast: () => {} }); await scene.warm(); return v;
   }
+  /** Everybody on foot. */ get feet() { return [...this.part.feet, ...(this.crew?.walkers ?? []).map((w, i) => ({ key: `wing${i}`, x: w.x, z: w.z }))]; }
   private gone = false; private go(w: number | null, again = false) { if (this.gone) return; this.gone = true; this.leave(w, again); }
   /** Seconds since it touched something, or since it was parked. */ private over = 0;
   /** One frame, picture included except `scene.render()`. The game moves the weather. */

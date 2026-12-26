@@ -9,7 +9,7 @@ export interface Inset { who: number; x: number; y: number; w: number; h: number
 /** A window on each walker at the edge of the screen, on the side where that person stands. */
 export class Signs {
   private box = document.getElementById('signs')!; private tags = [0, 1].map(() => { const d = document.createElement('div'), text = document.createElement('span'); d.append(text); this.box.append(d); return { d, text, was: '', size: 1 }; });
-  private spot = { /** How much higher the right window sits, above the gear and the brake. */ lift: 0, bottom: 0, left: 0, right: 0, w: 0, h: 0 }; private measured = -1e9; private first = 0;
+  private spot = { /** How much higher the right window sits, above the gear and the brake. */ lift: 0, bottom: 0, left: 0, right: 0, w: 0, h: 0 }; private measured = -1e9; private first = 0; /** How far the left window stands higher now, to keep clear of somebody's words. */ private rise = 0; /** Upper edge of the higher window, so that nothing else is put in front of them. */ get top() { return this.box.hidden || !this.spot.w ? Infinity : this.spot.bottom - this.spot.h - Math.max(this.spot.lift, this.rise); }
   show(on: boolean) { this.box.hidden = !on; }
   /** The bottom corners of the part of the picture that no control covers. */
   private measure() {
@@ -23,13 +23,15 @@ export class Signs {
     const low = acts.top, w = innerWidth < 360 ? 62 : innerWidth > 700 ? 104 : 74;
     this.spot = { lift: low - r('gear').top, bottom: low - 34, left: 10, right: innerWidth - 10, w, h: Math.min(w * 1.36, low - mid.top - 190) };
   }
-  draw(ws: readonly Walker[], scene: TowScene, on: boolean): Inset[] {
+  /** `voice` is the upper edge of the card with somebody's words, Infinity without one. */
+  draw(ws: readonly Walker[], scene: TowScene, on: boolean, voice = Infinity): Inset[] {
     const now = performance.now(); if (now - this.measured > 400) { this.measured = now; this.measure(); } const s = this.spot, out: Inset[] = []; if (!on) { this.box.hidden = true; return out; } this.box.hidden = false;
+    const need = Math.max(0, s.bottom - voice + 8); this.rise += (need - this.rise) * 0.2; if (Math.abs(need - this.rise) < 0.5) this.rise = need;
     // Who is on the left of the picture. A small lead is not enough to swap them.
     const [a, b] = ws.map(w => scene.across(w)); if (a < b - 1) this.first = 0; else if (b < a - 1) this.first = 1;
     ws.forEach((w, i) => {
       const t = this.tags[i], key = w.signal + w.why, [line, ink, ground] = COL[w.signal]; if (key !== t.was) { t.was = key; t.d.style.setProperty('--c', line); t.d.style.setProperty('--on', ink); t.text.textContent = w.why ? NAME[w.why] : ''; }
-      t.size += ((w.signal === 'stop' ? 1.28 : w.signal === 'slow' ? 1.12 : 1) - t.size) * 0.3; const W = Math.round(s.w * t.size), h = Math.round(s.h * t.size), x = Math.round(i === this.first ? s.left : s.right - W), y = Math.round(s.bottom - h - (i === this.first ? 0 : s.lift));
+      t.size += ((w.signal === 'stop' ? 1.28 : w.signal === 'slow' ? 1.12 : 1) - t.size) * 0.3; const W = Math.round(s.w * t.size), h = Math.round(s.h * t.size), x = Math.round(i === this.first ? s.left : s.right - W), y = Math.round(s.bottom - h - (i === this.first ? this.rise : s.lift));
       t.d.style.width = `${W}px`; t.d.style.height = `${h}px`; t.d.style.transform = `translate(${x}px,${y}px)`; out.push({ who: i, x: x + 2, y: y + 2, w: W - 4, h: h - 4, ground });
     }); return out;
   }

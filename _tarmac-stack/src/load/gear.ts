@@ -10,9 +10,9 @@ const joint = { pintle: 0.05, ringBore: 0.064, hitchHeight: 0.45 };
  * Bag tractor and catering truck: usual sizes for the class. Pull and weights are set for a prompt answer to the lever.
  */
 export const SPECS: Record<Kind, TugSpec> = {
-  loader: { id: 'beltloader', name: 'Belt loader', chassis: 2300, ballast: 900, length: 6.2, width: 2.1, height: 1.0, wheelbase: 2.9, track: 1.7, wheelR: 0.33, maxForce: 36000, power: 90000, maxSpeed: 5.5, brakeForce: 24000, maxSteer: 42, ...joint },
-  tug: { id: 'bagtug', name: 'Bag tug', chassis: 2200, ballast: 1100, length: 3.0, width: 1.55, height: 1.5, wheelbase: 1.75, track: 1.25, wheelR: 0.32, maxForce: 38000, power: 90000, maxSpeed: 6.2, brakeForce: 25000, maxSteer: 44, ...joint },
-  cater: { id: 'cater', name: 'Catering truck', chassis: 5200, ballast: 3800, length: 8.0, width: 2.4, height: 3.5, wheelbase: 4.5, axle: 0.8, track: 1.95, wheelR: 0.44, maxForce: 95000, power: 210000, maxSpeed: 6, brakeForce: 68000, maxSteer: 42, ...joint },
+  loader: { id: 'beltloader', name: 'Belt loader', chassis: 2300, ballast: 900, length: 6.2, width: 2.1, height: 1.0, wheelbase: 2.9, track: 1.7, wheelR: 0.33, maxForce: 36000, power: 90000, maxSpeed: 9.2, reverse: 5, brakeForce: 24000, maxSteer: 42, ...joint },
+  tug: { id: 'bagtug', name: 'Bag tug', chassis: 2200, ballast: 1100, length: 3.0, width: 1.55, height: 1.5, wheelbase: 1.75, track: 1.25, wheelR: 0.32, maxForce: 38000, power: 90000, maxSpeed: 10.6, reverse: 6.2, response: 1.3, brakeForce: 25000, maxSteer: 44, ...joint },
+  cater: { id: 'cater', name: 'Catering truck', chassis: 5200, ballast: 3800, length: 8.0, width: 2.4, height: 3.5, wheelbase: 4.5, axle: 0.8, track: 1.95, wheelR: 0.44, maxForce: 95000, power: 210000, maxSpeed: 9.6, reverse: 4.8, response: 0.9, brakeForce: 68000, maxSteer: 42, ...joint },
 };
 
 export const BELT = { /** Foot of the belt. */ foot: { x: -4.05, y: 0.78 }, length: 8.12, /** The belt runs right of the driver. */ z: 0.3, width: 0.62, frame: 0.92, low: 1.1, high: 4.56, /** Belt speed, m/s: the fast end of the range in the same manual. */ speed: 0.5 };

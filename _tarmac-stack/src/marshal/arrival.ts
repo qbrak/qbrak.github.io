@@ -62,26 +62,31 @@ export class Arrival {
     }
     if (this.state === 'waiting' || this.state === 'rolling in') {
       if (this.state === 'waiting') this.want = 0;
+      if (this.stays) { if (Math.abs(v) < 0.05) { this.stays = false; this.state = 'stopped'; this.at = t; } return; }
       if (s.kind !== 'gate' && s.kind !== 'ahead') return; this.state = 'moving'; this.begun = t; this.still = 0; this.moved = false; if (s.kind === 'gate') p.say('go', t);
     }
     // Nobody in front of the aircraft: a pilot stops there and then, and waits to be picked up again.
     if (!signal && this.state === 'braked') return;
     if (!signal) { this.want = 0; this.goal = 0; this.firm = p.p.brake; p.update(dt, { kind: 'stop', rate: 1 }, this.eyes(v)); if (Math.abs(v) < 0.05) this.state = 'waiting'; return; }
     p.update(dt, s, this.eyes(v)); const held = this.state === 'braked'; this.want = held ? 0 : p.want; this.goal = p.turn; this.firm = p.firm;
+    // Any farther round and the pilot would lose sight of the marshaller for good. It stops there, and only the turn back moves it.
+    if (this.astray && this.want > 0 && this.goal * this.astray < 0.02) { this.want = this.goal = 0; this.firm = Math.max(this.firm, 1.5); }
     if (Math.abs(v) > 0.4) this.moved = true; this.still = Math.abs(v) < 0.05 && this.moved && this.want === 0 ? this.still + dt : 0;
     if (this.state === 'moving' && this.still > 0.25) { this.state = 'stopped'; this.at = t; } else if (this.state === 'stopped') { if (this.want > 0 && v > 0.12) { this.state = 'moving'; } else if (s.kind === 'brakes' && t - this.at > 0.3) { this.state = 'braked'; this.at = t; this.a.parkingBrake = true; } }
     else if (this.state === 'braked' && s.kind === 'cut' && t - this.at > 0.6) { const w = this.wheel; this.done = { along: w.x, across: w.z, crooked: deg(this.skew), gap: this.least, touched: this.touched, jolts: p.jolts, lost: p.lost, needed: false, seconds: t - this.begun }; this.park(); }
   }
   private at = 0;
   /** Stop where it stands and switch off, with nobody there. It is an ordinary parked aircraft as soon as it is still. */ shutdown() { if (this.state !== 'parked') this.leaving = true; }
-  /** Stop now, because someone is in the way. */ halt() { this.want = 0; this.firm = 3.2; this.goal = 0; if (this.state === 'moving') { this.pilot.want = 0; this.state = 'waiting'; } }
+  /** Stop now, because someone is in the way. With `here` the marshaller is, so this is where it stays: no farther, and the brakes come next. */ halt(here = false) { this.want = 0; this.firm = 3.2; this.goal = 0; if (this.state === 'moving') { this.pilot.want = 0; if (here) this.pilot.rest(); this.state = 'waiting'; this.stays = here; } } private stays = false;
   /** Pass on what `world.drainEvents()` gives, so that a touch counts in the grade. */ event(e: WorldEvent) { if (e.type === 'contact' && !this.parked && (e.a === this.a.id || e.b === this.a.id)) { const mine = e.a === this.a.id; this.touched ??= `The ${mine ? e.partA : e.partB} touched the ${(mine ? e.b : e.a).replace(/#\d+$/, '')}.`; this.halt(); } }
   /** Give the aircraft back to the world as it is, for a job that is thrown away half way. */ dispose() { this.release(); }
 
   private park() { this.state = 'parked'; this.leaving = false; this.engines = false; this.want = this.goal = this.thrust = this.power = 0; this.a.parkingBrake = true; this.release(); }
   private release() { delete (this.a as Partial<Aircraft>).solveMains; this.stow(false); }
   private stow(on: boolean) { const b = this.world.bars.get(this.a.id); if (b) b.stowed = on; }
-  private eyes(v: number) { const w = this.wheel, n = this.local(this.nose), m = this.local(this.spot), bear = wrap(Math.atan2(-(m.z - n.z), m.x - n.x) - this.skew); return { t: this.time, speed: v, sees: Math.abs(bear) < 2, off: w.z, skew: this.skew, paint: 0.8, gap: Math.min(this.gaps.left ?? 9, this.gaps.right ?? 9), slippery: false }; }
+  /** Where the pilot sees the marshaller, radians left of the nose. */ private get bear() { const n = this.local(this.nose), m = this.local(this.spot); return wrap(Math.atan2(-(m.z - n.z), m.x - n.x) - this.skew); }
+  /** Turned so far that the marshaller is nearly out of sight: 1 when it has to come back to the left, -1 to the right, else 0. */ get astray(): number { const b = this.bear; return (this.state === 'moving' || this.state === 'stopped') && Math.abs(b) > 1.75 ? Math.sign(b) : 0; }
+  private eyes(v: number) { const w = this.wheel, bear = this.bear; return { t: this.time, speed: v, sees: Math.abs(bear) < 2 || !!this.astray, off: w.z, skew: this.skew, paint: 0.8, gap: Math.min(this.gaps.left ?? 9, this.gaps.right ?? 9), slippery: false }; }
   private measure() { const c = this.world.clearance(this.a, 5), side = c && (/left/.test(c.partA) ? 'left' : /right/.test(c.partA) ? 'right' : null); this.gaps = { left: null, right: null }; if (c && side) { this.gaps[side] = c.distance; if (this.state === 'moving') this.least = Math.min(this.least, c.distance); } }
   /** What a slope takes from the engine, m/s²: less than nothing on the way down. */ private get climb() { const p = this.a.body.pull, f = heading(this.a.body.yaw); return p ? -(p.x * f.x + p.z * f.z) : 0; }
   /** One step of the world for this aircraft: engine, brakes and tyres. The nose tyre is solved by the towbar, at the angle set here. */

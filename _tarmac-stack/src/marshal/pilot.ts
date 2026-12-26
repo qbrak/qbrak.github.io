@@ -40,6 +40,7 @@ export class Pilot {
   private line: { at: number; s: Signal }[] = []; private last: Kind = 'none'; private base = 0; private quiet = 0; private slowFor = 0; private brave = 0; private hard = false; private rnd: () => number; private phase: number; private slowed = false; private waiting = false; private pause = 0; private going = false; private halted = false; private lookUp = 0; private lookAt = 0; private easing = 0; /** Eyes on the panel. */ down = false; private easy = 0;
   constructor(readonly p: PilotSpec, /** Radians. */ readonly maxSteer: number, seed = 1) { let s = seed * 7919 + 13; this.rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; this.rnd(); this.phase = this.rnd() * 6; }
   say(k: keyof PilotSpec['says'], t: number) { const w = this.p.says[k]; if (w && (w !== this.said || t - this.saidAt > 6)) { this.said = w; this.saidAt = t; } }
+  /** Forgets how fast it was asked to come: nobody has to say stop again. */ rest() { this.want = this.base = 0; }
   update(dt: number, s: Signal, e: Eyes) {
     // Each change of signal reaches the pilot after their own delay. The pace of the beat comes through with the same lag.
     const shown: Signal = e.sees ? { ...s } : { kind: 'none', rate: 0 }; if (this.p.glance) { if (!this.lookAt) this.lookAt = e.t + this.p.glance * (0.5 + this.rnd()); if (e.t > this.lookAt) { this.lookUp = e.t + 0.8 + 0.5 * this.rnd(); this.lookAt = this.lookUp + this.p.glance * (0.6 + 0.8 * this.rnd()); } this.down = e.t < this.lookUp && this.going; }

@@ -43,15 +43,16 @@ const CSS = `
 .fuel-part { display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; } .fuel-part p, .turn .power-part p { display: none; } .fuel-part button { flex: 1 1 40%; text-wrap: balance; } .ramp-job .load-part { pointer-events: none; }
 .ramp-job .lav-part { --lav-low: max(16px, calc(var(--sb) + 6px)); --lav-go: calc(var(--base) + 82px); }
 .ramp-job .lav-part :is(.low, .wheel) { left: calc(var(--sl) + var(--edge)); } .ramp-job .lav-part .low { right: calc(var(--sr) + var(--edge) + 100px); } .ramp-job .lav-part .lever { right: calc(var(--sr) + var(--edge)); }
-.afoot :is(#steer, #drive, #brake) { display: none !important; } .ramp-job.afoot :is(.fuel-part, .load-part) { right: calc(var(--sr) + var(--edge)); bottom: max(16px, calc(var(--sb) + 6px)); }
+:is(.afoot, .ramp-job[data-seat=chocks]) #gear, .afoot :is(#steer, #drive, #brake) { display: none !important; } .ramp-job.afoot :is(.fuel-part, .load-part) { right: calc(var(--sr) + var(--edge)); bottom: max(16px, calc(var(--sb) + 6px)); }
 .ramp-job .load-part .facts span { background: #1b2320; font-size: 14px; border-radius: 4px; padding: 5px 8px 2px; } .ramp-job .load-part .facts .no { background: var(--red); } .ramp-job .load-part .tag { background: var(--cream); color: #1b2320; border-top-color: var(--red); }
 /* Which way to turn the wheel, on the steering line itself. */
 #steer::after { position: absolute; top: 50%; translate: 0 -50%; background: var(--amber); color: #1b2320; font: 700 15px/1 var(--text); border-radius: 4px; box-shadow: 0 0 0 1.5px #1b2320; padding: 7px 9px 4px; } #steer[data-turn="1"]::after { content: "\\2190  Left"; left: 0; } #steer[data-turn="-1"]::after { content: "Right  \\2192"; right: 0; }
 
-/* In a truck there is no towbar to read, no gear to pick and one camera. */
-.ramp-job[data-seat]:not([data-seat=tug]) :is(#acts, #gear, #eyes, #extra, #tow, #box, #gap) { display: none !important; }
+/* In a truck there is no towbar to read and one camera. */
+.ramp-job[data-seat]:not([data-seat=tug]) :is(#acts, #eyes, #extra, #tow, #box, #gap) { display: none !important; }
 .ramp-job[data-seat=wands] :is(#left, #right) { display: none !important; }
 /* With the wands: who is coming and what you show, and the two wing walkers beside it. */
+/* Under the button to the next job, which comes up once the engines are off. */ @media (orientation: portrait), (min-height: 561px) { .ramp-job .msh.shut .tell { top: calc(var(--st) + 194px) !important; } }
 .ramp-job .msh { font-family: var(--text); } .ramp-job .msh div { border-radius: 6px; } .ramp-job .msh .who { top: calc(var(--st) + 64px); left: calc(var(--sl) + var(--edge)); } .ramp-job .msh .who span { color: var(--amber); } .ramp-job .msh .tell { top: calc(var(--st) + 138px); background: var(--cream); color: #1b2320; box-shadow: inset 0 0 0 2px var(--cream), inset 0 0 0 3.5px var(--green); font-size: 15px; padding: 10px 14px 8px; } .ramp-job .msh .show { bottom: max(20px, calc(var(--sb) + 8px)); }
 .ramp-job[data-seat=wands] #mid { top: calc(var(--st) + 222px); width: calc(100vw - 172px); }
 /* The way to the next job stands at the right edge here too, not over the airplane. */ .ramp-job[data-seat=wands] #shiftgo { position: absolute; top: -84px; right: -74px; }
@@ -69,7 +70,7 @@ const CSS = `
 @media (hover: hover) and (pointer: fine) and (min-width: 800px) { #work > button, .ramp-job :is(.fuel-part, .load-part, .power-part.wheel) { bottom: 20px; right: auto; width: 400px; }
   .ramp-job #shiftbar { left: calc(var(--sl) + var(--edge) + 70px); } .ramp-job .msh .who { top: calc(var(--st) + 74px); }
   /* The keys of the towing tug mean nothing with the wands, and in a truck only these do. */
-  .ramp-job[data-seat]:not([data-seat=tug]) #keys { font-size: 0; } .ramp-job[data-seat]:not([data-seat=tug]) #keys::after { content: "W S drive, A D steer, Space brake"; font-size: 15px; } .ramp-job[data-seat]:not([data-seat=tug]) #keys.gone { opacity: 1; } .ramp-job:is([data-seat=wands], [data-seat=chocks], .afoot) #keys { display: none; }
+  .ramp-job[data-seat]:not([data-seat=tug]) #keys { font-size: 0; } .ramp-job[data-seat]:not([data-seat=tug]) #keys::after { content: "W S drive, A D steer, 1 2 3 gears, Space brake"; font-size: 15px; } .ramp-job[data-seat]:not([data-seat=tug]) #keys.gone { opacity: 1; } .ramp-job:is([data-seat=wands], [data-seat=chocks], .afoot) #keys { display: none; }
 }
 `;
 let style: HTMLStyleElement | null = null; const parts: Element[] = [];

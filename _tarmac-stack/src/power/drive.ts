@@ -1,8 +1,8 @@
-import { BackSteer, clamp, headX, predictPath, rad, type Pose, type Towbar, type Tug } from '../engine/index.ts';
+import { BackSteer, clamp, drive, headX, predictPath, rad, type Pose, type Towbar, type Tug } from '../engine/index.ts';
 
-/** Top speeds in m/s, forwards and back. */ const AHEAD = 2.6, ASTERN = 1.1;
+/** With a bent drawbar the cart is backed up no faster than this, m/s. */ const BEND = 1.1;
 /** The drawbar is folded this far or more: backing up any further only makes it worse. */ const FOLDED = rad(62);
-export interface Controls { steer: number; drive: number; brake: boolean }
+export interface Controls { steer: number; drive: number; brake: boolean; strength?: number }
 
 /** A tug with the cart behind it: lever and wheel in, throttle and steering out. With `help`, the wheel steers the cart in reverse, and the tug works out the rest. */
 export class CartDrive {
@@ -10,10 +10,12 @@ export class CartDrive {
   constructor(readonly tug: Tug, readonly bar: Towbar) { this.back = new BackSteer(bar); }
   /** Once a frame. Answers true at the moment the drawbar folds. */
   step(dt: number, c: Controls, help = true, stop = false): boolean {
-    const t = this.tug, ask = stop ? 0 : c.drive, turn = stop ? 0 : c.steer, v = t.forwardSpeed, against = ask * v < 0 && Math.abs(v) > 0.12, soft = (v: number, to: number, r: number) => v + clamp(to - v, -r * dt, r * dt);
+    const t = this.tug, ask = stop ? 0 : c.drive, turn = stop ? 0 : c.steer, v = t.forwardSpeed;
     const way = ask < -0.05 ? -1 : ask > 0.05 ? 1 : 0; this.turned = way && (way < 0) !== this.backing ? this.turned + dt : 0; if (this.turned > 0.22 && Math.abs(v) < 0.5) { this.backing = way < 0; this.turned = 0; this.back.reset(); }
-    t.pace = 2; t.pickUp = 0.7; t.speedLimit = this.backing ? ASTERN : AHEAD; t.throttle = soft(t.throttle * ask < 0 ? 0 : t.throttle, ask, Math.abs(ask) > Math.abs(t.throttle) ? 1.4 : 4); t.brake = stop || c.brake ? 1 : against ? 0.7 : ask === 0 ? 0.3 : 0;
-    t.steer = this.backing && help && !stop ? this.back.steer(turn, v * dt) : soft(t.steer, turn, 2.4); const fold = Math.abs(this.bar.tugAngle); if (this.backing && fold > FOLDED && v < -0.05) { if (!this.folded) { this.folded = true; return true; } } else if (fold < FOLDED * 0.6) this.folded = false; return false;
+    /* Straight back it goes as fast as the gear. In a bend a cart folds sooner than the wheel can follow, so the bend waits until it rolls slowly. */
+    const helped = this.backing && help && !stop, bent = Math.abs(this.bar.tugAngle) + Math.abs(this.bar.aircraft.steer), limit = helped ? clamp(3.4 - 6 * Math.max(0, bent - 0.1) - 5 * Math.abs(turn), BEND, 3.4) : t.spec.maxSpeed, late = clamp((2 - Math.abs(v)) / 0.7, 0, 1);
+    drive(t, dt, { drive: ask, steer: helped ? this.back.steer(turn * late, v * dt) : turn, brake: stop || c.brake }, { strength: c.strength, wheel: helped, limit, check: Math.abs(v) > limit + 0.15 ? 0.25 : 0 }); if (stop) t.brake = 1;
+    const fold = Math.abs(this.bar.tugAngle); if (this.backing && fold > FOLDED && v < -0.05) { if (!this.folded) { this.folded = true; return true; } } else if (fold < FOLDED * 0.6) this.folded = false; return false;
   }
   /** Ground track of the cart for the steering as it is held now. */
   route(turn: number, help = true): Pose[] {
