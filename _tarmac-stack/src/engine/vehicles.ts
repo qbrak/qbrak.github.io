@@ -2,7 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { collisionParts, headX, heldBlades, noseX, tailX } from './airframe.ts';
 import { BodyState, START, makeTyre, slide, solveTyre, supportTyre, windTyre, under, type Tyre } from './body.ts';
 import { clamp, quatFromYaw, rad, v3, type V3 } from './math.ts';
-import type { AircraftSpec, Surface, TugSpec } from './specs.ts';
+import type { AircraftSpec, Pedals, Surface, TugSpec } from './specs.ts';
 import { REACH } from './towbar.ts';
 
 type R = typeof RAPIER;
@@ -87,11 +87,6 @@ export function haste(gear: Gear, speed: number, towing: boolean) {
 export const REVS = { idle: 800, top: 2500, rise: 0.22, fall: 0.35 };
 
 const topOf = (s: TugSpec, back: boolean) => (back ? s.reverse ?? s.maxSpeed : s.maxSpeed);
-/** What a tug does by itself in a gear, for driving that is not worked out tyre by tyre: top speed, gathering speed at `v`, rolling out with the pedal up and braking, m/s and m/s². The numbers are those of `Tug`. */
-export function gearing(s: TugSpec, gear: Gear, back: boolean, v: number) {
-  const g = (back ? REVERSE : GEARS)[gear]; return { top: topOf(s, back) * g.speed, push: PICK_UP * haste(gear, v, false) * g.brisk * (s.response ?? 1), drag: g.hold * 9.81, brake: s.brakeForce / (s.chassis + s.ballast) };
-}
-
 /** Four-wheel drive, front-wheel steering. The engine pulls through a torque converter: the revs rise first and the pull follows. */
 export class Tug {
   readonly body: BodyState; readonly wheels: Tyre[]; readonly collider: RAPIER.Collider;
@@ -100,7 +95,7 @@ export class Tug {
   /** -1..1, positive steers left. */ steer = 0;
   /** Limits how fast full pedal will drive. */ speedLimit: number;
   /** Scales gear speeds. 1 is a careful ramp pace. */ pace = 1; /** m/s² at full pedal. */ pickUp = PICK_UP;
-  private asked = 0; private trim = 0; private effort = 0; private inGear: Gear = 1; private shift = 0; steerAngle = 0;
+  private asked = 0; private trim = 0; private effort = 0; private inGear: Gear = 1; private shift = 0; /** Seconds that it has pulled without moving. */ private vain = 0; steerAngle = 0;
   constructor(R: R, world: RAPIER.World, readonly spec: TugSpec, pose: Pose) {
     const s = spec, m = s.chassis + s.ballast, L2 = s.length ** 2, W2 = s.width ** 2, H2 = s.height ** 2;
     // Concrete lies low in the body and pulls the centre of gravity down with it.
@@ -138,7 +133,8 @@ export class Tug {
     const s = this.spec, v = this.forwardSpeed;
     const target = rad(s.maxSteer) * clamp(this.steer, -1, 1);
     this.steerAngle += clamp(target - this.steerAngle, -rad(38) * dt, rad(38) * dt);
-    if (Math.abs(this.throttle) > 0.02 && this.throttle < 0 !== this.back) { this.back = this.throttle < 0; this.shift = Math.max(this.shift, TURN_TIME); }
+    if (Math.abs(this.throttle) > 0.02 && this.throttle < 0 !== this.back) { this.back = this.throttle < 0; this.shift = Math.max(this.shift, TURN_TIME); /* It has stood pushing at something: the speed asked for in vain is forgotten, or it would go on pushing for seconds. */ if (this.vain > 1) this.asked = v; }
+    this.vain = Math.abs(v) < 0.06 && Math.abs(this.throttle) > 0.02 ? this.vain + dt : 0;
     const g = this.ratio; this.shift = Math.max(0, this.shift - dt); if (this.shift > 0) this.effort = 0;
     // The pedal asks for a speed, and that speed is approached gradually however light the load is.
     // It also caps the effort, which builds with a short lag. A heavy aircraft still gets the full pull.
@@ -173,19 +169,21 @@ export class Tug {
 
 /** What the driver of any machine asks for. */
 export interface Feet { /** -1..1, positive steers left. */ steer: number; /** -1..1, positive drives forward. */ drive: number; /** Foot on the brake. */ brake: boolean }
+/** How the pedals of a tug are worked. A machine that differs says so in its spec. */
+export const PEDALS: Pedals = { press: 0.6, lift: 2.5, brake: 3, against: 0.14, rolls: 0.15 };
 /** What a job adds to that. */
 export interface Orders {
   /** Pedal strength from the menu. 1 when left out. */ strength?: number; /** An airplane hangs on the bar, so everything comes on more gently. */ towing?: boolean;
-  /** No faster than this, m/s, whatever the gear. */ limit?: number; /** Somebody else has the wheel, so it is taken as it is given. */ wheel?: boolean; /** How hard the machine brakes by itself, 0 to 1. */ check?: number;
+  /** No faster than this, m/s, whatever the gear. */ limit?: number; /** Somebody else has the wheel, so it is taken as it is given. */ wheel?: boolean; /** How hard the machine brakes by itself, 0 to 1. */ check?: number; /** How fast the wheel is turned, shares of full lock a second. */ hands?: number;
 }
 /**
  * How anybody drives anything here, from the pushback tug to the fuel truck. Call it once a frame, before the world moves.
  * A boot on a pedal, not a switch: drive and brake come on over about a second and lift off quickly. The gear the driver picked sets the speed and how it is reached, and the machine's own numbers do the rest.
  */
-export function drive(t: Tug, dt: number, ask: Feet, { strength = 1, towing = false, limit = t.spec.maxSpeed, wheel = false, check = 0 }: Orders = {}) {
-  const ease = (v: number, to: number, r: number) => v + clamp(to - v, -r * dt, r * dt), go = ask.drive, v = t.forwardSpeed, against = go * v < 0 && Math.abs(v) > 0.15, own = Math.max(check, against ? 0.14 : 0);
-  t.throttle = ease(t.throttle * go < 0 ? 0 : t.throttle, go, Math.abs(go) > Math.abs(t.throttle) ? 0.6 : 2.5); t.steer = wheel ? ask.steer : ease(t.steer, ask.steer, 1.5);
-  t.pace = strength; t.pickUp = PICK_UP * strength * haste(t.gear, v, towing); t.speedLimit = limit;
+export function drive(t: Tug, dt: number, ask: Feet, { strength = 1, towing = false, limit = t.spec.maxSpeed, wheel = false, check = 0, hands = 1.5 }: Orders = {}) {
+  const p = t.spec.pedals ? { ...PEDALS, ...t.spec.pedals } : PEDALS, ease = (v: number, to: number, r: number) => v + clamp(to - v, -r * dt, r * dt), go = ask.drive, v = t.forwardSpeed, against = go * v < 0 && Math.abs(v) > p.rolls, own = Math.max(check, against ? p.against : 0);
+  t.throttle = ease(t.throttle * go < 0 ? 0 : t.throttle, go, Math.abs(go) > Math.abs(t.throttle) ? p.press : p.lift); t.steer = wheel ? ask.steer : ease(t.steer, ask.steer, hands);
+  t.pace = strength; t.pickUp = p.pickUp ?? PICK_UP * strength * haste(t.gear, v, towing); t.speedLimit = limit;
   // With the lever pulled against the way it rolls the machine brakes itself, more gently than with the pedal.
-  t.brake = ask.brake || own ? Math.min(ask.brake ? towing ? 0.7 : 1 : own, t.brake + dt * (ask.brake && towing ? 0.6 : towing ? 1.2 : 3)) : 0;
+  t.brake = ask.brake || own ? Math.min(ask.brake ? towing ? 0.7 : 1 : own, t.brake + dt * (ask.brake && towing ? 0.6 : towing ? 1.2 : p.brake)) : 0;
 }

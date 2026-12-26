@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CART, GEARS, REVERSE, TUGS, TowWorld, drive, haste, tugPoseFor, type Gear, type TugSpec } from '../src/engine/index.ts';
+import { AIRCRAFT, CART, GEARS, REVERSE, TUGS, TowWorld, drive, haste, tugPoseFor, type Gear, type TugSpec } from '../src/engine/index.ts';
 import { TRUCKS } from '../src/fuel/trucks.ts';
 import { SPECS } from '../src/load/gear.ts';
 import { creep } from '../src/load/coach.ts';
 import { TruckDrive } from '../src/truck/drive.ts';
 import { CartDrive } from '../src/power/drive.ts';
+import { LOADER } from '../src/snow/digger.ts';
 const dt = 1 / 60, ALL: Record<string, TugSpec> = { tug: TUGS.open5, fuel: TRUCKS['JET A'], avgas: TRUCKS['100LL'], loader: SPECS.loader, bags: SPECS.tug, cater: SPECS.cater };
 const seat = async (s: TugSpec, gear: Gear) => { const w = await TowWorld.create(); w.setTug(s, { x: 0, z: 0, yaw: 0 }); w.tug.gear = gear; const d = new TruckDrive(), run = (t: number, ask: number, steer = 0, brake = false, gap = 50, each?: () => void) => { for (let i = 0; i < t / dt; i++) { d.step(dt, w.tug, { drive: ask, steer, brake }, gap); w.advance(dt); each?.(); } }; run(0.3, 0); return { w, t: w.tug, d, run }; };
 /** Seconds for so many metres from a standstill. */
@@ -32,4 +33,18 @@ describe('service machines drive like the tugs', () => {
       run(6, 1, 0); run(3, 1, 0.5); run(3, 1, 0); run(2, 0, 0); run(8, -1, 0); run(4, -1, 0.6); run(4, -1, -1); run(4, -1, 0); expect(folds, `${gear}`).toBe(0); expect(w.hooked).toBeTruthy(); }
   });
   it('the shared pedal is what the towing tug always had', async () => { const { t } = await seat(TUGS.open5, 2); drive(t, 0.1, { drive: 1, steer: 1, brake: false }, { towing: true, strength: 1.2 }); expect(t.throttle).toBeCloseTo(0.06); expect(t.steer).toBeCloseTo(0.15); expect(t.pace).toBe(1.2); expect(t.pickUp).toBeCloseTo(0.28 * 1.2 * haste(2, 0, true)); expect(t.brake).toBe(0); });
+  it('the snow plow goes by the same pedal, with its own quicker boots', async () => {
+    const { t, run, w } = await seat(LOADER, 2); drive(t, 0.1, { drive: 1, steer: 1, brake: false }, { strength: 1.6, hands: 1.2 }); expect(t.throttle).toBeCloseTo(0.16); expect(t.steer).toBeCloseTo(0.12); expect(t.pace).toBe(1.6); expect(t.pickUp).toBe(1.7); drive(t, 0.1, { drive: 0, steer: 0, brake: true }); expect(t.throttle).toBe(0); expect(t.brake).toBeCloseTo(0.4);
+    run(5, 1); const v = t.forwardSpeed; expect(v).toBeGreaterThan(2.5); for (let i = 0; i < 30; i++) { drive(t, dt, { drive: -1, steer: 0, brake: false }); w.advance(dt); if (t.forwardSpeed > 0.4) expect(t.brake).toBeLessThanOrEqual(0.35); } expect(t.forwardSpeed).toBeLessThan(v - 0.5);
+  });
+});
+
+describe('from pushing at something solid straight into reverse', () => {
+  it('the tug backs away at once, in every gear and both ways', async () => {
+    for (const gear of [1, 2, 3] as Gear[]) for (const way of [1, -1]) { const { w, t, run } = await seat(TUGS.open5, gear); w.addObstacle({ name: 'wall', x: way * 8, z: 0, w: 4, d: 10, h: 3 }); run(16, way); expect(Math.abs(t.forwardSpeed)).toBeLessThan(0.05); const x = t.body.pos.x; let n = 0, on = 0; run(6, -way, 0, false, 50, () => { if (Math.abs(t.body.pos.x - x) < 0.1) n++; if (t.tractive * way > 100) on++; }); expect(n * dt, `${gear} ${way}`).toBeLessThan(1.6); expect(on * dt, `${gear} ${way}`).toBeLessThan(0.1); }
+  });
+  it('also with an airplane on the bar that has its brakes set', async () => {
+    const w = await TowWorld.create(), at = { x: 0, z: 0, yaw: 0 }; w.setTug(TUGS.open5, tugPoseFor(AIRCRAFT.b350, TUGS.open5, at, 0, 1)); const a = w.addAircraft('a', 'b350', at); for (let i = 0; i < 60; i++) w.step(); expect(w.hook()).toBe(true); w.tug.gear = 1; a.parkingBrake = true;
+    const go = (s: number, d: number) => { let on = 0; for (let i = 0; i < s / dt; i++) { drive(w.tug, dt, { drive: d, steer: 0, brake: false }, { towing: true }); w.advance(dt); if (w.tug.tractive > 100) on++; } return on * dt; }; go(6, 0.4); expect(go(4, -0.4)).toBeLessThan(0.2); w.dispose();
+  });
 });

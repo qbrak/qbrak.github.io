@@ -5,7 +5,7 @@ import { footing, type Edge, type Kind, type SnowLayer, type Tread } from './lay
 /** The big yellow snow plow: a wheel loader that bends in the middle, with a box blade on its arms. A made-up machine; all figures are estimates. */
 export const LOADER: TugSpec = {
   id: 'loader', name: 'Snow plow', chassis: 15800, ballast: 1200, length: 6.0, width: 2.6, height: 3.35, wheelbase: 3.2, track: 2.05, wheelR: 0.8, hinge: 0.1,
-  maxForce: 118000, power: 170000, maxSpeed: 11.5, brakeForce: 140000, maxSteer: 38, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.6,
+  maxForce: 118000, power: 170000, maxSpeed: 11.5, brakeForce: 140000, maxSteer: 38, pedals: { press: 1.6, lift: 4, brake: 4, against: 0.35, rolls: 0.3, pickUp: 1.7 }, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.6,
 };
 /** The box blade: a wall of steel with side plates that reach ahead and keep the snow in. */
 export const BLADE = { /** 23 feet, measured from a photo of the real one. */ wide: 7, tall: 1.42, /** Metres from the middle of the machine to the wall, with the machine straight. */ reach: 3.3, /** Length of the side plates. */ plate: 1.05, /** Height of the edge while driving about. */ carry: 0.42 };

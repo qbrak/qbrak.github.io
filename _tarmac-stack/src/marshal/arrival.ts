@@ -8,6 +8,7 @@ import type { Look } from './bot.ts';
 import { grade, type Result } from './levels.ts';
 import { Pilot, PILOTS, seat, type PilotSpec } from './pilot.ts';
 import type { Phase, Signal } from './signals.ts';
+import { around, clearOn, reachOf } from './way.ts';
 
 /** Poses are the game's own: the point between the main wheels, and the way the nose points. */
 export interface ArrivalPlan { /** Where it comes from. */ start: Pose; /** Where it waits for a marshaller. It rolls there from `start` by itself, straight on. The same as `start` when left out. */ edge?: { x: number; z: number }; /** Where it should end up. */ stand: Pose; pilot?: PilotSpec; seed?: number }
@@ -15,6 +16,7 @@ export type ArrivalState = 'rolling in' | 'waiting' | 'moving' | 'stopped' | 'br
 /** Steering lock, as in taxi.ts: a jet has a tiller, a turboprop its pedals, an airliner a tiller that turns the nose wheel a long way. */
 export const lockOf = (s: AircraftSpec) => rad(s.group === 'Jets' ? Math.min(s.length > 25 ? 46 : 58, s.maxTowAngle) : s.group === 'Pistons' && !s.engines.z ? 28 : s.length > 35 ? Math.min(56, s.maxTowAngle) : 38);
 const NOBODY: Signal = { kind: 'none', rate: 0 };
+/** Side the pilot can still turn to: 1 left, -1 right, 0 straight on. */ type Way = -1 | 0 | 1;
 /** What the engine can add, m/s², however deep the snow (estimate for a PC-12 holding back on a ramp). */ const PULL = 2.2;
 
 /**
@@ -25,7 +27,8 @@ const NOBODY: Signal = { kind: 'none', rate: 0 };
 export class Arrival {
   readonly pilot: Pilot; state: ArrivalState = 'rolling in'; /** Someone with wands is on the stand. Set by `MarshalPart`. */ attended = false; /** Seconds it has stood waiting with nobody there. */ alone = 0;
   /** 1 running, 0 stopped, for sound and propeller. */ turning = 1; engines = true; /** 0 to 1, how hard the engine works. */ power = 0; /** What the wands say now, or null with nobody on the stand. Set by `MarshalPart`. */ signal: Signal | null = null; /** The closest thing to a wing, engine or tailplane, metres. */ gaps: { left: number | null; right: number | null } = { left: null, right: null };
-  /** What it touched, in words. */ touched: string | null = null; private least = 9; private want = 0; private firm = 1; private goal = 0; private thrust = 0; private trim = 0; private time = 0; private begun = 0; private still = 0; private moved = false; private gapAt = 0; private leaving = false; private done: Result | null = null;
+  /** What it touched, in words. */ touched: string | null = null; private least = 9; private want = 0; private firm = 1; private goal = 0; private thrust = 0; private trim = 0; private time = 0; private begun = 0; private still = 0; private moved = false; private gapAt = 0; private leaving = false; private done: Result | null = null; /** It came at the marshaller, who jumped aside. The pilot stays where that was. */ jumped = false;
+  /** Turned past the stand as far as it can go and still come back: the way back. */ private far: Way = 0; private farAt = 0; /** Stopped by the pilot with a wing close to something. */ tight = false; private near = 9; private wall = false; private ways: Way[] | null = null;
   private readonly mark: V3; private readonly ahead: { x: number; z: number }; private readonly side: { x: number; z: number }; private readonly edge: number;
   constructor(readonly world: TowWorld, readonly a: Aircraft, readonly plan: ArrivalPlan) {
     const s = a.spec, h = heading(plan.stand.yaw); this.ahead = { x: h.x, z: h.z }; this.side = { x: -h.z, z: h.x }; this.mark = v3(plan.stand.x + h.x * s.wheelbase, 0, plan.stand.z + h.z * s.wheelbase);
@@ -53,7 +56,7 @@ export class Arrival {
   /** Once a frame, before `world.advance`, whether or not anybody is there. */
   step(dt: number) {
     this.time += dt; const t = this.time, signal = this.signal, s = signal ?? NOBODY, v = this.speed; if (!this.engines) this.turning = Math.max(0, this.turning - dt / 7); if (this.state === 'parked') return; this.alone = this.attended ? 0 : this.state === 'waiting' || this.state === 'braked' ? this.alone + dt : 0; this.a.body.rb.wakeUp();
-    if (t > this.gapAt) { this.gapAt = t + 0.15; this.measure(); }
+    if (t > this.gapAt || t > this.gapAt - 0.09 && this.near < 1.5 && Math.abs(v) > 0.05) { this.gapAt = t + 0.15; this.measure(); this.near = Math.min(this.gaps.left ?? 9, this.gaps.right ?? 9); this.wall = this.state === 'moving' && this.near < 3 && v > 0.05 && this.runs(v); if (this.state === 'moving') this.look2(); }
     if (this.leaving) { this.want = 0; this.goal = 0; this.firm = 1; if (Math.abs(v) < 0.04) this.park(); return; }
     const p = this.pilot;
     if (this.state === 'rolling in') {
@@ -71,6 +74,10 @@ export class Arrival {
     p.update(dt, s, this.eyes(v)); const held = this.state === 'braked'; this.want = held ? 0 : p.want; this.goal = p.turn; this.firm = p.firm;
     // Any farther round and the pilot would lose sight of the marshaller for good. It stops there, and only the turn back moves it.
     if (this.astray && this.want > 0 && this.goal * this.astray < 0.02) { this.want = this.goal = 0; this.firm = Math.max(this.firm, 1.5); }
+    if (this.jumped && this.state !== 'braked') { this.want = this.goal = 0; this.firm = Math.max(this.firm, 3.2); }
+    // Nobody at the controls rolls a wing into something they can see. The pilot stops, and then only goes where there is room.
+    if (this.wall && this.state === 'moving') { this.wall = false; if (!this.tight) { p.said = 'My wing! I’m stopping.'; p.saidAt = t; } this.tight = true; this.ways = null; p.rest(); }
+    if (this.tight) { if (this.near > 1.2) { this.tight = false; this.ways = null; } else if (Math.abs(v) > 0.05 && !this.ways) { this.want = 0; this.firm = Math.max(this.firm, 3); } else { this.ways ??= this.open(); if (this.want > 0 && !this.ways.includes(this.wayOf(this.goal))) { this.want = 0; this.goal = 0; } } }
     if (Math.abs(v) > 0.4) this.moved = true; this.still = Math.abs(v) < 0.05 && this.moved && this.want === 0 ? this.still + dt : 0;
     if (this.state === 'moving' && this.still > 0.25) { this.state = 'stopped'; this.at = t; } else if (this.state === 'stopped') { if (this.want > 0 && v > 0.12) { this.state = 'moving'; } else if (s.kind === 'brakes' && t - this.at > 0.3) { this.state = 'braked'; this.at = t; this.a.parkingBrake = true; } }
     else if (this.state === 'braked' && s.kind === 'cut' && t - this.at > 0.6) { const w = this.wheel; this.done = { along: w.x, across: w.z, crooked: deg(this.skew), gap: this.least, touched: this.touched, jolts: p.jolts, lost: p.lost, needed: false, seconds: t - this.begun }; this.park(); }
@@ -85,7 +92,21 @@ export class Arrival {
   private release() { delete (this.a as Partial<Aircraft>).solveMains; this.stow(false); }
   private stow(on: boolean) { const b = this.world.bars.get(this.a.id); if (b) b.stowed = on; }
   /** Where the pilot sees the marshaller, radians left of the nose. */ private get bear() { const n = this.local(this.nose), m = this.local(this.spot); return wrap(Math.atan2(-(m.z - n.z), m.x - n.x) - this.skew); }
-  /** Turned so far that the marshaller is nearly out of sight: 1 when it has to come back to the left, -1 to the right, else 0. */ get astray(): number { const b = this.bear; return (this.state === 'moving' || this.state === 'stopped') && Math.abs(b) > 1.75 ? Math.sign(b) : 0; }
+  /** Turned so far that the marshaller is nearly out of sight: 1 when it has to come back to the left, -1 to the right, else 0. */ get astray(): number { if (this.far) return this.far; const b = this.bear; return (this.state === 'moving' || this.state === 'stopped') && Math.abs(b) > 1.75 ? Math.sign(b) : 0; }
+  /** Metres from someone on their feet to the part of the aircraft that would reach them first, half a second on. */ reach(p: { x: number; z: number }) { const q = this.a.pose, d = this.speed * 0.5; return reachOf(this.a.spec, { x: q.x + Math.cos(q.yaw) * d, z: q.z - Math.sin(q.yaw) * d, yaw: q.yaw }, p); }
+  /** The marshaller had to jump. */ jump() { this.jumped = true; this.halt(true); this.pilot.said = 'Whoa! Are you all right?'; this.pilot.saidAt = this.time; }
+  /** Wedged in: no turn leads out any more, and only the tug can help. */ get stuck() { return this.tight && !!this.ways && !this.out.length; } /** Where there is room after the pilot stopped for a wing. */ get out(): readonly Way[] { const s = this.astray; return (this.tight && this.ways || []).filter(w => !s || w === s); }
+  private wayOf(steer: number): Way { return steer > 0.12 ? 1 : steer < -0.12 ? -1 : 0; }
+  private course(way: Way, metres: number, until?: number) { const s = this.a.spec, p = this.pilot.p; return { spec: s, pose: this.a.pose, steer: this.a.steer, goal: way * lockOf(s) * p.steer * 0.62, hands: rad(p.hands) / 1.2, metres, until }; }
+  private get blocks() { const w = this.world, a = this.a; return around({ planes: w.aircraft.filter(q => q !== a), things: w.obstacles }, a.pose, a.radius + 14); }
+  /** A wing would touch before the aircraft could stop: brakes take hold in a quarter of a second, and let go gently at the end. */
+  private runs(v: number) { const roll = v * 0.6 + v * v / 6 + 0.05, c = this.course(0, roll); return clearOn({ ...c, goal: this.a.steer }, this.blocks) < 0.12; }
+  /** The turns and the way ahead that lead out from beside a wing. */ private open() { const b = this.blocks; return ([1, -1, 0] as Way[]).filter(w => clearOn(this.course(w, w ? 5 : 3, w ? this.plan.stand.yaw : undefined), b) > 0.1); }
+  /** Turned past the stand, the pilot looks over a shoulder: any farther, and there would be no room to come back. */
+  private look2() {
+    const k = this.skew, turning = this.wayOf(this.a.steer); if (this.far) { if (Math.abs(k) < Math.max(0.2, Math.abs(this.farAt) - 0.35)) this.far = 0; return; }
+    if (!turning || turning * k < 0.35) return; const back = -turning as Way, c = this.course(back, 14, this.plan.stand.yaw), roll = this.speed * 0.35 + this.speed ** 2 / 3, q = c.pose; if (clearOn({ ...c, pose: { x: q.x + Math.cos(q.yaw) * roll, z: q.z - Math.sin(q.yaw) * roll, yaw: q.yaw + Math.sin(this.a.steer) / this.a.spec.wheelbase * roll } }, this.blocks) < 0.45) { this.far = back; this.farAt = k; }
+  }
   private eyes(v: number) { const w = this.wheel, bear = this.bear; return { t: this.time, speed: v, sees: Math.abs(bear) < 2 || !!this.astray, off: w.z, skew: this.skew, paint: 0.8, gap: Math.min(this.gaps.left ?? 9, this.gaps.right ?? 9), slippery: false }; }
   private measure() { const c = this.world.clearance(this.a, 5), side = c && (/left/.test(c.partA) ? 'left' : /right/.test(c.partA) ? 'right' : null); this.gaps = { left: null, right: null }; if (c && side) { this.gaps[side] = c.distance; if (this.state === 'moving') this.least = Math.min(this.least, c.distance); } }
   /** What a slope takes from the engine, m/s²: less than nothing on the way down. */ private get climb() { const p = this.a.body.pull, f = heading(this.a.body.yaw); return p ? -(p.x * f.x + p.z * f.z) : 0; }

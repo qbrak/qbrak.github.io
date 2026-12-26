@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { panels } from '../engine/airframe.ts';
-import { AIRCRAFT, tugPoseFor, type Pose, type TowWorld, type TugSpec } from '../engine/index.ts';
+import { AIRCRAFT, drive, tugPoseFor, type Pose, type TowWorld, type TugSpec } from '../engine/index.ts';
 import type { Level } from '../game/levels.ts';
 import type { TowScene } from '../render/scene.ts';
 import { TugMesh } from '../render/tug-mesh.ts';
@@ -128,9 +128,9 @@ export class SnowGame {
   }
   /** Lever and wheel, made easy to hold a line with: the wheel turns less at speed, and let go near a straight line it finds that line by itself. */
   drive(dt: number, go: number, turn: number, foot: boolean, strength: number) {
-    const t = this.world.tug, v = t.forwardSpeed, step = (a: number, to: number, r: number) => a + clamp(to - a, -r * dt, r * dt), back = go * v < 0 && Math.abs(v) > 0.3, way = v < -0.1 ? -1 : 1, max = LOADER.maxSteer * Math.PI / 180, lock = clamp(Math.atan(2.6 * LOADER.wheelbase / Math.max(0.5, v * v)) / max, 0.12, 1);
+    const t = this.world.tug, v = t.forwardSpeed, way = v < -0.1 ? -1 : 1, max = LOADER.maxSteer * Math.PI / 180, lock = clamp(Math.atan(2.6 * LOADER.wheelbase / Math.max(0.5, v * v)) / max, 0.12, 1);
     if (Math.abs(turn) < 0.02 && Math.abs(v) > 0.3) { const q = Math.PI / 2, off = t.body.yaw - Math.round(t.body.yaw / q) * q; if (Math.abs(off) < 0.3) turn = clamp(-off * way * 2.2, -0.6, 0.6); }
-    t.throttle = step(t.throttle * go < 0 ? 0 : t.throttle, go, Math.abs(go) > Math.abs(t.throttle) ? 1.6 : 4); t.steer = step(t.steer, clamp(turn * Math.sqrt(Math.abs(turn)), -lock, lock), Math.abs(turn) < Math.abs(t.steer) ? 3 : 1.2); t.pace = strength * (go < 0 ? this.ramp!.under === 'ice' ? 1.2 : 2.2 : 1.6); t.speedLimit = t.spec.maxSpeed; t.brake = foot || back ? Math.min(foot ? 1 : 0.35, t.brake + dt * 4) : 0;
+    drive(t, dt, { drive: go, steer: clamp(turn * Math.sqrt(Math.abs(turn)), -lock, lock), brake: foot }, { strength: strength * (go < 0 ? this.ramp!.under === 'ice' ? 1.2 : 2.2 : 1.6), hands: Math.abs(turn) < Math.abs(t.steer) ? 3 : 1.2 });
   }
   /** Work out once which cells have to be cleared, and print the map that tints them. */
   private survey(s: SnowLayer, J: SnowJob) {

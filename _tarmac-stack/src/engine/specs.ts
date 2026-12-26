@@ -42,6 +42,12 @@ export interface TowbarSpec {
   /** Axial force that shears the pin. */ pinAxial: number;
   /** Turning moment at the bar head that shears the turning pin. */ pinTurn: number;
 }
+/** How a driver's boots work the pedals of a machine, as shares of full travel a second where not said otherwise. */
+export interface Pedals {
+  /** Pressing on, and lifting off. */ press: number; lift: number; /** The brake coming on. */ brake: number;
+  /** With the lever pulled against the way it rolls faster than `rolls`, m/s, it brakes itself this hard, 0 to 1. */ against: number; rolls: number;
+  /** Gathering speed at full pedal, m/s², the same in every gear. Left out, the gear decides. */ pickUp?: number;
+}
 export interface TugSpec {
   id: string; name: string;
   /** Mass without ballast. */ chassis: number;
@@ -54,6 +60,7 @@ export interface TugSpec {
   hitchHeight: number;
   /** Which of the three tugs this is. Burgundy when left out. */ style?: TugStyle;
   /** How quickly speed and pull build, as a share of the burgundy tug's. 1 when left out. */ response?: number;
+  /** How its driver works the pedals. The tugs' way (`PEDALS` in vehicles.ts) for all that is left out. */ pedals?: Partial<Pedals>;
   /** Set for a machine that bends in the middle to steer, as a wheel loader does: metres from the middle to the pivot. The front axle and all ahead of it swing round it. */ hinge?: number;
 }
 /** Three tugs of the same shape, in every size. */

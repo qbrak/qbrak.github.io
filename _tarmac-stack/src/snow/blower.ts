@@ -5,7 +5,7 @@ import { CELL, DENSITY, footing, type SnowLayer } from './layer.ts';
 
 /**
  * The airport's snow blower on the ramp's own snow: it eats the wall that the plow has pushed up and throws it where nobody needs to go.
- * The truck drives, bites and throws by the rules of `src/blowers/drive/rules.ts`; the ground, the goal and what counts are the ramp's.
+ * How fast it is and how far it throws stands in `src/blowers/drive/rules.ts`. How it drives, bites and throws is all here.
  * It changes the snow only by `take`, `add` and `press`, like the plow. No drawing here, so tests can play it.
  */
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), ease = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };

@@ -5,12 +5,12 @@ import { fuselageRings, heading, noseX, toWorld, type Pose, type TowWorld } from
 import { Drops, Puddle, tint } from './blue.ts';
 import type { CartMesh } from './cart-mesh.ts';
 import type { Order } from './jobs.ts';
-import type { Block, P2 } from './nav.ts';
+import type { Block, P2 } from '../truck/nav.ts';
 import { DRAIN, PANEL, PanelMesh } from './panel-mesh.ts';
 import { HOSE, type Plumbing } from './plumbing.ts';
 import { Rope } from './rope.ts';
 import { OUTLET, REACH, type Trailer } from './trailer.ts';
-import { Walker } from './walker.ts';
+import { Walker } from '../truck/walker.ts';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Camera: looking at `at` from `dist` metres away, `az` round and `el` up. */
@@ -22,7 +22,7 @@ export interface Puller { root: THREE.Object3D; seat: THREE.Vector3; driver: { r
 
 /** A lav cart, its hoses and its mess, put into a running scene. Everything new lives in its own group, and the ramp itself is not changed. */
 export class LavScene {
-  readonly walker = new Walker(); readonly drops = new Drops(); readonly puddle = new Puddle(); panel!: PanelMesh;
+  readonly walker = new Walker(true); readonly drops = new Drops(); readonly puddle = new Puddle(); panel!: PanelMesh;
   view: LavView = 'chase'; glance = 0; orbit = { az: 0, el: 0, zoom: 1 }; spot: Spot = 'card'; /** Open part of the screen, in pixels. */ free = { x0: 8, y0: 150, x1: 278, y1: 560 };
   world!: TowWorld; pull!: Puller; private index = 0; private extra = new THREE.Group(); private own = new THREE.Group(); private hose = new Rope(0.05, '#23262a', 56); private line = new Rope(0.013, '#1f63c4', 44); private ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private dot: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private shape: THREE.LineSegments; private arrows: THREE.InstancedMesh;
   private cam: Shot = { at: V(0, 1, 0), az: 0, el: 0.4, dist: 14, fov: 60 }; private from: Shot | null = null; private shot = ''; private age = 9; private push = { x: 0, y: 0 }; private colour = new THREE.Color(); private jolt = 0; /** How much of what hangs over the cart is cut away, 0 to 1. */ private cut = 0;

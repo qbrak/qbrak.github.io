@@ -4,6 +4,7 @@ import { AIRCRAFT, headX, mainGearX, noseX, panels, patchesAt, styledTug, toWorl
 import { block, box, free, GIRTH, GUESTS, HEAD, near, path, survey, type Block, type P } from '../../walk/place.ts';
 import { CARTS, FUEL, FUEL_Z, ground } from '../billings.ts';
 import { fuelTruck, TANKER } from '../fuel-truck.ts';
+import { keepOff } from '../../walk/danger.ts';
 import { isHome, keepTug, outline, park, resume, RIDES, tidy, type Ride } from '../../walk/rides.ts';
 import { CART } from '../golf-cart.ts';
 import { specOf, type Parked } from '../parked-planes.ts';
@@ -56,7 +57,7 @@ export class Yard {
   clear() { GUESTS.length = 0; tidy(); this.row = null; this.tugs = []; this.root.clear(); this.truck = null; this.hose?.geometry.dispose(); this.hose = null; this.fuel = null; this.g = null; this.solid = []; }
   /** Height of the ground under a place in the towing frame. */ height(x: number, z: number) { const g = this.g; if (!g?.ramp) return 0; const a = x - g.at.x, b = z - g.at.z; /* The towing frame lies on the slope of the ramp. */ return ground(a, b) - rampAt(a, b); }
   /** `style` is the tug that is in use. */ set(g: Ground, planes: readonly Plane[], style: TugStyle = 'burgundy') {
-    this.clear(); this.g = g; /* Whatever can be driven away is looked up where it stands. */ this.solid = g.blocks.filter(b => !b.ride); this.moved(); if (g.ramp) { const { length: l, width: w } = TUGS.open5, left = (['white', 'burgundy', 'green'] as const).filter(s => s !== style), all = SPARES.filter(p => this.open(p.x + g.at.x, p.z + g.at.z, l, w, -Math.PI / 2, planes, 0.12)).map((at, i) => ({ style: left[i], at })); if (all.length) { const m = this.row = idleRow(all); m.position.set(g.at.x, g.at.y, g.at.z); this.root.add(m); this.tugs = all.map(q => keepTug(q.style, { ...q.at, yaw: -Math.PI / 2 })); this.moved(); } this.visit(planes); } resume(this.solid, () => this.loosen()); this.moved();
+    this.clear(); this.g = g; /* Whatever can be driven away is looked up where it stands. */ this.solid = [...g.blocks.filter(b => !b.ride), /* Nobody here walks into a propeller. */ ...g.standing.filter(p => p.runs).flatMap(p => keepOff(specOf(p.type), p))]; this.moved(); if (g.ramp) { const { length: l, width: w } = TUGS.open5, left = (['white', 'burgundy', 'green'] as const).filter(s => s !== style), all = SPARES.filter(p => this.open(p.x + g.at.x, p.z + g.at.z, l, w, -Math.PI / 2, planes, 0.12)).map((at, i) => ({ style: left[i], at })); if (all.length) { const m = this.row = idleRow(all); m.position.set(g.at.x, g.at.y, g.at.z); this.root.add(m); this.tugs = all.map(q => keepTug(q.style, { ...q.at, yaw: -Math.PI / 2 })); this.moved(); } this.visit(planes); } resume(this.solid, () => this.loosen()); this.moved();
   }
   /** The spare tugs of this job, and the one picture of them all. */ private tugs: Ride[] = []; private row: THREE.Mesh | null = null;
   /** The nearest spare tug, to lean on, while it is where it is kept. */ private get tug(): P | null { const r = this.tugs[0]; return r && isHome(r) ? r.home : null; }
@@ -71,7 +72,7 @@ export class Yard {
   }
   /** A fuel truck across the nose of the nearest airplane that has room for it, tail to the first wing. */
   private visit(planes: readonly Plane[]) {
-    const g = this.g!, far = (p: Parked) => Math.hypot(p.x + g.at.x, p.z + g.at.z), all = g.standing.filter(p => LOW.includes(p.type) && far(p) < 130 && !p.cloth).sort((a, b) => far(a) - far(b));
+    const g = this.g!, far = (p: Parked) => Math.hypot(p.x + g.at.x, p.z + g.at.z), all = g.standing.filter(p => LOW.includes(p.type) && far(p) < 130 && !p.cloth && !p.runs).sort((a, b) => far(a) - far(b));
     for (const p of all) for (const turn of [1, -1]) {
       const s = specOf(p.type), pose = { x: p.x + g.at.x, z: p.z + g.at.z, yaw: p.yaw }, yaw = p.yaw + turn * Math.PI / 2, c = toWorld({ x: noseX(s) + 3.4, z: -turn * 1.2 }, pose); if (!this.open(c.x, c.z, TANKER.l, TANKER.w, yaw, planes, 0.9)) continue;
       const y = this.height(c.x, c.z), f = fwd(yaw), side = turn, out = { x: -f.z * side, z: f.x * side }, on = (a: number, b: number) => ({ x: c.x + f.x * a + out.x * b, z: c.z + f.z * a + out.z * b }), to = (p0: P, q: P) => Math.atan2(-(q.z - p0.z), q.x - p0.x);
@@ -116,5 +117,5 @@ export class Yard {
   circle(a: Plane, planes: readonly Plane[]): Post[] { const s = a.spec, tip = Math.min(s.span / 2 + 0.7, 20), tx = panels(s).find(q => /wing/i.test(q.name))?.tip.le.x ?? 0; return [{ x: noseX(s) + 0.9, z: 0.7 }, { x: tx + 0.3, z: tip }, { x: noseX(s) - s.length - 0.9, z: 0.4 }, { x: tx + 0.3, z: -tip }].map(q => { const p = toWorld(q, a.pose), c = toWorld({ x: q.z ? q.x - 0.6 : 0, z: q.z * (Math.abs(q.z) > 1 ? 0.6 : 0) }, a.pose); return { ...p, yaw: Math.atan2(-(c.z - p.z), c.x - p.x) }; }).filter(p => this.clear2(p, planes)); }
 }
 /** The parked airplanes of the airport as the yard sees them. */
-export const guests = (g: Ground): Plane[] => g.standing.filter(p => p.x > -160 && p.x < 140 && p.z < 110).map((p, i) => ({ id: `stands-${i}`, spec: AIRCRAFT[p.type] ?? specOf(p.type), pose: { x: p.x + g.at.x, z: p.z + g.at.z, yaw: p.yaw } }));
+export const guests = (g: Ground): Plane[] => g.standing.filter(p => !p.runs && p.x > -160 && p.x < 140 && p.z < 110).map((p, i) => ({ id: `stands-${i}`, spec: AIRCRAFT[p.type] ?? specOf(p.type), pose: { x: p.x + g.at.x, z: p.z + g.at.z, yaw: p.yaw } }));
 export const room = GIRTH; export { survey };

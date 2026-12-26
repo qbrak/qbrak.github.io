@@ -3,8 +3,9 @@ import { DOORS, FOLD, porchDoor, roundPier, type DoorId } from '../src/lobby/doo
 import { INNER, OUTER, Swing } from '../src/lobby/leaves.ts';
 import { LIGHT, POINTS } from '../src/lobby/light.ts';
 import { unpack } from '../src/lobby/pack.ts';
-import { BLOCKS, CHAIRS, DESK, HOLE, KITCHEN, LINE, LOCKERS, SPOTS, STAND, keepIn, room } from '../src/lobby/room.ts';
+import { BAR, BLOCKS, BOOKS, CHAIRS, DESK, HOLE, KITCHEN, LINE, LOCKERS, SPOTS, STAND, keepIn, room } from '../src/lobby/room.ts';
 import { Build } from '../src/lobby/build.ts';
+import { BOOK, TITLES } from '../src/lobby/books.ts';
 import { TOYS, toy } from '../src/lobby/toys.ts';
 
 test('the light was baked for the lobby as it is now', () => {
@@ -49,4 +50,9 @@ test('from the ramp the way in goes round the stone corner of the porch and to t
 test('the cabinet holds toy airplanes on every shelf, each inside it', () => {
   for (let n = 0; n < TOYS; n++) for (const lift of STAND.includes(n) ? [0, 0.17] : [0.17]) { const b = new Build(); toy(b, n, 0.225, -0.7, lift, 0.1); for (const p of b.parts.values()) { expect(p.pos.every(Number.isFinite) && p.nor.every(Number.isFinite), `toy ${n}`).toBe(true); for (let i = 1; i < p.pos.length; i += 3) { expect(p.pos[i], `toy ${n}`).toBeGreaterThan(-0.004); expect(p.pos[i], `toy ${n}`).toBeLessThan(0.285); } } }
   for (const n of STAND) expect(n).toBeLessThan(TOYS);
+});
+test('the two books stand on the shelves under the bar, inside them, with their covers to the ramp door side', () => {
+  expect(TITLES).toEqual(['Catching Fire', 'Mockingjay']); const p = room().parts.get('cover')!; let fronts = 0;
+  for (let i = 0; i < p.pos.length; i += 3) { const [x, y, z] = p.pos.slice(i, i + 3); expect(x).toBeGreaterThan(BAR.x0 + 0.28); expect(x).toBeLessThan(BAR.x1 - 0.03); expect(y).toBeGreaterThan(BOOKS.y); expect(y).toBeLessThan(BAR.h - 0.1); expect(Math.min(...BOOKS.z.map(q => Math.abs(q - z)))).toBeLessThan(BOOK.w / 2 + 1e-6); if (p.nor[i] > 0.9) fronts++; }
+  expect(fronts).toBeGreaterThan(7); expect(Math.abs(BOOKS.z[0] - BOOKS.z[1])).toBeGreaterThan(BOOK.w + 0.05);
 });

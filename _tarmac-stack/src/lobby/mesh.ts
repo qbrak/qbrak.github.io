@@ -14,6 +14,7 @@ import { unpack } from './pack.ts';
 import { Radar } from './radar.ts';
 import type { Screens } from './screens.ts';
 import { partOf, placeAt, seenFrom, type Place } from './sight.ts';
+import { SHEET, TITLES } from './books.ts';
 import { BOARD, BOTTLE, CABINET, CLOCKS, E, KITCHEN, LAMPS, LINE, LOW, N, OFFICE, PARTY, RADAR, RAMP_WINDOWS, S1, STAND, W, room, roomStep } from './room.ts';
 import { toy } from './toys.ts';
 
@@ -119,6 +120,27 @@ function pictures() {
 }
 function art() { const t = new THREE.CanvasTexture(drawn ?? pictures()); drawn = null; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 /** The pictures for `art`, if they were drawn ahead. */ let drawn: HTMLCanvasElement | null = null;
+/** The covers of the two books under the bar: flames for one, a bird that sings for the other. All drawn here. */
+function covers() {
+  const { W, H, S, w } = SHEET, K = 1.5, [c, g] = canvas(w * K, H * K), INK = ['#ffe9b8', '#f4edd6'], part = (x: number, wide: number, f: () => void) => { g.save(); g.beginPath(); g.rect(x, 0, wide, H); g.clip(); g.translate(x, 0); f(); g.restore(); }; g.scale(K, K); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const flames = (wide: number, base: number, high: number, n: number, col: string, p: number) => { const q = wide / n; g.fillStyle = col; g.beginPath(); g.moveTo(-q, H); g.lineTo(-q, base); for (let i = -1; i <= n; i++) { const x = i * q, k = high * (0.55 + 0.45 * Math.sin(i * 2.4 + p)), tip = x + q * (0.5 + 0.3 * Math.sin(i * 1.7 + p)); g.bezierCurveTo(x + q * 0.05, base - k * 0.5, tip + q * 0.22, base - k * 0.55, tip, base - k); g.bezierCurveTo(tip + q * 0.05, base - k * 0.5, x + q * 1.05, base - k * 0.45, x + q, base); } g.lineTo(wide + q, H); g.fill(); };
+  const words = (n: number, lines: string[], y: number, size: number) => { g.fillStyle = INK[n]; g.font = `bold ${size}px Georgia, serif`; lines.forEach((t, i) => g.fillText(t, W / 2, y + i * size * 1.04, W - 24)); g.font = '600 21px Georgia, serif'; g.fillText('SUZANNE COLLINS', W / 2, H - 24, W - 32); };
+  const spine = (n: number) => { g.save(); g.translate(S / 2, H / 2); g.rotate(Math.PI / 2); g.fillStyle = INK[n]; g.font = 'bold 36px Georgia, serif'; g.fillText(TITLES[n], -32, 1, H - 120); g.font = '600 17px Georgia, serif'; g.fillText('Collins', H / 2 - 44, 1); g.restore(); };
+  const night = (wide: number, n: number) => { const y = g.createLinearGradient(0, 0, 0, H); y.addColorStop(0, '#17100f'); y.addColorStop(1, '#4a160c'); g.fillStyle = y; g.fillRect(0, 0, wide, H); flames(wide, 330, 190, n, '#a82c10', 0.4); flames(wide, 345, 150, n + 1, '#e2641a', 2.1); flames(wide, 362, 112, n + 1, '#f7ab32', 4); g.fillStyle = 'rgba(40,10,4,.78)'; g.fillRect(0, H - 46, wide, 46); };
+  part(0, W, () => { night(W, 5); g.fillStyle = '#ffb648'; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc((i * 97 + (i * i) % 41) % W, 126 + (i * i * 31 + i * 17) % 88, 0.8 + (i % 3) * 0.6, 0, 7); g.fill(); } words(0, ['Catching', 'Fire'], 46, 56); });
+  const wood = (wide: number) => { const y = g.createLinearGradient(0, 0, 0, H); y.addColorStop(0, '#173a2b'); y.addColorStop(1, '#3f7a55'); g.fillStyle = y; g.fillRect(0, 0, wide, H); g.fillStyle = 'rgba(16,42,31,.8)'; g.fillRect(0, H - 46, wide, 46); };
+  part(W, W, () => {
+    wood(W); g.fillStyle = 'rgba(12,36,26,.5)'; for (let i = 0; i < 9; i++) { const x = i * 33 - 6, k = 70 + (i * 53) % 60; g.beginPath(); g.moveTo(x - 24, H - 46); g.lineTo(x, H - 46 - k); g.lineTo(x + 24, H - 46); g.fill(); }
+    // A branch with leaves, and the bird on it with its beak open.
+    g.strokeStyle = '#1a130d'; g.lineCap = 'round'; g.lineWidth = 8; g.beginPath(); g.moveTo(-6, 292); g.quadraticCurveTo(120, 262, 262, 276); g.stroke(); g.fillStyle = '#9cc26a'; for (const [x, y, a] of [[34, 274, -0.9], [58, 288, 0.8], [204, 262, -0.6], [228, 284, 0.7], [180, 280, 1.1]]) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.ellipse(12, 0, 15, 6, 0, 0, 7); g.fill(); g.restore(); }
+    g.strokeStyle = '#1a130d'; g.lineWidth = 3; for (const x of [112, 126]) { g.beginPath(); g.moveTo(x, 236); g.lineTo(x + 3, 268); g.stroke(); }
+    g.fillStyle = '#12100f'; g.beginPath(); g.moveTo(164, 146); g.bezierCurveTo(150, 130, 128, 138, 124, 158); g.bezierCurveTo(108, 176, 84, 196, 76, 218); g.lineTo(34, 262); g.lineTo(52, 262); g.lineTo(92, 238); g.bezierCurveTo(122, 252, 156, 236, 162, 204); g.bezierCurveTo(166, 188, 164, 176, 166, 168); g.lineTo(184, 170); g.lineTo(168, 160); g.lineTo(188, 148); g.closePath(); g.fill();
+    g.fillStyle = '#f4edd6'; g.beginPath(); g.moveTo(134, 180); g.bezierCurveTo(112, 190, 96, 208, 84, 228); g.bezierCurveTo(112, 226, 134, 210, 134, 180); g.fill(); g.beginPath(); g.arc(150, 153, 3.4, 0, 7); g.fill(); g.strokeStyle = '#f2c84b'; g.lineWidth = 3; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(186, 159, 14 + i * 12, -0.6, 0.6); g.stroke(); }
+    words(1, ['Mockingjay'], 66, 44);
+  });
+  part(2 * W, S, () => { night(S, 2); g.fillStyle = 'rgba(23,16,15,.72)'; g.fillRect(0, 0, S, H); spine(0); }); part(2 * W + S, S, () => { wood(S); spine(1); });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
 /** Today's jobs, on a screen of the training computer. */
 function planner(jobs: Job[]) {
   const w = 768, h = Math.round(w * BOARD.h / BOARD.w), [c, g] = canvas(w, h), step = (h - 84) / Math.max(1, jobs.length); g.fillStyle = '#eef3f4'; g.fillRect(0, 0, w, h); g.fillStyle = '#17392d'; g.fillRect(0, 0, w, 70); g.textBaseline = 'middle'; g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.fillText("Today's jobs", 24, 37);
@@ -231,7 +253,7 @@ void main(){
     #endif
   #endif
   #ifdef ART
-    vec4 t = texture2D(map, vU); if (t.a < .5) discard; c = t.rgb; /* Screens shine by themselves. */ if (SIGN < .5 || vU.x > .75 && vU.y > .109 && vU.y < .25 || vU.x > .25 && vU.x < .5 && vU.y > .5 && vU.y < .625 || vU.x > .25 && vU.x < .4375 && vU.y < .11) lit += (l.x + .055) * (lamps - lamp) * warm; lit = lit * .9 + .02; if (SIGN > .5 && vU.y < .75 && vU.y > .688 && vU.x > .25 && vU.x < .5 && c.r > .3 && c.g < .3) lit = vec3(2.2);
+    vec4 t = texture2D(map, vU); if (t.a < .5) discard; c = t.rgb; /* Screens shine by themselves. */ if (SIGN < .5 || SIGN < 1.5 && (vU.x > .75 && vU.y > .109 && vU.y < .25 || vU.x > .25 && vU.x < .5 && vU.y > .5 && vU.y < .625 || vU.x > .25 && vU.x < .4375 && vU.y < .11)) lit += (l.x + .055) * (lamps - lamp) * warm; lit = lit * .9 + .02; if (SIGN > .5 && SIGN < 1.5 && vU.y < .75 && vU.y > .688 && vU.x > .25 && vU.x < .5 && c.r > .3 && c.g < .3) lit = vec3(2.2);
   #endif
   #ifdef GLOW
     gl_FragColor = vec4(c * (vP.y > 2.5 ? mix(.02, boost, here) : boost), 1.);
@@ -292,7 +314,7 @@ export class LobbyMesh {
     { /* What has a lamp of its own. */ let at = 0; for (const [m, p] of b.parts) { for (const o of b.bright) for (const [k, a, e] of o.runs) if (k === m) for (let i = (at + a) * 3; i < (at + e) * 3; i += 3) l[i] = Math.max(l[i], o.least * 255); at += p.pos.length / 3; } }
     for (const [m, p] of b.parts) {
       const g = new THREE.BufferGeometry(), n = p.pos.length / 3; g.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(p.col, 3)); g.setAttribute('light', new THREE.BufferAttribute(l.slice(from * 3, (from + n) * 3), 3, true)); g.setIndex(p.idx); from += n; this.whole.set(m, g);
-      const q = new THREE.Mesh(g, this.material(m, m === 'board' ? planner(jobs) : m === 'radar' ? this.radar.texture : m === 'art' ? art() : null)); q.name = m; q.renderOrder = 9; if (!q.material.transparent) this.solid.push(q); this.root.add(q); this.trash.push(g); if (m !== 'tile' && m !== 'carpet' && m !== 'runner' && m !== 'glass' && m !== 'lino' && m !== 'vinyl') q.layers.enable(SHINE); if (m === 'tile') this.floor = q;
+      const q = new THREE.Mesh(g, this.material(m, m === 'board' ? planner(jobs) : m === 'radar' ? this.radar.texture : m === 'art' ? art() : m === 'cover' ? covers() : null)); q.name = m; q.renderOrder = 9; if (!q.material.transparent) this.solid.push(q); this.root.add(q); this.trash.push(g); if (m !== 'tile' && m !== 'carpet' && m !== 'runner' && m !== 'glass' && m !== 'lino' && m !== 'vinyl') q.layers.enable(SHINE); if (m === 'tile') this.floor = q;
     }
     this.split(b);
     this.ranges = [this.depth(FIRST, 0, 0.5), this.depth(FIRST + 2, 0.5, 1), this.depth(8, 0, 0.5, true), this.depth(11, 0, 1, true)]; this.root.add(...this.ranges); const here = (q: Leaf): Leaf => (q.fold ? { ...q, z: q.z + q.fold } : q); for (const q of [...INNER, ...Object.values(OUTER)]) this.leaf(here(q), b, l); for (const q of Object.values(OUTER)) this.gate(here(q)); if (panes) this.windows = this.opening(panes, THREE.FrontSide); this.pointers = this.hands(); this.flames = this.fire(); this.root.add(this.flames); const shelf = this.models(models); if (shelf) this.root.add(shelf); if (screens) { this.root.add(screens.root); for (const q of screens.solid) { q.renderOrder = 9; this.solid.push(q); } this.trash.push(screens); }
@@ -339,7 +361,7 @@ export class LobbyMesh {
   /** Show it to somebody inside, or through the windows and the doors in `open` to somebody outside, or not at all. */
   show(from: 'inside' | 'outside' | 'nowhere', open: readonly string[] = []) { this.root.visible = from !== 'nowhere'; this.outside = from === 'outside'; for (const q of this.ranges) q.visible = !this.outside; for (const q of this.solid) q.renderOrder = this.outside ? 9 : FIRST + 1; if (this.windows) this.windows.visible = this.outside; for (const [k, g] of this.gates) g.visible = this.outside && open.includes(k); }
   private material(m: Mat, map: THREE.Texture | null) {
-    const d = DETAIL[m], t = map ?? (d ? detail(m) : null), defines: Record<string, string | number> = {}; if (t) this.trash.push(t); if (d) defines.DETAIL = ''; if (map) { defines.ART = ''; defines.SIGN = m === 'art' ? '1.' : '0.'; } if (m === 'glow') defines.GLOW = ''; if (m === 'granite') defines.GRANITE = ''; if (m === 'glass') defines.GLASS = ''; if (m === 'hide') defines.HIDE = ''; if (m === 'paint') defines.PAINT = ''; if (m === 'amber') defines.AMBER = ''; if (m === 'mesh') defines.MESH = ''; if (m === 'wall') defines.WALL = ''; if (m === 'vinyl') defines.VINYL = ''; if (m === 'tile') defines.MIRROR = ''; const k = GLOSS[m]; if (k) defines.GLOSS = k.toFixed(2);
+    const d = DETAIL[m], t = map ?? (d ? detail(m) : null), defines: Record<string, string | number> = {}; if (t) this.trash.push(t); if (d) defines.DETAIL = ''; if (map) { defines.ART = ''; defines.SIGN = m === 'art' ? '1.' : m === 'cover' ? '2.' : '0.'; } if (m === 'glow') defines.GLOW = ''; if (m === 'granite') defines.GRANITE = ''; if (m === 'glass') defines.GLASS = ''; if (m === 'hide') defines.HIDE = ''; if (m === 'paint') defines.PAINT = ''; if (m === 'amber') defines.AMBER = ''; if (m === 'mesh') defines.MESH = ''; if (m === 'wall') defines.WALL = ''; if (m === 'vinyl') defines.VINYL = ''; if (m === 'tile') defines.MIRROR = ''; const k = GLOSS[m]; if (k) defines.GLOSS = k.toFixed(2);
     const q = new THREE.ShaderMaterial({ defines, vertexColors: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: { map: { value: t }, scale: { value: d?.[1] ?? 1 }, lamps: light.lamp, on: light.on, sky: light.sky, fire: light.fire, boost: light.boost, out0: light.out, sun: light.sun, winter: light.winter, eye: this.eye, shine: { value: this.target.texture }, mirror: this.mirrorAt, px: this.px }, transparent: m === 'glass' || m === 'mesh' || m === 'amber', depthWrite: m !== 'glass', side: m === 'leaf' || m === 'glass' || m === 'mesh' ? THREE.DoubleSide : THREE.FrontSide }); this.trash.push(q); return q;
   }
   /**

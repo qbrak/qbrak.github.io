@@ -14,6 +14,7 @@ import { survey } from '../../walk/place.ts';
 import { SITES } from '../../render/billings.ts';
 import { AIR } from '../../render/air.ts';
 import { Mouth, Temper, type Mood } from './dartin.ts';
+import { caller } from './danger.ts';
 import type { Cue, End, Line } from './lines.ts';
 import { Scold } from './running.ts';
 import { reading, Talk } from './talk.ts';
@@ -107,6 +108,9 @@ export class People {
     this.show(this.talk.now);
   }
   private inside = false;
+  /** Whoever is nearest shouts at a walker who comes close to a running engine. It does not wait for anybody to finish. */
+  caution(by: 'propeller' | 'intake', last: boolean) { this.sound.shout(); if (!this.talk.on) return; const e = this.scene.camera.position, d = (n: Name) => { const p = this.ramp.who(n)!.root; return p.visible ? Math.hypot(p.position.x - e.x, p.position.z - e.z) : Infinity; }; this.show(this.talk.say(caller(by, last, this.ramp.names.filter(n => d(n) < 45).sort((a, b) => d(a) - d(b))), 3)); }
+  /** Nobody says another word. */ silence() { this.talk.hush(); this.show(null); }
   /** Back on the tug. */ home() { this.scold.begin(); this.ramp.rolling = null; this.ramp.away = null; this.inside = false; this.talk.hush(); this.show(null); }
 
   /** The page where you meet everyone, one at a time. */

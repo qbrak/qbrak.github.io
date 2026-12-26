@@ -19,14 +19,14 @@ interface Dress {
   /** Fitted cloth over the windscreen and cabin. */ cloth?: string;
   /** Silver screens inside the windscreen. */ shades?: boolean; /** A cone off each wingtip. */ cones?: boolean;
 }
-export interface Parked extends Dress { type: string; paint: keyof typeof PAINTS; line: Line; /** Airport coordinates: x west, z north, under the main wheels. */ x: number; z: number; /** 0 points west. */ yaw: number; /** Here on some jobs only. */ sometimes?: boolean; /** Leaves only when a job needs its own place, not just the ground nearby. */ snug?: boolean }
+export interface Parked extends Dress { type: string; paint: keyof typeof PAINTS; line: Line; /** Airport coordinates: x west, z north, under the main wheels. */ x: number; z: number; /** 0 points west. */ yaw: number; /** Here on some jobs only. */ sometimes?: boolean; /** Leaves only when a job needs its own place, not just the ground nearby. */ snug?: boolean; /** While somebody walks about, it waits with its engines running: see `running` in walk/danger.ts. */ runs?: boolean }
 
 /** Holes of the two sizes of tie-down spot. */ const WIDE: P2 = [3.7, 7.2], NARROW: P2 = [2.74, 4.7];
 /** Everything parked. Move, add or take away planes here. */
 export const PARKED: Parked[] = [
   // The jet center's own King Air: white over dark green, with the J on its tail. On the first painted spot of the King Air line, right outside the line crew's window.
   { type: 'b350', paint: 'jacob', line: 'king', x: -30, z: 11, yaw: 0.05, snug: true },
-  { type: 'b350', paint: 'ink', line: 'king', x: -30, z: 30.5, yaw: 0.02, covers: true },
+  { type: 'b350', paint: 'ink', line: 'king', x: -30, z: 30.5, yaw: 0.02, runs: true },
   { type: 'c90', paint: 'ember', line: 'king', x: -30, z: 69.5, yaw: -0.03, covers: true, ropes: WIDE },
   { type: 'b350', paint: 'navy', line: 'king', x: -30, z: 89, yaw: 0.01, covers: true, shades: true, cones: true },
   { type: 'c172', paint: 'sky', line: 'small', x: 4, z: 62.6, yaw: 0.03, ropes: NARROW, covers: true },
@@ -39,6 +39,8 @@ export const PARKED: Parked[] = [
   { type: 'c208', paint: 'canyon', line: 'west', x: 100, z: -4, yaw: 0.05, covers: true },
   { type: 'pc12', paint: 'glacier', line: 'west', x: 98, z: 17, yaw: -0.02, covers: true },
   { type: 'c560', paint: 'harbor', line: 'west', x: 96, z: 40, yaw: 0.02, covers: true, cones: true },
+  // A charter on the open ramp. It makes room for any job that needs the place.
+  { type: 'b738', paint: 'dusk', line: 'west', x: 112, z: 80, yaw: 0.01, runs: true },
   // The visiting jet on the light concrete by the flight school, and the school's own row: six Archers and, at the north end, the Cessna.
   { type: 'c750', paint: 'ink', line: 'west', x: 186, z: 69.5, yaw: 0.02 },
   ...SCHOOL.z.map((z, i): Parked => ({ type: i < 6 ? 'p28a' : 'c172', paint: i < 6 ? 'archer' : 'school', line: 'school', x: SCHOOL.x, z, yaw: [0.02, -0.03, 0.01, 0.03, -0.01, 0.02, -0.02][i] })),

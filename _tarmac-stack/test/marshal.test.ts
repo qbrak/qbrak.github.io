@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { JOBS, grade } from '../src/marshal/levels.ts';
 import { perform, Reader, type Kind, type Phase } from '../src/marshal/signals.ts';
+import { lesson } from '../src/marshal/signs.ts';
 import { AIRCRAFT } from '../src/engine/index.ts';
 
 const show = (kind: Kind, phase: Phase, secs = 2.5) => { const r = new Reader(); let out = r.read(...perform('none', 0), 1 / 60, 'taxi').kind; for (let t = 0; t < 0.5; t += 1 / 60) r.read(...perform('ahead', t), 1 / 60, phase === 'arrive' ? 'arrive' : 'taxi'); for (let t = 0; t < secs; t += 1 / 60) out = r.read(...perform(kind, t), 1 / 60, phase).kind; return out; };
@@ -22,3 +23,5 @@ test('a little short of the anchors still gets tied, well short does not', () =>
   // What cannot be tied does not hold up the rest.
   const p = { x: -1.6 - s.wheelbase, z: 0, yaw: 0 }, w = new Secure(s, p, tieRopes(j, p), { x: s.noseOverhang + 6, z: -1, yaw: Math.PI }); expect(w.steps.some(q => q.short)).toBe(true); for (const q of w.steps) w.pick(q); for (let t = 0; t < 60 && !w.over; t += 1 / 30) w.update(1 / 30); expect(w.over).toBe(true);
 });
+test('the way each sign is shown to the player is the sign itself', () => { for (const [k, p] of [['gate', 'arrive'], ['ahead', 'taxi'], ['left', 'taxi'], ['right', 'taxi'], ['slow', 'taxi'], ['stop', 'taxi'], ['brakes', 'stopped'], ['cut', 'braked']] as [Kind, Phase][]) { const r = new Reader(); let got: Kind = 'none'; for (let t = 0; t < 1.6; t += 1 / 60) got = r.read(...lesson(k, t), 1 / 60, p).kind; expect(got, k).toBe(k); } });
+test('thumbs pushed straight up at an ordinary pace are a stop, not an emergency stop', () => { const r = new Reader(); let got: Kind = 'none'; for (let t = 0; t < 1.2; t += 1 / 60) { const v = t < 0.5 ? -0.3 : Math.min(1, -0.3 + (t - 0.5) * 4), h = { u: 0.05, v, on: true }; const k = r.read(h, { ...h }, 1 / 60, 'taxi').kind; if (/stop/.test(k)) got = k; expect(k).not.toBe('estop'); } expect(got).toBe('stop'); });

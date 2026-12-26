@@ -1,6 +1,7 @@
 import { BAY, bayCorners } from '../render/bay.ts';
 import { BACK_DOOR, EAST_WINDOW, LINE_DOOR, PORCH as FRONT, WINDOWS } from '../render/front.ts';
 import { Build, linear, type Hole, type V3 } from './build.ts';
+import { book } from './books.ts';
 import * as T from './things.ts';
 import { toy } from './toys.ts';
 
@@ -20,7 +21,7 @@ export const LINE = { x0: -30.1, x1: -24.32, /** Just past the corridor door: th
   /** The staff corridor: straight, a little askew, from `x1` to `x0`. North and south wall where they meet the lobby (`near`) and the line room (`far`). Where it sits is from the player's marks on a plan; its length is a guess. */
   HALL = { x0: -24.1, x1: E2 - 0.12, near: [-20.86, -19.66], far: [-20.5, -19.3], h: 2.6, door: [-20.35, -19.35, 0, 2.12] as Hole },
   /** South wall of the lobby between E2 and E, in line with that of the corridor: its z at both ends. */ SOUTH = [-20.87, -21.11],
-  /** Bar and training desk in the line room, from the player's drawing. */ BAR = { x0: -26.4, x1: -25.75, z0: -17.85, h: 1.06 }, DESK = { x0: -30.07, x1: -29.2, z0: -19.95, z1: -18.25 },
+  /** Bar and training desk in the line room, from the player's drawing. */ BAR = { x0: -26.4, x1: -25.75, z0: -17.85, h: 1.06 }, DESK = { x0: -30.07, x1: -29.2, z0: -19.95, z1: -18.25 }, /** The two books on the shelves under the bar, side by side with their covers to whoever comes in: the z of each, and the shelf they stand on. The player asked for these two, easy to spot. */ BOOKS = { x: -25.835, y: 0.59, z: [-16.23, -16.53] },
   /** The line manager's office, towards the shack. You go in from the lobby, through its south wall, next to the staff door. It has the first big window from the shack, where a photo at dusk shows a desk and papers on a wall, and runs on behind the plain metal wall, which has no window. `side` and `back` are its walls as the lobby sees them. */ OFFICE = { x0: -20.2, x1: -14.62, z0: -17.88, z1: N, h: 2.75, side: -14.5, back: -18.1, door: [-19.9, -19, 0, 2.1] as Hole },
   /** Coffee and ice: one rectangle, behind the map wall. */ KITCHEN = { x0: -16.95, x1: -11.25, z0: S1 - 3, z1: S1 - 0.2, h: 2.7, door: [-16.5, -14.55, 0, 2.12] as Hole }, /** Two flights side by side, with a landing at the ramp wall. The lower one is to the west and comes down facing the map wall. `head` is the end of the well upstairs. */ STAIRS = { x0: -13.25, x1: -10.65, wide: 1.23, run: 0.28, low: 9, high: 8, rise: 3.4 / 19, edge: N - 1.15, head: -19.4, top: 5.9 }, MX = { x0: -10.95, x1: -10, h: 2.1 }, PORCH = { x0: -11.42, x1: -8.15, z1: -13.05, h: 2.95 };
 /** Ground-floor windows to the ramp, the same as outside: from, to, panes. */
@@ -29,7 +30,7 @@ export const PORCH_WINDOW: [number, number] = FRONT.window;
 /** Light sources. `kind`: 0 warm downlight, 1 cool ceiling panel, 2 the fire. */
 export const LAMPS: { at: V3; kind: 0 | 1 | 2; power: number }[] = [
   ...[[-9.7, -17.2, 3.1], [-13.78, -16.6, 4.2], [-15.6, -19.1, 6.2], [-18.9, -19.5, 4], [-16.2, -20.6, 8.4], [-13.3, -20.4, 8.8]].map(([x, z, power]) => ({ at: [x, LOW - 0.02, z] as V3, kind: 0 as const, power })), { at: [-22.2, HALL.h - 0.02, -20.08] as V3, kind: 0 as const, power: 2.2 }, ...[-9, -6, -3, 0, 3, 6].flatMap(x => [-18.7, -20.9].map(z => ({ at: [x, LOW - 0.02, z] as V3, kind: 0 as const, power: 2.5 }))), ...[-1.5, 1.5, 4.5].map(x => ({ at: [x, LOW - 0.02, -16.3] as V3, kind: 0 as const, power: 2.2 })),
-  ...[-7.6, -6.7, -5.8, -4.9].map(x => ({ at: [x, 2.78, -17.1] as V3, kind: 0 as const, power: 1.3 })), ...[-6, 0, 5].map(x => ({ at: [x, HIGH - 0.02, -22.1] as V3, kind: 0 as const, power: 2.6 })), { at: [-9.78, 2.9, -14], kind: 0, power: 1.5 }, ...[[-16.2, S1 - 1.3], [-14.2, S1 - 1.7], [-12.5, S1 - 1.3]].map(([x, z]) => ({ at: [x, 2.68, z] as V3, kind: 0 as const, power: 4.2 })), { at: [-11.95, 5.88, -16.8], kind: 0, power: 3 }, ...[-16.7, -19.3].map(z => ({ at: [-27.3, 2.72, z] as V3, kind: 1 as const, power: 3.8 })), ...[-22.3, -24.8, -27.3].map(z => ({ at: [-27.7, 2.57, z] as V3, kind: 1 as const, power: 2.6 })), { at: [-16.2, 2.72, -16.5], kind: 1, power: 2 }, { at: [-18.8, 2.72, -16.4], kind: 1, power: 1.5 }, { at: [6.75, 0.62, -18.05], kind: 2, power: 1.5 },
+  ...[-7.6, -6.7, -5.8, -4.9].map(x => ({ at: [x, 2.78, -17.1] as V3, kind: 0 as const, power: 1.3 })), ...[-6, 0, 5].map(x => ({ at: [x, HIGH - 0.02, -22.1] as V3, kind: 0 as const, power: 2.6 })), { at: [-9.78, 2.9, -14], kind: 0, power: 1.5 }, ...[[-16.2, S1 - 1.3], [-14.2, S1 - 1.7], [-12.5, S1 - 1.3]].map(([x, z]) => ({ at: [x, 2.68, z] as V3, kind: 0 as const, power: 4.2 })), { at: [-11.95, 5.88, -16.8], kind: 0, power: 3 }, ...[-16.7, -19.3].map(z => ({ at: [-27.3, 2.72, z] as V3, kind: 1 as const, power: 3.8 })), ...[-22.3, -24.8, -27.3].map(z => ({ at: [-27.7, 2.57, z] as V3, kind: 1 as const, power: 2.6 })), { at: [-16.2, 2.72, -16.5], kind: 1, power: 2 }, { at: [-18.8, 2.72, -16.4], kind: 1, power: 1.5 }, /* Under the top of the bar, over the books. */ ...BOOKS.z.map(z => ({ at: [-25.86, 0.985, z] as V3, kind: 0 as const, power: 0.2 })), { at: [6.75, 0.62, -18.05], kind: 2, power: 1.5 },
 ];
 /** Openings that let daylight in: corner and two sides. */ export const DAY: { o: V3; u: V3; v: V3 }[] = [];
 
@@ -120,7 +121,7 @@ function shell(b: Build) {
   // Dark red steel: one beam across the room with a cable duct on it, one along the edge of the low ceiling, and rafters up in the open part.
   const beam = (x0: number, z0: number, x1: number, z1: number, lo: number, hi: number, skip: string) => b.box('plain', x0, lo, z0, x1, hi, z1, BURGUNDY, skip, 0.4); beam(-10.56, S1, -10.3, N, 2.6, LOW, 'YzZ'); beam(-10.62, S1, -10.24, N, 2.56, 2.61, 'zZ'); /* On the side the stairs are on, as in a photo. */ b.box('plain', -10.649, 2.90, S1, -10.56, 2.985, N, '#d9d2c0', 'zZX', 0.6);
   beam(STEP + 0.034, LIP - 0.24, W, LIP + 0.02, 2.62, LOW + 0.25, 'xX'); /* At the step in the ceiling it turns the corner and runs back to the wall, where the beam along that wall meets it. */ beam(STEP - 0.22, S1, STEP + 0.04, LIP + 0.017, 2.62, LOW + 0.25, 'z'); for (const x of [-7, -3.7, -0.5, 3, 6]) { b.box('plain', x - 0.1, HIGH - 0.42, S1, x + 0.1, HIGH, LIP - 0.02, BURGUNDY, 'YzZ', 0.6); b.box('plain', x - 0.09, LOW, LIP - 0.2, x + 0.09, HIGH - 0.4, LIP - 0.02, BURGUNDY, 'yYZ', 0.6); }
-  for (const l of LAMPS) if (l.kind === 0 && l.power !== 1.3) downlight(b, l.at); /* An air vent in the ceiling: slats in a frame. */ { const x0 = -10.12, x1 = -9.24, z0 = -21.93, z1 = -21.6, y = LOW - 0.022; b.flat('plain', [x0, LOW - 0.004, z0], [x1 - x0, 0, 0], [0, 0, z1 - z0], '#2f2c26', 1); for (const [a, c, e, f] of [[x0, x1, z0, z0 + 0.03], [x0, x1, z1 - 0.03, z1], [x0, x0 + 0.03, z0 + 0.03, z1 - 0.03], [x1 - 0.03, x1, z0 + 0.03, z1 - 0.03]]) b.box('plain', a, y, e, c, LOW, f, '#d2c8b0', 'Y', 1); for (let i = 0; i < 7; i++) { const q = z0 + 0.05 + i * 0.035; b.flat('plain', [x0 + 0.03, LOW - 0.02, q], [x1 - x0 - 0.06, 0, 0], [0, 0.012, 0.022], '#c4baa2', 1); } }
+  for (const l of LAMPS) if (l.kind === 0 && l.power !== 1.3 && l.at[1] > 2) downlight(b, l.at); /* An air vent in the ceiling: slats in a frame. */ { const x0 = -10.12, x1 = -9.24, z0 = -21.93, z1 = -21.6, y = LOW - 0.022; b.flat('plain', [x0, LOW - 0.004, z0], [x1 - x0, 0, 0], [0, 0, z1 - z0], '#2f2c26', 1); for (const [a, c, e, f] of [[x0, x1, z0, z0 + 0.03], [x0, x1, z1 - 0.03, z1], [x0, x0 + 0.03, z0 + 0.03, z1 - 0.03], [x1 - 0.03, x1, z0 + 0.03, z1 - 0.03]]) b.box('plain', a, y, e, c, LOW, f, '#d2c8b0', 'Y', 1); for (let i = 0; i < 7; i++) { const q = z0 + 0.05 + i * 0.035; b.flat('plain', [x0 + 0.03, LOW - 0.02, q], [x1 - x0 - 0.06, 0, 0], [0, 0.012, 0.022], '#c4baa2', 1); } }
   // Skirting.
   for (const [x0, x1, z, s] of [[E, KITCHEN.door[0], S1, 1], [KITCHEN.door[1], MX.x0 - 0.08, S1, 1], [MX.x1 + 0.08, W, S1, 1]] as const) b.box('plain', x0, 0.04, z, x1, 0.14, z + 0.015 * s, '#2b221b', 'yxXz', 1); for (const [z0, z1, x] of [[S1, -21.62, W], [-20.53, -19.15, W], [-16.95, N, W]] as const) b.box('plain', x - 0.015, 0.04, z0, x, 0.14, z1, '#2b221b', 'yXzZ', 1);
 }
@@ -521,6 +522,17 @@ function tub(b: Build, x: number, z: number, yaw: number, n: number) {
       b.rod('plain', [wx - c * 0.008, y, wz + e * 0.008], [wx + c * 0.008, y, wz - e * 0.008], 0.022, 0.022, BRASS, 14); b.rod('plain', [wx - c * 0.0135, y, wz + e * 0.0135], [wx + c * 0.0135, y, wz - e * 0.0135], 0.006, 0.006, OLD, 8); for (const k of [-1, 1]) b.at(wx + k * c * 0.0115, 0, wz - k * e * 0.0115, t, () => b.box('plain', -0.0015, y - 0.006, -0.02, 0.0015, F + 0.056, 0.006, OLD, 'y', 1)); b.at(fx, 0, fz, t, () => b.box('plain', -0.013, F + 0.0475, -0.009, 0.013, F + 0.0515, 0.018, OLD, '', 1)); }
   }); BLOCKS.push({ x, z, r: 0.36 });
 }
+/** The shelves under the bar, open to the west: three bays of two, the two books in the middle one, and a small lamp over them. The rest stays empty. */
+function shelves(b: Build, x0: number, x1: number, z0: number, z1: number, top: number) {
+  const DARK = '#5d4632', PALE = '#8a6644', t = 0.03, back = x0 + 0.02, low = 0.165, wide = (z1 - z0 - t) / 3;
+  b.box('wood', x0, 0.14, z0, back, top, z1, DARK, 'yYzZX', 0.35); b.box('wood', x0, 0.14, z0, x1, top, z0 + t, DARK, 'xyYZ', 0.35); b.box('wood', back, 0.14, z0 + t, x1, low, z1, PALE, 'xyzZ', 0.12);
+  for (let i = 0; i < 3; i++) {
+    const a = z0 + t + i * wide, e = a + wide - t; b.flat('wood', [back, low, e], [0, 0, a - e], [0, top - low, 0], PALE, 0.1); b.flat('wood', [back, low, a], [x1 - back, 0, 0], [0, top - low, 0], PALE, 0.12);
+    b.box('wood', back, low, e, x1, top, e + t, PALE, 'xyYZ', 0.12); b.box('wood', back, BOOKS.y - 0.025, a, x1 - 0.012, BOOKS.y, e, PALE, 'xzZ', 0.1); b.box('wood', x1 - 0.022, top - 0.045, a, x1 - 0.004, top, e, DARK, 'YzZ', 0.3);
+  }
+  const m = (BOOKS.z[0] + BOOKS.z[1]) / 2; b.own(0.9, () => b.box('plain', x1 - 0.075, top - 0.022, m - 0.3, x1 - 0.045, top, m + 0.3, '#e8e2d2', 'Y', 1));
+  BOOKS.z.forEach((z, i) => b.at(BOOKS.x, BOOKS.y, z, Math.PI / 2, () => book(b, i)));
+}
 /** Where the linemen sit. The bar, the chairs, the training desk and the door are from the player's drawing. The small things are invented. */
 function line(b: Build) {
   const { x0, x1, z0, z1, h } = LINE, wall = '#b9bcae', mid = (x0 + x1) / 2; b.flat('vinyl', [x0, 0.04, z1], [x1 - x0, 0, 0], [0, 0, z0 - z1], '#a9a596', 0.25); b.flat('ceiling', [x0, h, z0], [x1 - x0, 0, 0], [0, 0, z1 - z0], '#d9d9d0', 0.45);
@@ -531,9 +543,9 @@ function line(b: Build) {
   for (const l of LAMPS) if (l.kind === 1) { const [x, y, z] = l.at; b.box('plain', x - 0.62, y - 0.02, z - 0.32, x + 0.62, y + 0.03, z + 0.32, '#e6e6e0', 'yY', 1); b.flat('glow', [x - 0.58, y - 0.015, z - 0.28], [1.16, 0, 0], [0, 0, 0.56], '#eaf2ff', 1); } b.box('plain', BAR.x1, 0.042, -16, -24.52, 0.055, z1 - 0.02, '#26282a', 'y', 0.5);
   b.flat('art', [-25.145 + 0.32, 0.062, -15.5 - 0.32 + 0.02], [-0.64, 0, 0], [0, 0, 0.64], '#ffffff', 0.3, ART.rug);
   lockers(b);
-  // The bar: panels toward the door, room for knees on the window side, a thick top with a rounded edge. Nothing stands on it: the player wants it empty.
-  { const { x0: a, x1: c, z0: q, h: top } = BAR, r = 0.025, f = a + 0.26, WOOD = '#8a5a34'; b.box('wood', f, 0.14, q + 0.04, c - 0.03, top - 2 * r, z1, '#5d4632', 'yYZ', 0.35); b.box('plain', f + 0.04, 0.04, q + 0.08, c - 0.07, 0.14, z1, '#1d1b19', 'yYZ', 0.5);
-    for (let i = 0; i < 4; i++) { const z = q + 0.12 + i * 0.69; b.box('wood', c - 0.03, 0.24, z, c - 0.018, top - 0.14, z + 0.6, '#7a5a3e', 'x', 0.4); b.box('wood', f - 0.012, 0.24, z, f, top - 0.14, z + 0.6, '#7a5a3e', 'X', 0.4); }
+  // The bar: open shelves toward the door, as behind the counter of a real bar, panels and room for knees on the window side, a thick top with a rounded edge. Nothing stands on it: the player wants it empty.
+  { const { x0: a, x1: c, z0: q, h: top } = BAR, r = 0.025, f = a + 0.26, WOOD = '#8a5a34'; shelves(b, f, c - 0.03, q + 0.04, z1, top - 2 * r); b.box('plain', f + 0.04, 0.04, q + 0.08, c - 0.07, 0.14, z1, '#1d1b19', 'yYZ', 0.5);
+    for (let i = 0; i < 4; i++) { const z = q + 0.12 + i * 0.69; b.box('wood', f - 0.012, 0.24, z, f, top - 0.14, z + 0.6, '#7a5a3e', 'X', 0.4); }
     b.nose('wood', [[a + r, z1, -1, 0], [a + r, q + r, -1, 0], [a + r, q + r, -0.7071, -0.7071], [a + r, q + r, 0, -1], [c - r, q + r, 0, -1], [c - r, q + r, 0.7071, -0.7071], [c - r, q + r, 1, 0], [c - r, z1, 1, 0]], top - r, r, WOOD); b.flat('wood', [a + r, top, z1], [c - a - 2 * r, 0, 0], [0, 0, q + r - z1], WOOD, 0.3); b.flat('wood', [a + r, top - 2 * r, q + r], [c - a - 2 * r, 0, 0], [0, 0, z1 - q - r], WOOD, 0.4);
     for (const z of [q + 0.35, -16.3, z1 - 0.35]) b.rod('plain', [f, 0.24, z], [f - 0.11, 0.24, z], 0.012, 0.012, STEEL, 6); b.rod('plain', [f - 0.11, 0.24, q + 0.1], [f - 0.11, 0.24, z1 - 0.02], 0.02, 0.02, STEEL, 8); solid(a + 0.06, q, c, z1);
   }

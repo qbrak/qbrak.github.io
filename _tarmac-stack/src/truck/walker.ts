@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { driverAsset, type RigBone } from '../render/driver-asset.ts';
 
 /**
- * From the fuel truck prototype. The tug driver on his feet: same baked person, standing. Origin on the ground between his feet, faces +X, metres.
+ * Whoever services an airplane on foot, at the fuel truck and at the lavatory cart: the tug driver on his feet, the same baked person, standing. Origin on the ground between his feet, faces +X, metres.
  * Call `loadDriver()` once first. Move `root` yourself, then call `update` with the speed it moves at.
  * A foot on the ground is pinned to the world, so it stays put however the root moves or turns.
  */
@@ -104,7 +104,8 @@ export class Walker {
   private time = Math.random() * 40; private phase = 0; private slip = 0; private v = 0; private moving = false; private fresh = true; private ahead = 0; private hip = HIP; private w = { nozzle: 0, clip: 0, reach: 0, crouch: 0 };
   private glance = { next: 1, yaw: 0, pitch: 0 }; private head = { yaw: 0, pitch: 0 }; private blink = { next: 2, t: 9 };
 
-  constructor() {
+  /** `dyes` gives this one skin and clothes of his own, which can turn blue. */
+  constructor(private readonly dyes = false) {
     const k = (this.k = kit ??= makeKit());
     k.rig.forEach((r, i) => { const b = new THREE.Bone(), h = V(...r.head); b.name = r.name; this.ids.set(r.name, i); this.rest.push(h); this.wp.push(h.clone()); this.wq.push(Q()); this.bones.push(b); if (r.parent < 0) this.root.add(b); else { b.position.copy(h).sub(this.rest[r.parent]); this.bones[r.parent].add(b); } });
     this.skel = new THREE.Skeleton(this.bones, this.rest.map(h => new THREE.Matrix4().makeTranslation(-h.x, -h.y, -h.z))); const I = new THREE.Matrix4();
@@ -112,11 +113,11 @@ export class Walker {
     const p = new THREE.Mesh(k.phones, k.phonesMat); p.name = 'walker-phones'; p.receiveShadow = true; this.bones[this.i('head')].add(p);
     const h = (n: string) => this.rest[this.i(n)].clone(); this.hands = { L: new Hand('L', h), R: new Hand('R', h) }; this.update(0, 0, 'none', 'none');
   }
-  /** Skin, clothes and vest are copies, because they can turn blue. */ private dyed: { m: THREE.MeshStandardMaterial; was: THREE.Color }[] = [];
+  private dyed: { m: THREE.MeshStandardMaterial; was: THREE.Color }[] = [];
   private own(name: string, m: THREE.Material) {
-    if (!/skin|clothes|vest/.test(name)) return m; const c = m.clone() as THREE.MeshStandardMaterial; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; this.dyed.push({ m: c, was: c.color.clone() }); return c;
+    if (!this.dyes || !/skin|clothes|vest/.test(name)) return m; const c = m.clone() as THREE.MeshStandardMaterial; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; this.dyed.push({ m: c, was: c.color.clone() }); return c;
   }
-  /** How much of him is blue, 0 to 1. */
+  /** How much of him is blue, 0 to 1. Only for one made with `dyes`. */
   dye(k: number) { for (const d of this.dyed) { d.m.color.copy(d.was).lerp(BLUE, Math.min(0.85, k)); d.m.emissive.copy(BLUE); d.m.emissiveIntensity = Math.min(0.3, k * 0.32); } }
   /** World position of the right palm. */
   hand(out: V3) { const h = this.hands.R; this.root.updateWorldMatrix(true, false); return out.copy(h.palm).applyQuaternion(h.rot).add(this.wp[this.i('handR')]).applyMatrix4(this.root.matrixWorld); }
