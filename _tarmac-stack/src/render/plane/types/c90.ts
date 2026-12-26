@@ -14,7 +14,7 @@ export const c90: Look = {
   doors: [{ d: 6.35, y: 1.86, w: 0.68, h: 1.26, side: -1, round: 0.1 }, { d: 1.36, y: 1.62, w: 0.62, h: 0.34, round: 0.05 }], seams: [0.57, 2.1, 3.8, 5.95, 7.0, 8.2, 9.4],
   nose: { type: 'fork', rake: 0.1, brace: 'aft', bay: [0.46, 1.9, 0.34], doors: [{ from: 0.55, to: 1.9, drop: 0.23, taper: 0.72, lean: 6 }], lights: { n: 1, y: 0.97, r: 0.06 }, links: 'forward' },
   main: { top: [0.02, 1.2, 1.945], trail: 0, brace: [0.7, 1.12, 1.945], flaps: { from: 0.75, to: -0.35, y: 1.0, half: 0.3, drop: 0.24, lean: 4 } },
-  prop: { feathered: true, chord: 0.085, belly: 0.55, tip: 0.78, color: '#24272b', tips: '#f2f2ec', bands: [[0.86, 0.885], [0.91, 0.935]], spinner: [0.2, 0.5], pointed: true, park: 10 },
+  prop: { feathered: true, chord: 0.085, belly: 0.55, tip: 0.78, color: '#24272b', tips: '#f2f2ec', bands: [[0.86, 0.885], [0.91, 0.935]], spinner: [0.2, 0.5], pointed: true },
   nacelle: [[2.12, -0.21, 0.21, 0.46, 0, 2.1], [2.0, -0.26, 0.24, 0.55, -0.01, 2.2], [1.86, -0.43, 0.28, 0.64, -0.05, 2.4], [1.6, -0.52, 0.31, 0.7, -0.08, 2.6], [1.1, -0.56, 0.32, 0.72, -0.1, 2.7], [0.4, -0.59, 0.27, 0.72, -0.12, 2.8], [-0.3, -0.59, 0.16, 0.7, -0.15, 2.8], [-1.1, -0.56, -0.05, 0.62, -0.25, 2.6], [-1.7, -0.5, -0.26, 0.42, -0.38, 2.3], [-2.15, -0.43, -0.39, 0.08, -0.41]], nacelleTop: { color: '#8f1f2b', y: [-0.1, 0.05], line: '#b9a27a' },
   edges: { wing: 'boot', tail: 'boot', depth: 0.05 }, dorsal: { from: 7.0, up: 0.17, ease: 1.3 }, flaps: { u: 0.74, cuts: [0.42] },
   details: { roof: [4.6, 6.2], belly: [5.9, 7.4], gps: [3.9], beacon: { fin: true, belly: 5 }, pitot: [[0.75, 1.24]], caps: [0.36, 0.72], wipers: [[2.17, 0.12], [2.55, 0.32]] },

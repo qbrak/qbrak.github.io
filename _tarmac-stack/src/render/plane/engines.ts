@@ -8,7 +8,7 @@ export interface Prop {
   /** Width at the tip as a share of the widest part. Small is a pointed tip. */ tip?: number;
   /** Backward curve of the tip, as a share of the diameter. */ sweep?: number;
   color?: string; tips?: string; /** Bands of the tip colour round each blade, as [from, to] shares of its length, instead of a painted tip. */ bands?: [number, number][]; /** Spinner radius and length. */ spinner?: [r: number, length: number]; spinnerColor?: string; /** Long conical spinner instead of a rounded one. */ pointed?: boolean;
-  /** First blade's angle from straight up, in degrees. */ park?: number; /** Blades turned edge-on to the wind, as free-turbine engines leave them. */ feathered?: boolean;
+  /** First blade's angle from straight up, in degrees. The engine's `held` goes before it. */ park?: number; /** Blades turned edge-on to the wind, as free-turbine engines leave them. */ feathered?: boolean;
 }
 /** Nacelle stations, back to front or front to back: metres forward of the engine's centre, then bottom, top and width about that centre, as for a fuselage. */
 export type NacelleStation = Station;
@@ -31,7 +31,7 @@ export function propeller(s: AircraftSpec, p: Prop) {
   const cut = rings[k].map((q, i) => q.clone().lerp(rings[k - 1][i], 0.25)), main = loft([...rings.slice(0, k), cut], 'none'), end = loft([cut, ...rings.slice(k)], 'last'), n = e.blades ?? 3;
   /* A blade from one share of its length to another. */ const part = (a: number, b: number) => { const at = (t: number) => { const i = Math.min(k, Math.floor(t * (k + 1))), u = t * (k + 1) - i; return rings[i].map((q, j) => q.clone().lerp(rings[i + 1][j], u)); }, l = [at(a)]; for (let i = 1; i <= k; i++) if (i / (k + 1) > a + 1e-4 && i / (k + 1) < b - 1e-4) l.push(rings[i]); return loft([...l, b >= 1 ? rings[k + 1] : at(b)], b >= 1 ? 'last' : 'none'); };
   const cuts = [0, ...(p.bands ?? []).flat(), 1], pieces = p.bands ? cuts.slice(1).map((b, i) => [part(cuts[i], b), i % 2 ? tips : col] as const) : [[main, col], [end, tips]] as const;
-  for (let i = 0; i < n; i++) { const h = new THREE.Group(); for (const [g, m] of pieces) h.add(mesh(g, m)); h.rotation.x = (i / n) * Math.PI * 2 + (p.park ?? 17) * Math.PI / 180; g.add(h); }
+  for (let i = 0; i < n; i++) { const h = new THREE.Group(); for (const [g, m] of pieces) h.add(mesh(g, m)); h.rotation.x = (i / n) * Math.PI * 2 + (e.held ?? p.park ?? 17) * Math.PI / 180; g.add(h); }
   // Ogive spinner, open ends towards the cowling.
   const pts: Curve = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push([sl * 0.8 - sl * t, Math.max(0.001, sr * (p.pointed ? 1 - (1 - t) ** 1.75 : Math.sin(Math.acos(Math.max(0, 1 - t) ** 1.25)) ** 0.9))]); }
   const spin = mesh(lathe(pts, 28), p.spinnerColor ? paint(p.spinnerColor, 0.3, 0.1) : polish), back = mesh(lathe([[-sl * 0.2, sr], [-sl * 0.2, 0.001]], 28), dark); const q = new THREE.Group(); q.add(spin, back); if (e.pusher) q.rotation.y = Math.PI; g.add(q);

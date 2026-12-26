@@ -1,3 +1,4 @@
+import { Tracks } from '../src/snow/tracks.ts';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error The project carries no types for Node.
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -49,7 +50,7 @@ describe('people', () => {
     // Never a lunge, not even with the first steps.
     for (const v of [1.3, 1.9, 2.7]) for (const o of stroll(v, 9, 1 / 60, 6)) { const [a, b] = o.feet; if (!a.air && !b.air) expect(Math.abs(a.x - b.x), `${v} ${o.t}`).toBeLessThan(1); }
   });
-  it('leaves its prints where the shoes are', () => { const seen: number[][] = [], dig = { layer: { print: (...a: number[]) => seen.push(a), settle() {} }, steps: new Map() }, tread = (steps: number, x: number) => SnowGame.prototype.tread.call(dig as unknown as SnowGame, 0.1, [{ key: 'lou0', x, z: 2, yaw: 0.5, steps }]); tread(4, 1); tread(4, 1); expect(seen).toEqual([]); tread(5, 1.7); tread(5, 1.7); expect(seen).toEqual([[1.7, 2, 0.5]]); });
+  it('leaves its prints where the shoes are', () => { const seen: number[][] = [], dig = { layer: { print: (...a: number[]) => seen.push(a), settle() {} }, steps: new Tracks() }, tread = (steps: number, x: number) => SnowGame.prototype.tread.call(dig as unknown as SnowGame, 0.1, [{ key: 'lou0', x, z: 2, yaw: 0.5, steps }]); tread(4, 1); tread(4, 1); expect(seen).toEqual([]); tread(5, 1.7); tread(5, 1.7); expect(seen).toEqual([[1.7, 2, 0.5]]); });
   it('keeps every line short, in plain characters, and never said twice in the script', () => {
     const seen = new Set<string>(); for (const q of all()) { expect(CAST[q.who]).toBeTruthy(); expect(q.text.length, q.text).toBeLessThanOrEqual(108); expect(q.text).toMatch(/^[\x20-\x7e]+$/); expect(seen.has(q.text), q.text).toBe(false); seen.add(q.text); if (q.mood) expect(FEELINGS[q.mood]).toBeTruthy(); if (q.act) expect(POSES[q.act]).toBeTruthy(); } expect(seen.size).toBeGreaterThan(130);
   });

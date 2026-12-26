@@ -1,6 +1,6 @@
 import type { TowWorld } from '../engine/world.ts';
 import type { Surface, TugSpec } from '../engine/specs.ts';
-import { footing, type Edge, type Kind, type SnowLayer } from './layer.ts';
+import { footing, type Edge, type Kind, type SnowLayer, type Tread } from './layer.ts';
 
 /** The big yellow snow plow: a wheel loader that bends in the middle, with a box blade on its arms. A made-up machine; all figures are estimates. */
 export const LOADER: TugSpec = {
@@ -22,7 +22,7 @@ export const BELLY = { /** Gap under the hull, metres. */ gap: 0.2, /** Pressure
   /** Tyres only pull on loose snow while they slip, so the pull costs speed: newtons for each metre of depth beyond the first few centimetres, and each m/s. */ slip: 60000, thin: 0.06,
   /** What the hull shoves along instead of passing over: it gathers over so many metres, up to so many newtons for each metre of depth above the gap, never more than `heaped`. It is harder to move faster. */ gather: 8, jam: 100000, heaped: 14000 };
 export class SnowRamp {
-  readonly surface: Surface; private spot: Surface = { id: 'snow', name: 'Snow', mu: 0.8, rolling: 0.012, slide: 1 }; private foot = footing(); private was = new Map<string, { x: number; z: number }>();
+  readonly surface: Surface; private spot: Surface = { id: 'snow', name: 'Snow', mu: 0.8, rolling: 0.012, slide: 1 }; private foot = footing(); private was = new Map<string, { x: number; z: number; far: number }>();
   /** Seconds of a wheel spinning, and what most of the tug stands on, for sounds and hints. */ spin = 0; under: Kind = 'bare'; deep = 0; /** Metres of snow that fell since the job began. The tyres do not feel it, so that a slow driver never ends up with snow too deep for the tug. */ fresh = 0;
   /** `sheltered` says where no snow lies, as in a hangar. */
   constructor(readonly world: TowWorld, readonly layer: SnowLayer) {
@@ -51,14 +51,14 @@ export class SnowRamp {
   }
   /** Once a frame, after the world has moved. */
   step(dt: number) {
-    if (dt <= 0) return; const w = this.world, L = this.layer, t = w.tug; if (t.spec.id === LOADER.id) this.hang = this.bow = 0; else this.wallow(); let ice = 0, soft = 0, pack = 0, deep = 0, spun = 0;
-    const roll = (key: string, x: number, z: number, wide: number, load: number, slip: number) => { const p = this.was.get(key); if (!p) { this.was.set(key, { x, z }); return; } const far = Math.hypot(x - p.x, z - p.z); if (far > 1.5) { p.x = x; p.z = z; return; } if (far < 0.03 && slip < 0.2) return; L.press(p.x, p.z, x, z, wide, load, slip, dt); p.x = x; p.z = z; };
+    if (dt <= 0) return; const w = this.world, L = this.layer, t = w.tug; L.follow(t.body.pos.x, t.body.pos.z); if (t.spec.id === LOADER.id) this.hang = this.bow = 0; else this.wallow(); let ice = 0, soft = 0, pack = 0, deep = 0, spun = 0;
+    const roll = (key: string, x: number, z: number, wide: number, load: number, slip: number, tread: Tread) => { const p = this.was.get(key); if (!p) { this.was.set(key, { x, z, far: 0 }); return; } const far = Math.hypot(x - p.x, z - p.z); if (far > 1.5) { p.x = x; p.z = z; return; } if (far < 0.03 && slip < 0.2) return; L.press(p.x, p.z, x, z, wide, load, slip, dt, tread, p.far); p.x = x; p.z = z; p.far += far; };
     const wide = t.spec.id === LOADER.id ? 0.58 : t.spec.wheelR * 0.62 + 0.04, v = t.forwardSpeed;
     t.wheels.forEach((q, i) => { const p = t.body.world(q.at); L.read(p.x, p.z, this.foot); const f = this.foot; if (f.kind === 'ice') ice++; else if (f.kind === 'powder') soft++; else if (f.kind === 'pack') pack++; deep += f.depth / 4;
       // The physics has no spinning wheels, only a limit to the pull. What the pedal asks for beyond that is the spin.
-      const slide = q.slip > 0.98 ? Math.abs(t.body.velAt(p).x * Math.sin(t.body.yaw + q.steer) + t.body.velAt(p).z * Math.cos(t.body.yaw + q.steer)) + (Math.abs(t.throttle) > 0.1 && t.brake < 0.05 ? Math.max(0, Math.abs(t.throttle) * t.gearSpeed * 1.2 + 0.5 - Math.abs(v)) : Math.abs(v)) : 0; spun = Math.max(spun, slide); roll(`t${i}`, p.x, p.z, wide, q.load, slide); });
+      const slide = q.slip > 0.98 ? Math.abs(t.body.velAt(p).x * Math.sin(t.body.yaw + q.steer) + t.body.velAt(p).z * Math.cos(t.body.yaw + q.steer)) + (Math.abs(t.throttle) > 0.1 && t.brake < 0.05 ? Math.max(0, Math.abs(t.throttle) * t.gearSpeed * 1.2 + 0.5 - Math.abs(v)) : Math.abs(v)) : 0; spun = Math.max(spun, slide); roll(`t${i}`, p.x, p.z, wide, q.load, slide, t.spec.id === LOADER.id ? 'bars' : 'blocks'); });
     this.spin = spun; this.deep = deep; this.soft = Math.max(0, deep - this.fresh); this.under = ice >= 2 ? 'ice' : soft >= 2 ? 'powder' : pack + ice + soft >= 2 ? 'pack' : 'bare';
-    for (const a of w.aircraft) { if (a.speed < 0.01) continue; for (const [i, q] of [a.nose, ...a.mains].entries()) { const p = a.body.world(q.at); roll(`${a.id}${i}`, p.x, p.z, a.spec.gear.mainR * 0.45, q.load, 0); } }
+    for (const a of w.aircraft) { if (a.speed < 0.01) continue; for (const [i, q] of [a.nose, ...a.mains].entries()) { const p = a.body.world(q.at); roll(`${a.id}${i}`, p.x, p.z, a.spec.gear.mainR * 0.45, q.load, 0, 'grooves'); } }
     L.settle();
   }
   /** The vehicle was swapped or moved by hand: draw no line from where it was. */ lift() { this.was.clear(); }

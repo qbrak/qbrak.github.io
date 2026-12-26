@@ -24,7 +24,8 @@ export class Trouble<S> {
   forget() { this.run.snap = null; this.write(); }
   private keep() { if (this.showing) return; const n = this.hooks?.snapshot(); if (n) this.run.snap = n; if (performance.now() - this.t0 > 120e3) this.run.falls = 0; this.write(); }
   private leave(gone: boolean) { this.run.open = !gone; if (gone) this.keep(); this.write(); }
-  private write() { this.run.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(this.run)); } catch { /* no storage */ } }
+  /** Save nothing more: the page is about to load afresh. */ hush() { this.quiet = true; } private quiet = false;
+  private write() { if (this.quiet) return; this.run.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(this.run)); } catch { /* no storage */ } }
 
   /** `broken`: the game loop itself failed, so go back to the last good moment. `reload`: only a fresh page will do. */
   caught(what: string, err: unknown, { broken = false, reload = false } = {}) {

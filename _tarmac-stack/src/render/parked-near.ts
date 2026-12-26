@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { panels, propX, type Aircraft, type AircraftSpec } from '../engine/index.ts';
+import { panels, type Aircraft, type AircraftSpec } from '../engine/index.ts';
 import { AircraftMesh, type Coat } from './aircraft-mesh.ts';
 import { openings } from './exhausts.ts';
 import { dress } from './gfx/finish.ts';
@@ -7,6 +7,7 @@ import { onQuality } from './gfx/quality.ts';
 import { lean } from './lean.ts';
 import { Kit, Hull, PAINTS, RED, REGISTRATION, REG_AT, dressing, emblem, paintBody, paintEmblem, paintFin, specOf, streamer, type Parked, type ParkedPlanes, type Scheme } from './parked-planes.ts';
 import { paint } from './plane/parts.ts';
+import { straps } from './plane/strap.ts';
 import type { Look } from './plane/looks.ts';
 import { LOOKS } from './plane/types/index.ts';
 import { settle } from './sky.ts';
@@ -38,13 +39,7 @@ function covers(k: Kit, s: AircraftSpec) {
     else { k.turned(o.at, [[0.05, 0.02], [0.045, o.w * 0.4], [0.03, o.w * 0.5], [-0.02, o.w * 0.5]], RED, 18, o.h / o.w); streamer(k, o.at.clone().add(new THREE.Vector3(0.06, -o.h * 0.2, o.w * 0.2)), 0.4); }
   }
   if (e.z && !e.prop) for (const side of [-1, 1]) { const at = new THREE.Vector3(e.x, e.y, side * e.z), l = e.length / 2, r = e.r; k.turned(at, [[l + 0.05, 0.02], [l + 0.045, r * 0.75], [l + 0.01, r * 0.9], [l - 0.06, r * 0.93]], RED, 24); k.turned(at, [[-l * 0.8, r * 0.6], [-l * 1.17, r * 0.56], [-l * 1.2, 0.02]], RED, 20); streamer(k, new THREE.Vector3(at.x + l + 0.07, at.y - r * 0.3, at.z), 0.55); streamer(k, new THREE.Vector3(at.x - l * 1.22, at.y - r * 0.2, at.z), 0.5); }
-  if (!e.prop || s.group === 'Pistons') return; const n = e.blades ?? 3, R = e.prop / 2, park = (LOOKS[s.id].prop?.park ?? 17) * Math.PI / 180;
-  for (const side of e.z ? [-1, 1] : [1]) {
-    // The blade that hangs lowest towards the pipe.
-    const hub = new THREE.Vector3(propX(s), e.y, side * e.z), pipe = holes.filter(o => o.pipe && o.side === side).sort((a, b) => b.at.z * side - a.at.z * side)[0]; if (!pipe) continue;
-    const tip = (i: number, t: number) => { const a = park + i / n * Math.PI * 2; return hub.clone().add(new THREE.Vector3(0, Math.cos(a) * R * t, Math.sin(a) * R * t)); }, low = Array.from({ length: n }, (_, i) => i).sort((a, b) => tip(a, 1).distanceTo(pipe.at) + tip(a, 1).y - tip(b, 1).distanceTo(pipe.at) - tip(b, 1).y)[0];
-    k.rod(tip(low, 0.5), tip(low, 0.66), Math.max(0.09, R * 0.075), RED, 10); k.rod(tip(low, 0.6), pipe.at, 0.018, RED, 5);
-  }
+  for (const q of straps(s, LOOKS[s.id].prop?.park)) { k.rod(...q.sleeve, q.r, RED, 10); k.rod(...q.rope, 0.018, RED, 5); }
 }
 /** Geometry in a kit, as one mesh. */
 function meshOf(k: Kit, mat: THREE.Material) {

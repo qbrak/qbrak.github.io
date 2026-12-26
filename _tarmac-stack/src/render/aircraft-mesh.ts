@@ -9,6 +9,7 @@ import { cabinGlass, wellPaint } from './plane/inside.ts';
 import { mainGear, mainWells, noseGear, wheel, type Wheel } from './plane/gear.ts';
 import { details } from './plane/details.ts';
 import { fanFace, nacelle, nacelleBand, nacelleWell, propeller, turbofan } from './plane/engines.ts';
+import { strapMeshes } from './plane/strap.ts';
 import type { Look } from './plane/looks.ts';
 import { LOOKS } from './plane/types/index.ts';
 import { buildHornet, CANOPY_OPEN } from './hornet-mesh.ts';
@@ -109,7 +110,7 @@ export class AircraftMesh {
     for (const d of look.doors ?? []) frame.add(door(skin, d, line), handle(skin, d));
     if (look.louvres) frame.add(louvres(skin, look.louvres));
     yield; this.flying(frame, s, look, skin, white); yield; this.engines(frame, s, look, white); yield; this.tailEngine(frame, s, white);
-    addExhausts(frame, s, s.engines.z && look.nacelleColor ? paint(look.nacelleColor) : white); this.lights(frame, s);
+    addExhausts(frame, s, s.engines.z && look.nacelleColor ? paint(look.nacelleColor) : white); /* The planes of the parked rows have no id, and bring a strap with their covers. */ if (this.a.id && !this.a.live && !this.a.served && s.engines.held !== undefined) frame.add(strapMeshes(s)); this.lights(frame, s);
     for (const f of look.fairings ?? []) for (const k of f.both ? [1, -1] : [1]) { const q = blob(V(noseX(s) - f.at[0], f.at[1], f.at[2] * k), ...f.size, paint(f.color ?? look.base), f.seg ?? (f.square ? 28 : 20), f.square); q.rotation.z = rad(f.tilt ?? 0); frame.add(q); }
     yield; frame.add(details(s, skin, look.details ?? {}, look.panes[0])); yield; this.gear(s, look, skin); { const w = mainWells(s, look.main ?? {}, skin); if (w) this.root.add(w); }
     if (look.main?.flaps && look.nacelle && s.engines.z) { const q = look.main.flaps, e = s.engines, [a, b] = [Math.min(q.from, q.to), Math.max(q.from, q.to)], mat = wellPaint(a, b, e.z - q.half, e.z + q.half, q.y + 0.45); for (const k of [1, -1]) this.root.add(nacelleWell(look.nacelle, a - e.x, b - e.x, q.half * 0.94, V(e.x, e.y, k * e.z), mat)); }

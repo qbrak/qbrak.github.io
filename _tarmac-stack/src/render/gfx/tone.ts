@@ -20,6 +20,17 @@ THREE.ShaderChunk.opaque_fragment = 'if (!(dot(outgoingLight, vec3(1.)) < 6e4)) 
 /** Smooth wet paint throws the sun, or the ramp lamps at night, back so hard that the glow round it hid the aircraft. The glint keeps its shape and its place, and stops at a brightness that suits the light it comes from. */
 THREE.ShaderChunk.lights_fragment_end += /* glsl */`
 #if NUM_DIR_LIGHTS > 0
-{ vec3 glare = reflectedLight.directSpecular; float most = clamp(max(directionalLights[0].color.r, directionalLights[0].color.b) * .45, .3, 1.6); reflectedLight.directSpecular = glare / (1. + max(glare.r, max(glare.g, glare.b)) / most); }
+{ vec3 glare = reflectedLight.directSpecular; float most = clamp(max(directionalLights[0].color.r, directionalLights[0].color.b) * .45, .2, 1.6); reflectedLight.directSpecular = glare / (1. + max(glare.r, max(glare.g, glare.b)) / most); }
 #endif
 `;
+/**
+ * The work light hangs close to what it lights, and as light goes it is as strong as day there: white walls, white paint and snow all ran up
+ * into plain white, like a lamp in an old game. An eye does not see that. So the light itself levels off close to the lamp, which keeps white
+ * and grey apart, and what a white surface throws back levels off once more, short of white. Dark things and things far away stay as they
+ * are. Everything gets this here, so no material needs its own.
+ */
+const LAMP_NEAR = 1.6, LAMP_WHITE = 1.5; /** The same for one number: the light that falls on a surface, and how much of it the surface throws back. */ export const lampSoft = (light: number, white: number) => { const x = light / (1 + LAMP_NEAR * light) * white; return x / (1 + LAMP_WHITE * x); };
+/** The work light: its strength at dusk, what deep night adds, how it fades with distance, and how far it reaches. */ export const WORK_LIGHT = { dusk: 66, night: 50, decay: 1.35, reach: 110 };
+{ const all = THREE.ShaderChunk.lights_fragment_begin, at = all.indexOf('#if ( NUM_POINT_LIGHTS > 0 )'), end = all.indexOf('#pragma unroll_loop_end', at), after = end + '#pragma unroll_loop_end'.length, loop = all.indexOf('#pragma unroll_loop_start', at);
+  if (at >= 0 && loop > at && end > loop) THREE.ShaderChunk.lights_fragment_begin = `${all.slice(0, loop)}vec3 unlamped = reflectedLight.directDiffuse;\n\t${all.slice(loop, after)}
+	{ vec3 lamp = reflectedLight.directDiffuse - unlamped, own = material.diffuseColor; lamp /= 1. + ${LAMP_NEAR.toFixed(2)} * max(lamp.r, max(lamp.g, lamp.b)) / max(max(own.r, max(own.g, own.b)), .02); reflectedLight.directDiffuse = unlamped + lamp / (1. + ${LAMP_WHITE.toFixed(2)} * max(lamp.r, max(lamp.g, lamp.b))); }${all.slice(after)}`; }

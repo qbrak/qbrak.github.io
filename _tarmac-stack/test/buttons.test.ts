@@ -19,6 +19,9 @@ describe('buttons', () => {
   test('dead engine: only the key', () => expect(at({ off: true, hooked: bar({ brakes: true }) })).toEqual({ hook: '', brakes: '' }));
   test('result card up: none', () => expect(at({ done: true, card: true, hooked: bar({ brakes: true }) })).toEqual({ hook: '', brakes: '' }));
   test('looking around after the job: both stay within reach', () => { expect(at({ done: true, hooked: bar({ brakes: true }) })).toEqual({ hook: 'use', brakes: 'use' }); expect(at({ done: true, near: true, bar: 'fits' }).hook).toBe('use'); expect(at({ done: true, loose: true }).brakes).toBe('alert'); });
+  test('in a hangar to fill one press parks it, but only where it stands inside and still', () => {
+    expect(at({ park: true, hooked: bar({ home: true }) })).toEqual({ hook: 'now', brakes: 'use' }); expect(at({ park: true, hooked: bar({ home: true, speed: 1 }) }).hook).toBe(''); expect(at({ park: true, hooked: bar({}) }).hook).toBe('');
+  });
   test('somebody in the cockpit: a call is always there on the bar, and the bar only drops once the brakes hold', () => {
     const crew = (state: RiderState, rolling = false) => ({ state, rolling });
     expect(at({ hooked: bar({ speed: 1 }), crew: crew('off', true) })).toEqual({ hook: '', brakes: 'use' }); expect(at({ hooked: bar({ brakes: true }), crew: crew('set') })).toEqual({ hook: 'use', brakes: 'now' });

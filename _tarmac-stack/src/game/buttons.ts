@@ -10,6 +10,7 @@ export interface Moment {
   /** An aircraft is rolling free with its brakes off. */ loose: boolean;
   /** The pin is in and the next round waits. */ ready: boolean;
   /** The engine died, or is starting. */ off: boolean;
+  /** A hangar to fill: one press sets the brakes and drops the bar. */ park?: boolean;
   /** The aircraft on the bar. */ hooked: { aligning: boolean; brakes: boolean; speed: number; /** All of it is where it should go. */ home: boolean } | null;
   /** Brakes of the nearest aircraft while none is on the bar, or null without one. */ near: boolean | null;
   /** The bar can be taken now: not at all, close to it, or it fits. */ bar: '' | 'close' | 'fits';
@@ -30,7 +31,7 @@ export function offer(m: Moment): { hook: State; brakes: State } {
     if (h) { brakes = set ? h.home ? 'use' : 'now' : state === 'off' && h.home ? 'now' : 'use'; if (set) hook = h.home ? 'now' : 'use'; else if (m.slope && state === 'off' && m.still > 0.7) hook = 'use'; }
     else { if (rolling && state === 'off') brakes = 'alert'; else if (state !== 'set') brakes = 'use'; if (m.bar) hook = m.bar === 'fits' ? 'now' : 'use'; }
   }
-  else if (h) { if (h.aligning) return { hook, brakes }; if (h.brakes) { hook = h.home ? 'now' : 'use'; brakes = h.home ? 'use' : 'now'; } else { if (h.home && h.speed < 0.15) brakes = 'now'; else if (m.still > 0.7) brakes = 'use'; /* On a slope the bar may come off with the brakes off, and then the aircraft rolls. */ if (m.slope && m.still > 0.7) hook = 'use'; } }
+  else if (h) { if (h.aligning) return { hook, brakes }; if (h.brakes) { hook = h.home ? 'now' : 'use'; brakes = h.home ? 'use' : 'now'; } else { if (h.home && h.speed < 0.15) { if (m.park) { hook = 'now'; brakes = 'use'; } else brakes = 'now'; } else if (m.still > 0.7) brakes = 'use'; /* On a slope the bar may come off with the brakes off, and then the aircraft rolls. */ if (m.slope && m.still > 0.7 && !hook) hook = 'use'; } }
   else { if (m.near === false) brakes = 'now'; if (m.bar) hook = m.bar === 'fits' ? 'now' : 'use'; }
   // With the job over nothing has to be done any more, but the tug still drives, so everything stays within reach.
   if (m.done) { if (hook === 'now') hook = 'use'; if (brakes === 'now') brakes = 'use'; }

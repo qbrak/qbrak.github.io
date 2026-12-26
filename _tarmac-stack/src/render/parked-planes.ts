@@ -288,7 +288,7 @@ function build(k: Kit, s: AircraftSpec, c: Scheme, row: number, dress: Dress) {
   gear(k, s, h);
   if (s.engines.z) for (const side of [-1, 1]) nacelle(k, s, side, c, art, dress);
   else {
-    const e = s.engines, r = h.at(0.42), hub = V(h.nx - 0.02, r.y + r.ry * 0.05, 0), p = propeller(k, hub, s, s.group === 'Pistons' ? 1.35 : 0.2), turbine = s.group !== 'Pistons', col = dress.covers ? RED : DARK;
+    const e = s.engines, r = h.at(0.42), hub = V(h.nx - 0.02, r.y + r.ry * 0.05, 0), p = propeller(k, hub, s, s.group === 'Pistons' ? 1.35 : s.id === 'pc12' ? 0 : 0.2), turbine = s.group !== 'Pistons', col = dress.covers ? RED : DARK;
     for (const q of turbine ? [0] : [-1, 1]) { const w = turbine ? 0.27 : 0.15, x = h.nx - 0.24, g = V(x, r.y + (turbine ? -r.ry * 0.52 : r.ry * 0.12), q * r.rz * 0.55); k.turned(g, [[0.05, w * 0.94], [0.03, w * 1.08], [-0.3, w * 0.9]], c.base, 12, turbine ? 0.42 : 0.72, 1); k.disc(V(x + 0.051, g.y, g.z), w * 0.95, col, false, turbine ? 0.42 : 0.72); if (dress.covers) streamer(k, V(x + 0.09, g.y - 0.04, g.z + w * 0.5), 0.36); }
     if (turbine) for (const q of s.id === 'c208' ? [1] : [-1, 1]) { const d = s.id === 'c208' ? 1.2 : 0.95, a = h.point(d, -18, q, -0.1), b = V(a.x - 0.28, a.y - 0.05, a.z + q * 0.3), t = V(b.x - 0.5, b.y - 0.08, b.z + q * 0.03); k.rod(a, b, 0.12, '#a39b90', 9); k.rod(b, t, 0.12, '#8f8578', 9, 0.13); k.rod(t, V(t.x - 0.015, t.y, t.z), 0.1, DARK, 9); if (dress.covers) { k.rod(V(t.x + 0.12, t.y, t.z), V(t.x - 0.05, t.y, t.z), 0.15, RED, 9); streamer(k, t); if (q > 0) { k.rod(p.tip(1, 0.5), p.tip(1, 0.66), 0.09, RED, 6); k.rod(p.tip(1, 0.6), b, 0.02, RED, 4); } } } void e;
   }

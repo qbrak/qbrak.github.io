@@ -132,7 +132,7 @@ export class Weather {
   }
   private ground(dt: number) {
     const a = this.air, dry = 0.003 + 0.00018 * clamp(a.temp, 0, 35) + 0.0002 * a.wind + 0.003 * clamp(a.sunAlt / 30) * a.through, melt = clamp((a.temp - 0.5) / 12), frost = clamp(-a.temp / 6);
-    const gone = (v: number, k: number) => Math.min(v, k * melt * dt), m1 = gone(a.snowRamp, 0.05), m2 = gone(a.snowLand, 0.02), bare = clamp((a.temp + 9) / 10) * a.sunAlt > 5 ? 0.0012 * dt : 0;
+    const gone = (v: number, k: number) => Math.min(v, k * melt * dt), /* Snow with some depth keeps for a few minutes, so that tracks in it do too. */ m1 = gone(a.snowRamp, 0.018), m2 = gone(a.snowLand, 0.02), bare = clamp((a.temp + 9) / 10) * a.sunAlt > 5 ? 0.0012 * dt : 0;
     a.snowLand = clamp(a.snowLand + a.snow * 0.016 * dt - m2, 0, 1); a.snowRamp = clamp(a.snowRamp + a.snow * (0.013 + 0.002 * frost) * dt - m1 - (a.snow ? 0 : bare), 0, 0.72);
     const most = 0.35 + 0.65 * ease(0.02, 0.35, a.rain); a.wet = clamp(a.wet + (a.wet < most ? a.rain * 0.045 * dt : 0) + m1 * 1.6 - (a.rain > 0.02 ? 0 : dry * dt), 0, 1); const ice = a.temp < -0.5 ? Math.min(a.wet, 0.02 * frost * dt) : 0; a.wet -= ice; a.ice = clamp(a.ice + ice - 0.05 * melt * dt, 0, 1);
   }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { AIRCRAFT, TUGS, TowWorld, overhang, patchesAt, patchesHit, tugPoseFor, type Pose } from '../src/engine/index.ts';
 import { JOBS, PARTS } from '../src/game/jobs/defs.ts';
+import { STACKS } from '../src/game/levels.ts';
 import { JOB_LEVELS, PROOFS, blocker, offLine, placeOf, unfinished } from '../src/game/jobs/levels.ts';
 import { obstaclePatch } from '../src/engine/index.ts';
 import proofs from '../scripts/jobs/proofs.json' with { type: 'json' };
@@ -49,4 +50,10 @@ describe('handmade jobs', () => {
       expect(w.drainEvents().filter(e => e.type.startsWith('pin')), type).toEqual([]); expect(w.hooked, type).toBeTruthy(); w.dispose();
     }
   }, 60000);
+});
+
+test("Jacob's hangar: the Encore half a metre deeper than its plan still counts as in, until it would be in the wall or the door", () => {
+  const L = STACKS.find(l => l.id === 'stack-jacob')!, i = L.aircraft.findIndex(a => a.type === 'c56e'), p = L.plan[i], out = (dz: number) => overhang(AIRCRAFT.c56e, { ...p, z: p.z + dz }, placeOf(L, 'c56e-0'));
+  expect(out(0)).toBeLessThan(0); expect(overhang(AIRCRAFT.c56e, { ...p, z: p.z - 0.5 }, L.zone)).toBeGreaterThan(0); expect(out(-0.5)).toBeLessThanOrEqual(0); expect(out(-1)).toBeGreaterThan(0); expect(out(20)).toBeGreaterThan(0);
+  const z = placeOf(L, 'c56e-0'), wall = L.obstacles!.find(o => /back/.test(o.name))!; expect(z.z - z.d / 2).toBeGreaterThan(wall.z + wall.d / 2); expect(z.z + z.d / 2).toBeCloseTo(L.zone.z + L.zone.d / 2);
 });

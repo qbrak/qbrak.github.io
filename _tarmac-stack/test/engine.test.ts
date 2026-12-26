@@ -1,6 +1,6 @@
 import { ENGINES, Revs, firing, strokes } from '../src/game/engine-sound.ts';
 import { expect, test, describe } from 'vitest';
-import { GREEN, styledTug, AIRCRAFT, SURFACES, TUGS, TowWorld, clamp, collisionParts, deg, overhang, heading, Stacker, predictPath, rad, towLoad, tugFor, tugPoseFor, betterGear, type Gear, type Towbar } from '../src/engine/index.ts';
+import { GREEN, styledTug, AIRCRAFT, SURFACES, TUGS, TowWorld, clamp, collisionParts, deg, overhang, heading, Stacker, predictPath, rad, towLoad, tugFor, tugPoseFor, betterGear, haste, PICK_UP, type Gear, type Towbar } from '../src/engine/index.ts';
 import { Crew } from '../src/game/crew.ts';
 import { LEVELS, SHIFT, STACKS } from '../src/game/levels.ts';
 
@@ -84,7 +84,7 @@ describe('towing', () => {
     const { w, a, tug } = await rig('v35'); tug.throttle = -0.8; let nose = Infinity; run(w, 1, () => { nose = Math.min(nose, a.nose.load); });
     expect(nose).toBeLessThan(1148 * 9.81 * 0.15);
   });
-  test('three gears trade pull for speed, and reverse is one gear between first and second', async () => {
+  test('three gears trade pull for speed, and each has its own reverse', async () => {
     const drive = async (gear: Gear, dir = 1) => {
       const free = await rig('v35', { hook: false }); free.w.tug.body.rb.setTranslation({ x: 200, y: 0, z: 50 }, true); free.tug.gear = gear; free.tug.throttle = dir; run(free.w, 12);
       const { w, a, tug, bar } = await rig('b77w'); a.parkingBrake = true; tug.gear = gear; tug.throttle = dir * 0.5; let pull = 0; run(w, 3, t => { if (t > 2) pull = Math.max(pull, bar.force); });
@@ -93,9 +93,16 @@ describe('towing', () => {
     const [a, b, c] = [await drive(1), await drive(2), await drive(3)];
     expect(a.top).toBeLessThan(1.6); expect(b.top).toBeGreaterThan(a.top * 1.8); expect(c.top).toBeGreaterThan(b.top * 1.6);
     expect(b.pull).toBeLessThan(a.pull * 0.8); expect(c.pull).toBeLessThan(b.pull * 0.8); expect(c.pull).toBeGreaterThan(0);
-    const back = await drive(1, -1), same = await drive(3, -1); expect(same.top).toBeCloseTo(back.top, 1); expect(back.top).toBeGreaterThan(a.top * 1.5); expect(back.pull).toBeLessThan(a.pull); expect(back.pull).toBeGreaterThan(b.pull);
+    const back = await drive(1, -1), quick = await drive(2, -1), most = await drive(3, -1); expect(quick.top).toBeGreaterThan(back.top * 1.3); expect(most.top).toBeGreaterThan(quick.top * 1.1); expect(quick.pull).toBeLessThan(back.pull * 0.85); expect(most.pull).toBeLessThan(quick.pull * 0.85); expect(back.top).toBeGreaterThan(a.top * 1.5); expect(back.pull).toBeLessThan(a.pull); expect(back.pull).toBeGreaterThan(b.pull);
   });
-  test('the lever follows the pedal into reverse and comes back to the gear picked meanwhile', async () => {
+  test('a higher gear is quicker, forward and back, by itself and with a light airplane in tow', async () => {
+    const far = async (gear: Gear, dir: number, hook: boolean) => { const { w, tug, bar } = await rig('c90', { hook }); if (!hook) tug.body.rb.setTranslation({ x: 200, y: 0, z: 50 }, true); tug.gear = gear; tug.pace = 1; run(w, 0.1); const p = { ...tug.body.pos }; run(w, 6, () => { tug.pickUp = PICK_UP * haste(tug.gear, tug.forwardSpeed, !!bar.hooked); tug.throttle = dir * Math.min(1, Math.abs(tug.throttle) + 0.6 / 240); }); const d = Math.hypot(tug.body.pos.x - p.x, tug.body.pos.z - p.z); expect(w.drainEvents().filter(e => e.type.startsWith('pin'))).toEqual([]); w.dispose(); return d; };
+    const out: number[][] = []; for (const hook of [false, true]) for (const dir of [1, -1]) out.push([await far(1, dir, hook), await far(2, dir, hook), await far(3, dir, hook)]); for (const [a, b, c] of out) { expect(b, JSON.stringify(out)).toBeGreaterThan(a * 1.04); expect(c, JSON.stringify(out)).toBeGreaterThan(b * 1.02); }
+  });
+  test.each(Object.keys(AIRCRAFT))('%s: going up and down through the gears with it in tow never breaks a pin', async t => {
+    for (const dir of [1, -1]) { const { w, tug, bar } = await rig(t), gears = [1, 2, 3, 2, 1, 3, 1] as Gear[]; tug.pace = 1; run(w, 17, s => { tug.gear = gears[Math.min(6, Math.floor(s / 2.4))]; tug.pickUp = PICK_UP * haste(tug.gear, tug.forwardSpeed, !!bar.hooked); tug.throttle = dir * Math.min(1, s * 0.6); }); expect(w.drainEvents().filter(e => e.type === 'pin-axial' || dir < 0 && e.type === 'pin-turn') /* Pushed straight on without steering, the bar folds in the end in any gear. */, `${dir}`).toEqual([]); w.dispose(); }
+  });
+  test('the lever follows the pedal into reverse and keeps the gear', async () => {
     const { w, tug } = await rig('v35', { hook: false }); expect(tug.lever).toBe(1); tug.throttle = -0.5; run(w, 0.2); expect(tug.lever).toBe('R'); expect(tug.tractive).toBe(0); run(w, 0.4); expect(tug.tractive).toBeLessThan(0);
     tug.gear = 2; expect(tug.lever).toBe('R'); tug.throttle = 0; run(w, 1); expect(tug.lever).toBe('R'); tug.throttle = 0.5; run(w, 0.1); expect(tug.lever).toBe(2);
   });
@@ -199,14 +206,20 @@ describe('towing', () => {
       expect([type, fold, wheel, !!way, turns, free > 0 || !way, w.drainEvents().filter(q => /^pin|oversteer|jackknife/.test(q.type)).map(q => q.type)]).toEqual([type, fold, wheel, !!way, 0, true, []]);
     }
   }, 60000);
-  test.each([['b350', 2, 1.5], ['b350', 3, 3], ['c90', 3, 3], ['c90', 2, 1.5]] as [string, Gear, number][])('the crew slows the %s in gear %i in time with the wheel thrown over every %f s', async (type, gear, every) => {
-    const { w, tug, bar } = await rig(type), crew = new Crew(), dt = 1 / 60, limit = bar.limit.max; let worst = 0; tug.pace = 1; tug.pickUp = 0.28; tug.gear = gear;
+  test.each([['b350', 2, 1.5], ['b350', 3, 3], ['c90', 3, 3], ['c90', 2, 1.5], ['v35', 3, 3], ['v35', 2, 1.5], ['g58', 3, 1.5], ['c560', 3, 3]] as [string, Gear, number][])('the crew slows the %s in gear %i in time with the wheel thrown over every %f s', async (type, gear, every) => {
+    const { w, tug, bar } = await rig(type), crew = new Crew(), dt = 1 / 60, limit = bar.limit.max; let worst = 0; tug.pace = 1; tug.gear = gear;
     // Lever held forward, frame by frame as the game does it.
     for (let f = 0; f < 60 * 25; f++) {
+      tug.pickUp = PICK_UP * haste(gear, tug.forwardSpeed, true);
       const wheel = Math.floor(f * dt / every) % 2 ? -1 : 1, c = crew.watch(bar, dt, 0.8, wheel); tug.steer += clamp((c.help ? c.wheel : wheel) - tug.steer, -1.5 * dt, 1.5 * dt); tug.throttle = c.stop ? 0 : Math.min(0.8, tug.throttle + 0.6 * dt); tug.speedLimit = Math.min(c.cap, tug.spec.maxSpeed);
       tug.brake = c.stop || Math.abs(tug.forwardSpeed) > c.cap + 0.12 ? Math.min(c.stop ? 0.35 : 0.14, tug.brake + dt * 1.2) : 0; for (let i = 0; i < 4; i++) w.step(); worst = Math.max(worst, Math.abs(bar.limit.angle));
     }
     expect(deg(worst)).toBeLessThan(deg(limit)); expect(w.drainEvents().filter(q => /^pin|oversteer|jackknife/.test(q.type))).toEqual([]);
+  });
+  test.each([['b350', 3], ['c90', 3], ['c560', 3], ['c560', 2], ['v35', 3], ['g58', 3], ['c750', 3]] as [string, Gear][])('the crew slows the %s in reverse in gear %i in time with the wheel thrown over', async (type, gear) => {
+    for (const every of [1.5, 3]) { const { w, tug, bar } = await rig(type), crew = new Crew(), dt = 1 / 60; tug.pace = 1; tug.gear = gear;
+      for (let f = 0; f < 60 * 25; f++) { const wheel = Math.floor(f * dt / every) % 2 ? -1 : 1, c = crew.watch(bar, dt, -1, wheel); tug.pickUp = PICK_UP * haste(gear, tug.forwardSpeed, true); tug.steer += clamp((c.help ? c.wheel : wheel) - tug.steer, -1.5 * dt, 1.5 * dt); tug.throttle = c.stop ? 0 : -Math.min(1, Math.abs(tug.throttle) + 0.6 * dt); tug.speedLimit = Math.min(c.cap, tug.spec.maxSpeed); tug.brake = c.stop || Math.abs(tug.forwardSpeed) > c.cap + 0.12 ? Math.min(c.stop ? 0.35 : 0.14, tug.brake + dt * 1.2) : 0; for (let i = 0; i < 4; i++) w.step(); }
+      expect(w.drainEvents().filter(q => /^pin|oversteer|jackknife/.test(q.type)), `${every}`).toEqual([]); w.dispose(); }
   });
   test('the way out works wherever a careless driver ends up with a King Air on the green tug', async () => {
     let seed = 5, held = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, stuck: string[] = [], d = 1 / 240;

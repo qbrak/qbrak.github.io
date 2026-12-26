@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { collisionParts, headX, noseX, tailX } from './airframe.ts';
+import { collisionParts, headX, heldBlades, noseX, tailX } from './airframe.ts';
 import { BodyState, START, makeTyre, slide, solveTyre, supportTyre, windTyre, under, type Tyre } from './body.ts';
 import { clamp, quatFromYaw, rad, v3, type V3 } from './math.ts';
 import type { AircraftSpec, Surface, TugSpec } from './specs.ts';
@@ -19,8 +19,8 @@ const NOSE_SHARE = { Pistons: 0.2, Turboprops: 0.13, Jets: 0.1, Airliners: 0.08 
 
 export class Aircraft {
   readonly body: BodyState; readonly nose: Tyre; readonly mains: Tyre[]; readonly parts = new Map<number, string>();
-  readonly colliders: RAPIER.Collider[] = []; readonly outline: V3[]; readonly radius: number;
-  /** Picks one of the type's paint jobs: any text, the same text always giving the same one. */ paint?: string; parkingBrake = true; /** 0..1, someone's feet on the brakes, as a share of the grip. */ pedal = 0; /** A job works on it on foot: that job sets its own chocks, and the propellers can turn. Set before it is drawn. */ served = false;
+  colliders: RAPIER.Collider[] = []; readonly outline: V3[]; readonly radius: number;
+  /** Picks one of the type's paint jobs: any text, the same text always giving the same one. */ paint?: string; parkingBrake = true; /** 0..1, someone's feet on the brakes, as a share of the grip. */ pedal = 0; /** A job works on it on foot: that job sets its own chocks, and the propellers can turn. Set before it is drawn. */ get served() { return this.serviced; } set served(on: boolean) { this.serviced = on; this.free(); } private serviced = false;
   /** Nose wheel angle relative to the airframe, set by the towbar. */ steer = 0;
   constructor(R: R, world: RAPIER.World, readonly id: string, readonly spec: AircraftSpec, pose: Pose, readonly mass = spec.oew) {
     const noseShare = spec.noseShare ?? NOSE_SHARE[spec.group], s = spec, g = 9.81, sag = clamp(s.length * 0.005, 0.04, 0.14);
@@ -30,13 +30,14 @@ export class Aircraft {
     this.nose = makeTyre(v3(s.wheelbase, 0, 0), mass * g * noseShare, sag * 0.6, 0);
     this.mains = [-1, 1].map(z => makeTyre(v3(0, 0, z * s.track / 2), mass * g * (1 - noseShare) / 2, sag, s.gear.mainR * 0.35 + s.gear.axleGap * 0.55));
     for (const t of [this.nose, ...this.mains]) t.start = START.aircraft;
-    const parts = collisionParts(s);
-    for (const p of parts) {
+    const parts = collisionParts(s), blades = heldBlades(s);
+    for (const p of [...parts, ...blades]) {
       const desc = R.ColliderDesc.convexHull(new Float32Array(p.points.flatMap(q => [q.x, q.y, q.z])));
       if (!desc) throw new Error(`Bad hull: ${s.id} ${p.name}`);
       const c = world.createCollider(desc.setDensity(0).setFriction(0.35).setRestitution(0.05).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), this.body.rb);
-      this.parts.set(c.handle, p.name); this.colliders.push(c);
+      this.parts.set(c.handle, p.name); this.colliders.push(c); if (blades.includes(p)) this.blades.push(c); else if (blades.length && p.name.endsWith('propeller')) this.discs.push(c);
     }
+    this.free();
     this.outline = parts.flatMap(p => p.points);
     this.radius = Math.max(noseX(s), -tailX(s), s.span / 2) + 1;
   }
@@ -52,28 +53,43 @@ export class Aircraft {
   /** True once the nose wheel has lifted and the aircraft is rocking back on its tail. */ tipped = false;
   get speed() { return Math.hypot(this.body.vel.x, this.body.vel.z); }
   get pose(): Pose { return { x: this.body.pos.x, z: this.body.pos.z, yaw: this.body.yaw }; }
-  /** Its engines can run: the propellers are built so that they turn. Set it before the aircraft is drawn. */ live = false;
+  /** Its engines can run: the propellers are built so that they turn. Set it before the aircraft is drawn. */ get live() { return this.running; } set live(on: boolean) { this.running = on; this.free(); } private running = false;
+  private readonly blades: RAPIER.Collider[] = []; private readonly discs: RAPIER.Collider[] = [];
+  /** A turning propeller is hit anywhere in its circle, a strapped one only at its blades. */
+  private free() { if (!this.blades.length) return; const turns = this.live || this.served, out = turns ? this.blades : this.discs, on = turns ? this.discs : this.blades; for (const c of out) c.setEnabled(false); for (const c of on) c.setEnabled(true); this.colliders = [...this.colliders.filter(c => !out.includes(c) && !on.includes(c)), ...on]; }
 }
 
-/** Three gears forward and one back, as in the automatic of a real ramp tug. The driver picks the forward ones. */
+/** Three gears, picked by the driver. Each works forward and back, so that a higher one is also faster in reverse. */
 export type Gear = 1 | 2 | 3;
-/** Where the shift lever stands: reverse or a forward gear. */
+/** Where the shift lever stands: reverse or forward in one of the gears. */
 export type Lever = 'R' | Gear;
-/** Share of top speed, share of peak pull, how briskly it gathers speed, and how hard it holds back with the pedal up (estimates). First is strong and holds the tug back, third comes on softly and coasts far. Reverse lies between first and second. */
-export const GEARS: Record<Lever, { speed: number; pull: number; brisk: number; hold: number }> = { 1: { speed: 0.11, pull: 1, brisk: 1, hold: 0.18 }, 2: { speed: 0.24, pull: 0.6, brisk: 0.85, hold: 0.15 }, 3: { speed: 0.5, pull: 0.32, brisk: 0.65, hold: 0.1 }, R: { speed: 0.24, pull: 0.85, brisk: 1, hold: 0.18 } };
+/** Share of top speed, share of peak pull, how briskly it gathers speed, and how hard it holds back with the pedal up (estimates). First is strong and holds the tug back, third comes on softly and coasts far. */
+export interface Ratio { speed: number; pull: number; brisk: number; hold: number }
+export const GEARS: Record<Gear, Ratio> = { 1: { speed: 0.11, pull: 1, brisk: 1, hold: 0.18 }, 2: { speed: 0.24, pull: 0.6, brisk: 0.85, hold: 0.15 }, 3: { speed: 0.5, pull: 0.32, brisk: 0.65, hold: 0.1 } };
+/** The same going back. First is as quick as second forward: most of the work between airplanes is done in reverse. All three hold the tug back alike, because the wing walkers count on that. */
+export const REVERSE: Record<Gear, Ratio> = { 1: { speed: 0.24, pull: 0.85, brisk: 1, hold: 0.18 }, 2: { speed: 0.36, pull: 0.6, brisk: 0.85, hold: 0.18 }, 3: { speed: 0.5, pull: 0.4, brisk: 0.65, hold: 0.18 } };
 /** Seconds without drive while the gears change over. */
 const SHIFT_TIME = 0.35, /** The same between forward and reverse. */ TURN_TIME = 0.25;
 /** The gear that would suit the work better, or 0 when this one is right. */
 export function betterGear(t: Tug, towing: boolean): Gear | 0 {
-  const v = Math.abs(t.forwardSpeed), foot = Math.abs(t.throttle), top = t.gearSpeed; if (t.lever === 'R' || t.brake > 0.05 || t.forwardSpeed * t.throttle < 0) return 0;
+  const v = Math.abs(t.forwardSpeed), foot = Math.abs(t.throttle), top = t.gearSpeed; if (t.brake > 0.05 || t.forwardSpeed * t.throttle < 0) return 0;
   if (t.gear < 3 && foot > 0.75 && v > top * 0.85 && top < t.speedLimit * 0.99 && !(towing && t.throttle > 0)) return (t.gear + 1) as Gear;
   return t.gear > 1 && foot > 0.6 && v < top * 0.25 && t.load > 0.85 ? (t.gear - 1) as Gear : 0;
 }
 /** How quickly full pedal builds speed, in m/s², when the pull is there to do it (estimate of a careful driver). */
 export const PICK_UP = 0.28;
+/** How much quicker than that it goes, for a gear and a speed. With an airplane on the bar every gear starts gently, for the slack in the pins, and past a crawl a higher gear pulls away from a lower one. A tug by itself has nothing to be gentle with. */
+export function haste(gear: Gear, speed: number, towing: boolean) {
+  const u = clamp((Math.abs(speed) - 0.35) / 0.45, 0, 1), far = u * u * (3 - 2 * u); return towing ? [1, 1.18, 1.54][gear - 1] + far * [0, 0.9, 2.6][gear - 1] : [2, 3.2, 4.6][gear - 1];
+}
 
 /** Engine speed at idle and held by the governor, rpm (estimates for a four-cylinder petrol tug), and how quickly the revs rise and fall, seconds. */
 export const REVS = { idle: 800, top: 2500, rise: 0.22, fall: 0.35 };
+
+/** What a tug does by itself in a gear, for driving that is not worked out tyre by tyre: top speed, gathering speed at `v`, rolling out with the pedal up and braking, m/s and m/s². The numbers are those of `Tug`. */
+export function gearing(s: TugSpec, gear: Gear, back: boolean, v: number) {
+  const g = (back ? REVERSE : GEARS)[gear]; return { top: s.maxSpeed * g.speed, push: PICK_UP * haste(gear, v, false) * g.brisk * (s.response ?? 1), drag: g.hold * 9.81, brake: s.brakeForce / (s.chassis + s.ballast) };
+}
 
 /** Four-wheel drive, front-wheel steering. The engine pulls through a torque converter: the revs rise first and the pull follows. */
 export class Tug {
@@ -103,9 +119,9 @@ export class Tug {
   /** Changing gear cuts drive briefly, so the slack can run in or out. */
   set gear(g: Gear) { if (g !== this.inGear) { this.inGear = g; if (!this.back) this.shift = SHIFT_TIME; } }
   private back = false;
-  /** Where the lever stands. It follows the pedal into reverse and out of it. The forward gear is kept in mind meanwhile. */
+  /** Where the lever stands. It follows the pedal into reverse and out of it. The gear stays as picked. */
   get lever(): Lever { return this.back ? 'R' : this.inGear; }
-  private get ratio() { return GEARS[this.lever]; }
+  private get ratio() { return (this.back ? REVERSE : GEARS)[this.inGear]; }
   /** Top speed in the current gear, in m/s. */
   get gearSpeed() { return Math.min(this.speedLimit, this.spec.maxSpeed * Math.min(1, this.ratio.speed * this.pace)); }
   /** 0 at idle, 1 at the governor. */ private revs = 0;

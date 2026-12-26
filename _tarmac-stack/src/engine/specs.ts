@@ -8,7 +8,7 @@
 export type Station = [aftOfNose: number, bottom: number, top: number, width: number, widest?: number, square?: number, crown?: number];
 export interface EngineSpec {
   /** Centre of the nacelle. z = 0 is a single engine in the nose; anything else is mirrored left and right. */
-  x: number; y: number; z: number; r: number; length: number; prop?: number; blades?: number; /** Single in the nose: blades, metres aft of the spinner tip (default 0.3). */ propAt?: number; pusher?: boolean; pylon?: 'wing' | 'body';
+  x: number; y: number; z: number; r: number; length: number; prop?: number; blades?: number; /** Towed with the propeller strapped still: degrees of its first blade from straight up. */ held?: number; /** Single in the nose: blades, metres aft of the spinner tip (default 0.3). */ propAt?: number; pusher?: boolean; pylon?: 'wing' | 'body';
   /** A third engine in the tail: its intake on top of the fuselage, fed back through a duct to a nozzle at the tail end. x is the intake lip. */ centre?: { x: number; y: number; r: number; duct: number };
 }
 export interface AircraftSpec {
@@ -126,7 +126,7 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     noseOverhang: 2.5, oew: 3000, mtow: 4740, maxTowAngle: 70, limitSource: LIST,
     fuselage: { width: 1.7, height: 1.83, centreY: 1.88, noseLen: 3, tailLen: 5, profile: [[0, 1.635, 1.675, 0.04], [0.5, 1.46, 1.85, 0.4], [0.62, 1.42, 1.94, 0.52, 1.68], [0.72, 1.3, 1.97, 0.67, 1.62, 2.2], [0.82, 1.22, 1.99, 0.73, 1.57, 2.2], [1.01, 1.155, 2.03, 0.79, 1.56, 2.2], [1.31, 1.09, 2.07, 0.89, 1.57, 2.1], [1.61, 1.037, 2.105, 1.04, 1.57, 2.1], [2.01, 0.99, 2.14, 1.243, 1.565, 2.1], [2.41, 0.97, 2.173, 1.43, 1.57, 2.1], [2.61, 0.967, 2.197, 1.5, 1.59, 2.3], [2.81, 0.965, 2.261, 1.57, 1.626, 2.5], [3.01, 0.964, 2.374, 1.63, 1.67, 2.7, 2.5], [3.21, 0.963, 2.487, 1.667, 1.72, 2.9, 2.5], [3.41, 0.963, 2.6, 1.69, 1.765, 3, 2.4], [3.61, 0.963, 2.69, 1.698, 1.8, 3, 2.4], [4.01, 0.963, 2.781, 1.704, 1.85, 3, 2.5], [4.6, 0.963, 2.791, 1.705, 1.85, 3, 2.6], [7.6, 0.963, 2.791, 1.705, 1.85, 3, 2.6], [8.6, 1.048, 2.78, 1.7, 1.9, 2.9, 2.5], [9.6, 1.271, 2.72, 1.51, 2, 2.5, 2.3], [10.6, 1.504, 2.61, 1.12, 2.08, 2.4, 2.2], [11.6, 1.682, 2.49, 0.73, 2.12, 2.3, 2.1], [12.3, 1.79, 2.39, 0.42, 2.12, 2.1], [12.8, 1.87, 2.3, 0.2, 2.1], [13, 1.95, 2.22, 0.08, 2.09]] },
     wing: { rootLeX: 1.04, y: 1.02, rootChord: 2.26, tipChord: 1.2, sweep: 2.15, dihedral: 5.8, winglet: 0.4, wingletOut: 0.5 },
-    engines: { x: 4.4, y: 1.655, z: 0, r: 0.6, length: 2, prop: 2.67, blades: 5, propAt: 0.47 },
+    engines: { x: 4.4, y: 1.655, z: 0, r: 0.6, length: 2, prop: 2.67, blades: 5, propAt: 0.47, held: 0 },
     fin: { rootChord: 2.1, tipChord: 1.42, sweep: 38, top: 4.08, tipAt: 12.58 }, stab: { span: 5.2, rootChord: 1.25, tipChord: 0.95, sweep: 5.5, y: 4.14, dihedral: 0, rootAt: 12.75 },
     gear: { mainR: 0.326, noseR: 0.222, mainAxles: 1, axleGap: 0 }, towbar: bar(4740, 3.2, 18, 0.064),
     pods: [{ name: 'tail fairing', x: -7.27, y: 4.14, z: 0, r: 0.12, length: 2.27 }],
@@ -172,7 +172,7 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     noseOverhang: 0.4, oew: 3150, mtow: 4580, maxTowAngle: 30, limitSource: LIST,
     fuselage: { width: 1.51, height: 1.83, centreY: 1.84, noseLen: 2.6, tailLen: 4.4, profile: [[0, 1.47, 1.51, 0.04, 1.49, 2, 2], [0.02, 1.4, 1.58, 0.2, 1.49, 2, 2], [0.06, 1.345, 1.635, 0.31, 1.49, 2, 2], [0.14, 1.29, 1.69, 0.43, 1.49, 2, 2], [0.25, 1.24, 1.75, 0.54, 1.49, 2, 2], [0.48, 1.15, 1.84, 0.74, 1.48, 2.1, 2], [0.8, 1.085, 1.94, 0.92, 1.46, 2.2, 2], [1.2, 1.05, 2.05, 1.12, 1.45, 2.4, 2.1], [1.6, 1.02, 2.165, 1.27, 1.45, 2.6, 2.2], [2.05, 1.01, 2.265, 1.38, 1.46, 2.8, 2.3], [2.17, 1.0, 2.3, 1.4, 1.46, 2.9, 2.3], [2.4, 0.99, 2.48, 1.44, 1.48, 3, 2.3], [2.66, 0.965, 2.64, 1.48, 1.5, 3.1, 2.4], [2.94, 0.94, 2.73, 1.5, 1.52, 3.2, 2.45], [3.2, 0.93, 2.76, 1.51, 1.55, 3.2, 2.5], [5.6, 0.95, 2.72, 1.51, 1.55, 3.2, 2.5], [6.4, 1.03, 2.69, 1.42, 1.62, 2.9, 2.4], [7.3, 1.2, 2.58, 1.18, 1.75, 2.5, 2.3], [8.3, 1.42, 2.42, 0.86, 1.88, 2.3, 2.2], [9.3, 1.64, 2.27, 0.5, 1.97, 2.1, 2], [10, 1.8, 2.19, 0.26, 2.01, 2, 2], [10.3, 1.9, 2.14, 0.12, 2.03, 2, 2]] },
     wing: { rootLeX: 1.1, y: 1.2, rootChord: 2.15, tipChord: 1.07, sweep: 2.8, dihedral: 7, winglet: 0, kink: { z: 2.4, leX: 1.08, chord: 2.13 } },
-    engines: { x: 0.85, y: 1.6, z: 1.945, r: 0.4, length: 4, prop: 2.29, blades: 4 },
+    engines: { x: 0.85, y: 1.6, z: 1.945, r: 0.4, length: 4, prop: 2.29, blades: 4, held: 10 },
     fin: { rootChord: 2.2, tipChord: 0.98, sweep: 36, tipAt: 9.84 }, stab: { span: 5.26, rootChord: 1.5, tipChord: 0.82, sweep: 14, y: 2.06, rootAt: 9.0, dihedral: 0 },
     gear: { mainR: 0.32, noseR: 0.28, mainAxles: 1, axleGap: 0 }, towbar: bar(4580, 3.2, 16, 0.064),
   },
@@ -184,7 +184,7 @@ export const AIRCRAFT: Record<string, AircraftSpec> = {
     noseOverhang: 0.4, oew: 4310, mtow: 6804, maxTowAngle: 30, limitSource: LIST,
     fuselage: { width: 1.51, height: 1.83, centreY: 1.87, noseLen: 3, tailLen: 5, profile: [[0, 1.55, 1.59, 0.04, 1.57, 2, 2], [0.02, 1.48, 1.66, 0.2, 1.57, 2, 2], [0.06, 1.424, 1.714, 0.31, 1.569, 2, 2], [0.14, 1.368, 1.768, 0.43, 1.568, 2, 2], [0.25, 1.317, 1.827, 0.54, 1.567, 2, 2], [0.48, 1.224, 1.914, 0.74, 1.554, 2.1, 2], [0.8, 1.154, 2.009, 0.92, 1.529, 2.2, 2], [1.2, 1.114, 2.114, 1.12, 1.514, 2.4, 2.1], [1.6, 1.078, 2.223, 1.27, 1.508, 2.6, 2.2], [2.05, 1.062, 2.317, 1.38, 1.512, 2.8, 2.3], [2.17, 1.051, 2.351, 1.4, 1.511, 2.9, 2.3], [2.4, 1.038, 2.528, 1.44, 1.528, 3, 2.3], [2.66, 1.009, 2.684, 1.48, 1.544, 3.1, 2.4], [2.94, 0.98, 2.77, 1.5, 1.56, 3.2, 2.45], [3.2, 0.967, 2.797, 1.51, 1.587, 3.2, 2.5], [7.1, 0.934, 2.704, 1.51, 1.534, 3.2, 2.5], [7.93, 1.003, 2.673, 1.45, 1.573, 3, 2.5], [8.48, 1.076, 2.646, 1.38, 1.646, 2.8, 2.4], [9.03, 1.148, 2.608, 1.28, 1.738, 2.6, 2.3], [9.86, 1.277, 2.517, 1.07, 1.827, 2.4, 2.2], [10.7, 1.386, 2.416, 0.84, 1.886, 2.2, 2.1], [11.68, 1.522, 2.282, 0.58, 1.922, 2, 2], [12.25, 1.595, 2.215, 0.4, 1.935, 2, 2], [12.6, 1.69, 2.16, 0.24, 1.96, 2, 2], [12.8, 1.887, 2.107, 0.1, 2.007, 2, 2]] },
     wing: { rootLeX: 1.18, y: 1.2, rootChord: 2.26, tipChord: 0.92, sweep: 3.4, dihedral: 6, winglet: 0.6, kink: { z: 3.2, leX: 1.12, chord: 2.18 } },
-    engines: { x: 1.01, y: 1.62, z: 2.615, r: 0.42, length: 4.6, prop: 2.67, blades: 4 },
+    engines: { x: 1.01, y: 1.62, z: 2.615, r: 0.42, length: 4.6, prop: 2.67, blades: 4, held: 10 },
     fin: { rootChord: 2.65, tipChord: 1.7, sweep: 41, tipAt: 12.02, top: 4.22 }, stab: { span: 5.61, rootChord: 1.42, tipChord: 0.8, sweep: 19, y: 4.24, rootAt: 12.3, dihedral: 0 },
     gear: { mainR: 0.25, noseR: 0.28, mainAxles: 1, axleGap: 0, dual: true }, towbar: bar(6804, 3.3, 20, 0.064),
   },

@@ -179,6 +179,17 @@ export function collisionParts(s: AircraftSpec): Part[] {
   return parts;
 }
 
+/** A propeller that is strapped still can only be hit where its blades are: the hub and one slab for each blade. Empty when the propeller is free to turn. */
+export function heldBlades(s: AircraftSpec): Part[] {
+  const e = s.engines, out: Part[] = []; if (!e.prop || e.held === undefined) return out; const n = e.blades ?? 3, R = e.prop / 2, x = propX(s);
+  for (const side of e.z ? [-1, 1] : [0]) {
+    const name = `${side < 0 ? 'left ' : side > 0 ? 'right ' : ''}propeller`, at = (dx: number, y: number, z: number) => v3(x + dx, e.y + y, side * e.z + z);
+    out.push({ name, points: [-0.12, 0.12].flatMap(dx => Array.from({ length: 10 }, (_, i) => at(dx, Math.cos(i / 5 * Math.PI) * 0.24, Math.sin(i / 5 * Math.PI) * 0.24))) });
+    /* Feathered, so the blade is broad fore and aft and thin across. */ for (let i = 0; i < n; i++) { const a = rad(e.held) + i / n * 2 * Math.PI, c = Math.cos(a), d = Math.sin(a); out.push({ name, points: [-0.1, 0.1].flatMap(dx => [0.15, R].flatMap(r => [-0.05, 0.05].map(w => at(dx, c * r - d * w, d * r + c * w)))) }); }
+  }
+  return out;
+}
+
 export interface Footprint { name: string; points: V3[] }
 /** Collision pieces with the wings and tail cut into short lengths, so that each piece spans little height. */
 export function clearanceParts(s: AircraftSpec, cuts = 4): Footprint[] {
