@@ -107,8 +107,8 @@ export class Crew {
   watch(bar: Towbar, dt: number, ask: number, steer = 0): CrewCall {
     const call: CrewCall = { cap: Infinity, stop: false, out: null, wheel: 0, help: false, say: null }; if (!this.on || dt <= 0) return call;
     const v = bar.tug.forwardSpeed, tri = bar.aircraft.triangle, { now, max } = Crew.angles(bar), going = ask ? Math.sign(ask) as 1 | -1 : v > 0 ? 1 : -1, leaving = !!this.exit && going === this.exit.dir;
-    // A nose wheel that hardly turns gets to its limit in half a metre, so the crew keeps those tows to a slow walk.
-    if (max[0] > 0 && max[0] < rad(20) && !tri) call.cap = 0.9;
+    // A nose wheel that hardly turns gets to its limit in half a metre, so the crew keeps those tows to a slow walk, and to a brisk one in a higher gear.
+    if (max[0] > 0 && max[0] < rad(20) && !tri) call.cap = [0.9, 1.25, 1.6][bar.tug.gear - 1];
     // Turning the wheel can make an angle run away faster than it has grown so far, so look down the path as well: never faster than the tug can slow in what is left.
     if (Math.abs(v) > 0.2) { const most = v * v / (2 * STOP) + 0.4, left = Crew.ahead(bar, steer, v > 0 ? 1 : -1, most); if (left < most) call.cap = Math.min(call.cap, Math.max(0.12, Math.sqrt(2 * STOP * Math.max(0, left - 0.2)))); }
     let near = -1; const wheel = bar.tug.steerAngle / rad(bar.tug.spec.maxSteer);

@@ -66,7 +66,7 @@ export class Bot {
           for (const g of [D / 3, D / 8, D / 24, D / 64]) for (let rep = 0; rep < 2; rep++) for (let k = 0; k < knots.length; k++) for (const u of [g, -g]) { const o = knots[k]; knots[k] = clamp(o + u, -D, D); const c = cost(); if (c < best - 1e-9) best = c; else knots[k] = o; } want = knots[0];
         }
         wheel = law(want, a.steer, bar.tugAngle);
-        const heavy = a.mass > 9000, small = lim < rad(20), top = (small ? 0.75 : heavy ? 0.9 : 1.05) * Math.min(1.3, this.pace); if (tug.gear === 1 && !heavy && S[at] > 1.5 && left > 5) tug.gear = 2; const bend = Math.abs(a.steer - 0) > lim * 0.6 ? 0.6 : 1;
+        const heavy = a.mass > 9000, small = lim < rad(20), top = (small ? 0.75 : heavy ? 0.9 : 1.05) * Math.min(1.3, this.pace); if (tug.gear === 1 && !heavy && S[at] > 1.5 && left > 5 && td > 0) tug.gear = 2; const bend = Math.abs(a.steer - 0) > lim * 0.6 ? 0.6 : 1;
         const v = Math.min(S[at] < 0.3 ? 0.16 : 9, top * bend, 0.12 + left * 0.35); tug.speedLimit = Math.max(0.12, v); this.ease(td, wheel / W, 0.1); this.run(0.1);
       }
       this.stop();
@@ -82,7 +82,7 @@ export class Bot {
         const left = total - S[at], v = Math.abs(tug.forwardSpeed); if (left < 0.12 + v * v * 0.5) break; if (S[at] > last + 0.02) { last = S[at]; stuck = 0; } else if (++stuck > 150) { this.log.why = 'tug stuck'; return false; }
         const ahead = 1 + v * 0.5; let k = at; while (k < P.length - 1 && S[k] - S[at] < ahead) k++; let g: { x: number; z: number } = P[k]; const short = ahead - (S[k] - S[at]); if (short > 0) { const q = leg.pts[P.length - 1], n = short * leg.dir; g = { x: g.x + Math.cos(q.yaw) * n, z: g.z - Math.sin(q.yaw) * n }; }
         const dx = g.x - me.x, dz = g.z - me.z, L = Math.max(0.5, Math.hypot(dx, dz)), a = wrap(Math.atan2(-dz, dx) - b.yaw - (leg.dir === 1 ? 0 : Math.PI)), want = Math.atan(2 * wb * Math.sin(a) / L) * leg.dir; let bend = Math.abs(want); for (let i = at; i < P.length - 1 && S[i] - S[at] < 3; i++) bend = Math.max(bend, Math.abs(leg.pts[i].d ?? 0));
-        tug.gear = left > 8 && bend < 0.12 ? 3 : 2; tug.speedLimit = Math.max(0.25, Math.min((bend > 0.12 ? 0.9 : 2.2) * this.pace, 0.25 + left * 0.35)); this.ease(leg.dir, clamp(want / W, -1, 1), 0.1); if (v > tug.speedLimit + 0.3) { tug.throttle = 0; tug.brake = 0.3; } this.run(0.1);
+        tug.gear = leg.dir < 0 ? 1 : left > 8 && bend < 0.12 ? 3 : 2; tug.speedLimit = Math.max(0.25, Math.min((bend > 0.12 ? 0.9 : 2.2) * this.pace, 0.25 + left * 0.35)); this.ease(leg.dir, clamp(want / W, -1, 1), 0.1); if (v > tug.speedLimit + 0.3) { tug.throttle = 0; tug.brake = 0.3; } this.run(0.1);
       } this.stop();
     } return true;
   }
@@ -101,12 +101,12 @@ export class Bot {
   }
   /** Back away along the line of the bar, taking out the angle and the distance off that line. */
   private back(a: Aircraft, m: number) {
-    const t = this.w.tug, B = t.body, line = tugPoseFor(a.spec, t.spec, a.pose, a.steer, 1), x = B.pos.x, z = B.pos.z; t.gear = 2; t.speedLimit = 0.8;
+    const t = this.w.tug, B = t.body, line = tugPoseFor(a.spec, t.spec, a.pose, a.steer, 1), x = B.pos.x, z = B.pos.z; t.gear = 1; t.speedLimit = 0.8;
     for (let i = 0; i < 120 && Math.hypot(B.pos.x - x, B.pos.z - z) < m; i++) { const off = (B.pos.x - line.x) * Math.sin(line.yaw) + (B.pos.z - line.z) * Math.cos(line.yaw), turn = wrap(line.yaw - clamp(off * 0.6, -0.4, 0.4) - B.yaw); this.ease(-1, clamp(-turn * 2.2, -1, 1), 0.1); this.run(0.1); } this.stop();
   }
   drop(a: Aircraft) { this.stop(); this.brakes(a, true); this.run(0.8); this.unpin(); this.run(0.5); this.off(2.4); }
   /** Back straight away from the bar. */
-  private off(m: number) { const t = this.w.tug, x = t.body.pos.x, z = t.body.pos.z; t.gear = 2; t.speedLimit = 0.9; for (let i = 0; i < 80 && Math.hypot(t.body.pos.x - x, t.body.pos.z - z) < m; i++) { this.ease(-1, 0, 0.1); this.run(0.1); } this.stop(); }
+  private off(m: number) { const t = this.w.tug, x = t.body.pos.x, z = t.body.pos.z; t.gear = 1; t.speedLimit = 0.9; for (let i = 0; i < 80 && Math.hypot(t.body.pos.x - x, t.body.pos.z - z) < m; i++) { this.ease(-1, 0, 0.1); this.run(0.1); } this.stop(); }
   /** Where the tug should be before it hooks up. */
   static before(type: string, tug: TowWorld['tug']['spec'], p: Pose, steer: number, back = 4.5): Pose { const q = tugPoseFor(AIRCRAFT[type], tug, p, steer, 1); return { x: q.x - Math.cos(q.yaw) * back, z: q.z + Math.sin(q.yaw) * back, yaw: q.yaw }; }
 }

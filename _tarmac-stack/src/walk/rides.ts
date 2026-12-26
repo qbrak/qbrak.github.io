@@ -1,5 +1,5 @@
 import type { Object3D } from 'three';
-import { heading, rad, styledTug, TUGS, type Pose, type TugStyle } from '../engine/index.ts';
+import { gearing, heading, rad, styledTug, TUGS, type Gear, type TugSpec, type Pose, type TowWorld, type TugStyle } from '../engine/index.ts';
 import { stood } from '../render/billings.ts';
 import { CART, CART_AXLES } from '../render/golf-cart.ts';
 import { WAGON } from '../render/wagon.ts';
@@ -12,9 +12,10 @@ import type { Block, P } from './place.ts';
 export interface Kind {
   /** As in "Drive the golf cart". */ name: string; l: number; w: number; h: number; /** Front and rear axle, ahead of the middle. */ axles: readonly [number, number]; track: number; /** Most the front wheels turn, radians, and how fast, radians a second. */ lock: number; turn: number;
   /** Top speed ahead and back, m/s. */ top: number; back: number; /** Gathering speed, rolling out with the pedal up, and braking, m/s². */ push: number; drag: number; brake: number; /** Hardest it goes round a corner, m/s². */ grip: number;
+  /** A tug with the gears of the job's tug, or null: the speeds above are then those of its third gear. */ gears?: TugSpec;
   /** It handles like a car: seconds from straight ahead to as far as the wheels may turn at that speed, or null for one that turns them at one pace. */ ease?: number;
 }
-/** Speeds are estimates: a fleet golf cart is held to about 13 mph, and the tugs go as fast as the tug of the job does in third gear with nothing behind it. */
+/** Speeds are estimates: a fleet golf cart is held to about 13 mph. The tugs drive like the tug of the job, gear by gear (`gearing`). */
 const CARTED: Kind = { name: 'golf cart', l: CART.l, w: CART.w, h: 2.08, axles: CART_AXLES, track: 1.02, lock: 0.56, turn: 1.6, top: 5.8, back: 2.6, push: 1.7, drag: 1.5, brake: 4.2, grip: 3.2 };
 /** A light car with a two and a half litre engine: it pulls away and stops harder than anything else here, rolls on when the pedal is up, and holds the road. On the open ramp it does 36 mph. The numbers are estimates. */
 const DRIVEN: Kind = { name: 'Subaru', l: WAGON.l, w: WAGON.w, h: WAGON.h, axles: WAGON.axles, track: 1.51, lock: 0.6, turn: 2.6, top: 16, back: 4.8, push: 4.4, drag: 1.2, brake: 8.5, grip: 7, ease: 0.28 };
@@ -23,7 +24,8 @@ export interface Ride { readonly id: string; readonly kind: Kind; /** For a tug,
 /** Everything there is to drive just now. The tugs come and go with the job. */
 export const RIDES = new Map<string, Ride>();
 export function keep(id: string, kind: Kind, home: Pose, style?: TugStyle, mesh: Object3D | null = null): Ride { const r: Ride = { id, kind, style, home, at: { ...home }, mesh }; RIDES.set(id, r); return r; }
-export const keepTug = (style: TugStyle, home: Pose) => keep(`tug-${style}`, { ...TUG, name: `${style === 'burgundy' ? 'red' : style} tug`, ...(style === 'green' ? { push: TUG.push * 1.25, top: 4.8 } : {}) }, home, style);
+const T3 = (s: TugSpec) => { const a = gearing(s, 3, false, 1), b = gearing(s, 3, true, 1); return { gears: s, top: a.top, back: b.top, push: a.push, drag: a.drag, brake: a.brake }; };
+export const keepTug = (style: TugStyle, home: Pose) => keep(`tug-${style}`, { ...TUG, name: `${style === 'burgundy' ? 'red' : style} tug`, ...T3(tugSpec(style)) }, home, style);
 export const tugSpec = (style: TugStyle) => styledTug(TUGS.open5, style);
 keep('cart', CARTED, { x: CART.x, z: CART.z, yaw: 0 }); keep('wagon', DRIVEN, { x: WAGON.x, z: WAGON.z, yaw: WAGON.yaw });
 
@@ -65,11 +67,14 @@ export function clash(a: Block, b: Block): { x: number; z: number; d: number } |
 /** One of them being driven. The rear wheels follow the front ones without slipping, and it does not go through anything solid: it stops, or slides along. */
 export class Drive {
   /** Speed ahead, m/s. */ v = 0; /** Angle of the front wheels, positive to the left. */ steer = 0; /** How hard the pedal is pressed, 0 to 1, and the brake. */ foot = 0; braking = 0; /** Speed at which it ran into something in the last step, m/s, and what that was. */ hit = 0; struck: Block | null = null; /** Somebody stands in the way. */ shy = false;
+  /** The gear picked, for a tug. With nothing behind it third is the one to drive off in. */ gear: Gear = 3;
   constructor(readonly kind: Kind, readonly at: Pose) {}
+  private geared(back: boolean) { const g = gearing(this.kind.gears!, this.gear, back, this.v); return { ...g, back: g.top }; }
+  /** Top speed the way it goes now. */ get top() { return this.kind.gears ? this.geared(this.v < -0.05).top : this.kind.top; }
   step(dt: number, ask: Ask, solid: readonly Block[], people: readonly P[] = []) {
-    const k = this.kind, back = ask.go < 0, want = ask.go * (back ? k.back : k.top); this.hit = 0; this.struck = null; dt = Math.min(dt, 0.1); if (dt <= 0) return;
+    const back = ask.go < 0, k = this.kind.gears ? { ...this.kind, ...this.geared(back) } : this.kind, want = ask.go * (back ? k.back : k.top); this.hit = 0; this.struck = null; dt = Math.min(dt, 0.1); if (dt <= 0) return;
     // Against the way it rolls the pedal is the brake. It stands before it goes the other way.
-    const against = want * this.v < 0 && Math.abs(this.v) > 0.05, brake = ask.brake || against, goal = brake ? 0 : want, rate = brake ? k.brake : Math.abs(goal) > Math.abs(this.v) ? k.push * (1 - 0.55 * Math.abs(this.v) / k.top) : k.drag; this.v += Math.max(-rate * dt, Math.min(rate * dt, goal - this.v));
+    const against = want * this.v < 0 && Math.abs(this.v) > 0.05, brake = ask.brake || against, goal = brake ? 0 : want, rate = brake ? k.brake : Math.abs(goal) > Math.abs(this.v) ? (k.gears ? k.push : k.push * (1 - 0.55 * Math.abs(this.v) / k.top)) : k.drag; this.v += Math.max(-rate * dt, Math.min(rate * dt, goal - this.v));
     this.foot = brake ? 0 : Math.abs(ask.go); this.braking = brake && Math.abs(this.v) > 0.05 ? 1 : ask.brake ? 0.6 : 0;
     // For people it brakes by itself.
     this.shy = false; const way = Math.sign(this.v || want); for (const p of people) { const h = heading(this.at.yaw), dx = p.x - this.at.x, dz = p.z - this.at.z, a = (dx * h.x + dz * h.z) * way - k.l / 2, s = Math.abs(dz * h.x - dx * h.z) - k.w / 2; if (s > 0.45 || a < -0.6 || a > Math.max(12, this.v * this.v / k.brake + 2)) continue; const most = Math.sqrt(2 * k.brake * 0.6 * Math.max(0, a - SHY)); if (Math.abs(this.v) > most) { this.v = way * most; this.shy = true; } }
@@ -96,3 +101,14 @@ export function doorstep(k: Kind, p: Pose, free: (p: P) => boolean, driver = 0):
 }
 /** Does it stand on ground that a job needs? The areas are in the airport's frame. */
 export const blocks = (r: Ride, busy: readonly { x0: number; x1: number; z0: number; z1: number }[]) => busy.some(a => outline(r.kind, r.at, 1).pts.some(p => p.x > a.x0 && p.x < a.x1 && p.z > a.z0 && p.z < a.z1) || r.at.x > a.x0 && r.at.x < a.x1 && r.at.z > a.z0 && r.at.z < a.z1);
+/** While the job goes on, what has been left somewhere is as solid for it as a mast. Where things are kept nobody tows. `at` is the airport's zero in the towing frame. */
+export function solidify(world: TowWorld, at: P) { soften(world); for (const r of RIDES.values()) if (!isHome(r)) world.addObstacle({ name: r.kind.name, x: r.at.x + at.x, z: r.at.z + at.z, yaw: r.at.yaw, w: r.kind.l - 0.06, d: r.kind.w - 0.06, h: r.kind.h, unseen: true }); }
+/** Not any more: somebody is about to drive it, or it has been put back. */
+export function soften(world: TowWorld) { for (const r of RIDES.values()) if (world.obstacles.some(o => o.name === r.kind.name)) world.removeObstacle(r.kind.name); }
+let left: [string, Pose][] = [];
+/** Remember where everything has been left, for a job that is set up again around the player: they saw it stand there. */
+export function stay() { left = [...RIDES.values()].filter(r => !isHome(r)).map(r => [r.id, { ...r.at }]); }
+/** Put it back there, all but what would now stand in something. `loose` is called before a tug is moved. Once only. */
+export function resume(solid: readonly Block[], loose: () => void) {
+  for (const [id, at] of left.splice(0)) { const r = RIDES.get(id); if (!r) continue; const o = outline(r.kind, at, 0.3); if (solid.some(b => !b.ride && clash(o, b)) || [...RIDES.values()].some(q => q !== r && clash(o, outline(q.kind, q.at)))) continue; if (r.style) loose(); park(r, at); }
+}

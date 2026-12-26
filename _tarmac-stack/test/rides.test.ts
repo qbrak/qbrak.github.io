@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { haste, PICK_UP, TowWorld } from '../src/engine/index.ts';
 import { SPARES } from '../src/render/people/yard.ts';
 import { block, curbs, free, hits, settle, survey, type Block } from '../src/walk/place.ts';
 import { Vector3 } from 'three';
 import { airfield, ground, keepIn } from '../src/render/billings.ts';
 import { Springs } from '../src/walk/garage.ts';
 import { WAGON, wagon } from '../src/render/wagon.ts';
-import { blocks, clash, doorstep, Drive, gap, isHome, keepTug, outline, park, RIDES, stance, tidy, type Ask, type Ride } from '../src/walk/rides.ts';
+import { blocks, clash, doorstep, Drive, gap, isHome, keepTug, outline, park, resume, RIDES, soften, solidify, stance, stay, tidy, tugSpec, type Ask, type Ride } from '../src/walk/rides.ts';
 
 const go: Ask = { go: 1, turn: 0, brake: false }, still: Ask = { go: 0, turn: 0, brake: false };
 const world = (but?: Ride): Block[] => [...survey([], null, { x: 0, z: 0 }, undefined, [], 0, 2.1), ...curbs()].filter(b => !b.ride || b.ride !== but?.id);
@@ -41,11 +42,26 @@ describe('where they stand', () => {
     // It stops for somebody, also from full speed.
     const f = run(new Drive(car, { ...at }), go, 12), man = { x: f.at.x + 45, z: 40 }; run(f, go, 8, [], [man]); expect(f.v).toBeLessThan(0.05); expect(man.x - f.at.x - car.l / 2).toBeGreaterThan(0.5);
   });
+  it("drives the tugs like the job's tug, in each gear, forward and back", async () => {
+    const r = all().find(q => q.style)!; for (const gear of [1, 2, 3] as const) for (const way of [1, -1]) {
+      const w = await TowWorld.create(), t = w.setTug(tugSpec(r.style!), { x: 0, z: 0, yaw: 0 }), d = new Drive(r.kind, { x: 0, z: 40, yaw: 0 }); t.gear = d.gear = gear; t.brake = 0; for (let i = 0; i < 240; i++) w.step(); const from = t.body.pos.x; const at: number[] = [];
+      for (let i = 0; i < 360; i++) { t.throttle = way; t.pickUp = PICK_UP * haste(gear, t.forwardSpeed, false); for (let k = 0; k < 4; k++) w.step(); d.step(1 / 60, { ...still, go: way }, []); if (i === 119) at.push(t.body.pos.x - from, d.at.x); } at.push(t.forwardSpeed, d.v);
+      expect(d.v / t.forwardSpeed, `${gear} ${way} ${at}`).toBeGreaterThan(0.88); expect(d.v / t.forwardSpeed, `${gear} ${way} ${at}`).toBeLessThan(1.15); w.dispose();
+    }
+  }, 30000);
   it('leans out of a bend, dips when it brakes, and comes to rest level', () => { const s = new Springs(); s.step(2, 6, 0); expect(s.roll).toBeGreaterThan(0.05); expect(s.roll).toBeLessThan(0.1); s.step(0.3, 0, -8); expect(s.pitch).toBeLessThan(-0.015); s.step(4, 0, 0); expect(Math.abs(s.roll) + Math.abs(s.pitch)).toBeLessThan(1e-3); });
   it('shows the wagon where it stands, on its four wheels', () => {
     const r = RIDES.get('wagon')!, { root, wheels } = wagon(); r.mesh = root; park(r, { x: -45, z: 0, yaw: 0.7 }); for (const w of wheels) { const p = w.m.getWorldPosition(new Vector3()); expect(p.y - w.r - ground(p.x, p.z)).toBeCloseTo(0, 1); } tidy(); expect(Math.hypot(root.position.x - WAGON.x, root.position.z - WAGON.z)).toBeLessThan(1e-6); r.mesh = null;
   });
   it('is solid where it was left, and not where it was', () => { const r = RIDES.get('cart')!; park(r, { x: -14, z: 12, yaw: 1 }); const all = survey([], null, { x: 0, z: 0 }); expect(free({ x: -14, z: 12 }, all)).toBe(false); expect(free(r.home, all)).toBe(true); expect(isHome(r)).toBe(false); tidy(); expect(isHome(r)).toBe(true); expect(free(r.home, survey([], null, { x: 0, z: 0 }))).toBe(false); });
+  it('stays where it was left when the job goes on, and is solid there until somebody walks again', async () => {
+    const w = await TowWorld.create(), r = RIDES.get('cart')!, at = { x: 5, z: -20 }; w.setTug('open5', { x: 0, z: 0, yaw: 0 }); solidify(w, at); expect(w.obstacles.length).toBe(0); park(r, { x: 5, z: 20, yaw: 0 }); solidify(w, at); solidify(w, at); expect(w.obstacles.length).toBe(1); expect(w.obstacles[0]).toMatchObject({ name: 'golf cart', x: 10, z: 0 });
+    w.tug.brake = 0; w.tug.gear = 3; w.tug.throttle = 1; for (let i = 0; i < 3000; i++) w.step(); expect(w.tug.body.pos.x).toBeLessThan(10); expect(w.drainEvents().some(e => e.type === 'contact' && [e.a, e.b].includes('golf cart'))).toBe(true);
+    soften(w); expect(w.obstacles.length).toBe(0); expect(r.at.x).toBe(5); w.tug.brake = 0; w.tug.throttle = 1; for (let i = 0; i < 3000; i++) w.step(); expect(w.tug.body.pos.x).toBeGreaterThan(12);
+  });
+  it('stays also when the job is set up again around the player, unless something else stands there now', () => {
+    const c = RIDES.get('cart')!, w = RIDES.get('wagon')!; park(c, { x: 5, z: 20, yaw: 1 }); park(w, { x: 30, z: 20, yaw: 0 }); stay(); tidy(); expect(isHome(c) && isHome(w)).toBe(true); resume([square(30, 20, 2)], () => {}); expect(c.at.x).toBe(5); expect(isHome(w)).toBe(true); tidy(); resume([], () => {}); expect(isHome(c)).toBe(true);
+  });
   it('knows when it stands on ground that a job needs', () => { const r = RIDES.get('cart')!; park(r, { x: 0, z: 30, yaw: 0 }); expect(blocks(r, [{ x0: 1, x1: 9, z0: 20, z1: 40 }])).toBe(true); expect(blocks(r, [{ x0: 9, x1: 19, z0: 20, z1: 40 }])).toBe(false); });
   it('cannot be driven off the airport or up the walk', () => {
     const r = RIDES.get('cart')!, solid = world(r); for (let i = 0; i < 24; i++) { const d = new Drive(r.kind, { x: -20, z: 15, yaw: i * Math.PI / 12 }); for (let t = 0; t < 160; t += 1 / 20) { d.step(1 / 20, { go: 1, turn: Math.sin(t * 0.23 + i) * 0.5, brake: false }, solid); if (t % 1 < 0.05) { const p = { x: d.at.x, z: d.at.z }, q = settle(p, []); expect(Math.hypot(p.x - q.x, p.z - q.z), `out at ${p.x.toFixed(0)} ${p.z.toFixed(0)}`).toBeLessThan(0.01); } } }

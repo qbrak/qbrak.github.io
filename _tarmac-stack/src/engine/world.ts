@@ -73,6 +73,8 @@ export class TowWorld {
     const t = this.tug.body, gear = this.tug.gear, id = this.hooked?.aircraft.id;
     this.setTug({ ...this.tug.spec, ballast: kg }, { x: t.pos.x, z: t.pos.z, yaw: t.yaw }); this.tug.gear = gear; if (id) this.bars.get(id)!.hook();
   }
+  /** Put the bare tug down somewhere else, standing still. */
+  moveTug(p: Pose) { const b = this.tug.body, still = { x: 0, y: 0, z: 0 }; b.rb.setTranslation({ x: p.x, y: b.rb.translation().y, z: p.z }, true); b.rb.setRotation(quatFromYaw(p.yaw), true); b.rb.setLinvel(still, true); b.rb.setAngvel(still, true); b.load(); this.physics.propagateModifiedBodyPositionsToColliders(); }
   addObstacle(o: Obstacle) {
     const c = this.physics.createCollider(RAPIER.ColliderDesc.cuboid(o.w / 2, (o.h - (o.lo ?? 0)) / 2, o.d / 2).setTranslation(o.x, (o.h + (o.lo ?? 0)) / 2, o.z).setRotation(quatFromYaw(o.yaw ?? 0)));
     this.owner.set(c.handle, { id: o.name, part: o.name }); this.obstacles.push(o);
@@ -159,7 +161,7 @@ export class TowWorld {
   tugClearance(range = 12, skip = new Set<string>()): Clearance | null {
     let best: Clearance | null = null; const me = this.tug.collider;
     for (const [h, o] of this.owner) {
-      if (o.id === 'ground' || o.id === 'tug' || skip.has(o.id)) continue; const r = me.contactCollider(this.physics.getCollider(h), best ? Math.max(0.001, (best as Clearance).distance) : range);
+      const c = this.physics.getCollider(h); if (o.id === 'ground' || o.id === 'tug' || skip.has(o.id) || !c.isEnabled()) continue; const r = me.contactCollider(c, best ? Math.max(0.001, (best as Clearance).distance) : range);
       if (r && (!best || r.distance < (best as Clearance).distance)) best = { distance: r.distance, from: { ...r.point1 }, to: { ...r.point2 }, a: 'tug', b: o.id, partA: 'tug', partB: o.part };
     }
     return best;

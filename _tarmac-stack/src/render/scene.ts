@@ -28,7 +28,7 @@ import { WalkerFigure, type Signal as Arms } from './walker/figure.ts';
 import { CartMesh } from './cart-mesh.ts';
 import { dress } from './gfx/finish.ts';
 import { Gfx } from './gfx/gfx.ts';
-import { toned } from './gfx/tone.ts';
+import { toned, WORK_LIGHT } from './gfx/tone.ts';
 import { onQuality, quality } from './gfx/quality.ts';
 import { Contact, PRESS, tyreWidth, type Foot } from './contact.ts';
 import { SNOW, type SnowLook } from '../snow/look.ts';
@@ -81,7 +81,7 @@ export class TowScene {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(48, 1, 0.1, 4000); readonly renderer: THREE.WebGLRenderer;
   private gfx: Gfx; private sky = new THREE.HemisphereLight('#c4d8ec', '#8f8270', 1.0); private dyn = new THREE.Group(); private planes: (AircraftMesh | CartMesh)[] = []; private bars = new Map<string, BarMesh>(); tug!: Rig; private sun: THREE.DirectionalLight; private zoneMat!: THREE.MeshBasicMaterial; private zoneFill!: THREE.MeshBasicMaterial;
   /** Arrow hanging over the parking box. */ private marker: THREE.Mesh | null = null; private markerY = 0; private plan = new THREE.Group(); private limit = new THREE.Group(); private needle!: THREE.Mesh; private gap: THREE.Line; private limitFor: Towbar | null = null; private target = V(0, 1, 0); private cam = { az: 0, el: 0.42, dist: 14 };
-  /** Billings Logan, around the ramp. */ private field: Airfield; private hangar: Hangar | null = null; private soft: Soft[] = []; private contact = new Contact(); /** Floodlight over the work, on at sunset. */ private flood = new THREE.PointLight('#e6f1ff', 0, 110, 1.1); private fill = 1; private env = 0.42;
+  /** Billings Logan, around the ramp. */ private field: Airfield; private hangar: Hangar | null = null; private soft: Soft[] = []; private contact = new Contact(); /** Floodlight over the work, on at sunset. */ private flood = new THREE.PointLight('#e6f1ff', 0, WORK_LIGHT.reach, WORK_LIGHT.decay); private fill = 1; private env = 0.42;
   view: View = 'chase'; orbit: { az: number; el: number; zoom: number; /** Turned round to look back, on top of what a finger has turned. */ back?: number } = { az: 0, el: 0, zoom: 1 }; world!: TowWorld;
   constructor(canvas: HTMLCanvasElement) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, ...DEPTH, powerPreference: 'high-performance' }); finer(r);
@@ -145,7 +145,7 @@ export class TowScene {
     FRAME.groundGlow.value.copy(LIGHT.sun).multiplyScalar(this.sun.intensity * Math.max(0, l.y) * 0.1).add(this.drops.copy(door).multiplyScalar(0.3)).multiplyScalar(1 + 2 * AIR.snowRamp); FRAME.wet.value = Math.max(AIR.wet, AIR.ice * 0.02); FRAME.rain.value = AIR.rain;
     this.fog.color.copy(H.hazeC.value); if (!this.glowing) toned(this.fog.color); /* Up above a big aircraft the camera stands further off than one can see in a blizzard. Fog may veil what the driver works with, not hide it. */ HEAVEN.sight.value = Math.max(AIR.sight, this.walked || this.gaze || this.view === 'pov' ? 0 : this.cam.dist * 4.5); this.fog.density = 1.73 / HEAVEN.sight.value;
     // The lamp stays in the scene and only dims, because taking a light away would compile every shader again in the middle of a tow.
-    this.flood.intensity = AIR.lamps * (58 + 80 * THREE.MathUtils.smoothstep(-AIR.sunAlt, 5, 12)); this.field.weather(dt, now);
+    this.flood.intensity = AIR.lamps * (WORK_LIGHT.dusk + WORK_LIGHT.night * THREE.MathUtils.smoothstep(-AIR.sunAlt, 5, 12)); this.field.weather(dt, now);
     const out = (a: Aircraft) => !this.hangar?.covers(a.pose.x, a.pose.z), cold = AIR.temp < 1; this.planes.forEach((p, i) => { const q = this.loads[i]; if (now) q.value = out(p.a) && cold && AIR.snow > 0.05 ? AIR.snowLand * 0.5 : 0; else q.value = Math.min(0.55, Math.max(0, q.value + dt * (out(p.a) ? AIR.snow * 0.011 - Math.max(0, AIR.temp - 0.5) * 0.004 - (AIR.rain > 0.05 ? 0.03 : 0) - (AIR.gust > 9 && !AIR.snow ? 0.006 : 0) : -0.004))); }); this.roofLoad.value = AIR.snowLand; this.tugLoad.value = this.loads[0] ? this.loads[0].value * 0.7 : 0;
     if (this.coats) this.planes.forEach((p, i) => { this.loads[i].value = Math.min(0.42, this.coats!.least(p.a.id) * 0.06); });
 

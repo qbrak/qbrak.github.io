@@ -64,6 +64,15 @@ export function survey(planes: readonly Aircraft[], tug: { pose: Pose; length: n
   /* At the back. */ out.push(box(DUMPSTER.x, DUMPSTER.z, DUMPSTER.l, DUMPSTER.w));
   /* The porch of the main building. */ out.push(box(-9.78, -13.8, 3.6, 1.8)); return out;
 }
+/** Ground that no snow reaches: under a roof, and the walk that the crew keeps clear. `x` and `z` in the airport's frame. */
+export const roofed = (() => {
+  let all: { x0: number; x1: number; z0: number; z1: number; ring: number[] | null }[] | null = null; const rect = (x0: number, x1: number, z0: number, z1: number) => ({ x0, x1, z0, z1, ring: null });
+  return (x: number, z: number) => {
+    all ??= [...MAIN.boxes.map(([a, b, c, d]) => rect(a, b, c, d)), rect(SHACK.x0, SHACK.x1, SHACK.z0, SHACK.z1), rect(WALK.x0, WALK.wall, WALK.foot, WALK.face), rect(STEP.x0, STEP.x1, WALK.face, STEP.z), ...MAP.near.filter(b => b[0] !== MAIN.id).map(b => { const ring = b.slice(1), xs = ring.filter((_, i) => !(i % 2)), zs = ring.filter((_, i) => i % 2); return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), ring }; })];
+    for (const b of all) { if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue; const r = b.ring; if (!r) return true; let in_ = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) in_ = !in_; if (in_) return true; }
+    return false;
+  };
+})();
 /** What stops wheels and not feet: the steps at the doors, the walk, and the edges of the airport, where `settle` keeps people in. */
 export function curbs(): Block[] {
   return [box((STEP.x0 + STEP.x1) / 2, (WALK.face + STEP.z) / 2, STEP.x1 - STEP.x0, STEP.z - WALK.face), box((BACK.x0 + BACK.x1) / 2, BACK.z - BACK.run * 1.5, BACK.x1 - BACK.x0, BACK.run * 3), box((WALK.x0 + WALK.wall) / 2, (WALK.face + WALK.foot) / 2, WALK.wall - WALK.x0, WALK.face - WALK.foot),

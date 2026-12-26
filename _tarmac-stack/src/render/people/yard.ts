@@ -4,7 +4,7 @@ import { AIRCRAFT, headX, mainGearX, noseX, panels, patchesAt, styledTug, toWorl
 import { block, box, free, GIRTH, GUESTS, HEAD, near, path, survey, type Block, type P } from '../../walk/place.ts';
 import { CARTS, FUEL, FUEL_Z, ground } from '../billings.ts';
 import { fuelTruck, TANKER } from '../fuel-truck.ts';
-import { isHome, keepTug, outline, park, RIDES, tidy, type Ride } from '../../walk/rides.ts';
+import { isHome, keepTug, outline, park, resume, RIDES, tidy, type Ride } from '../../walk/rides.ts';
 import { CART } from '../golf-cart.ts';
 import { specOf, type Parked } from '../parked-planes.ts';
 import { Soup } from '../soup.ts';
@@ -56,7 +56,7 @@ export class Yard {
   clear() { GUESTS.length = 0; tidy(); this.row = null; this.tugs = []; this.root.clear(); this.truck = null; this.hose?.geometry.dispose(); this.hose = null; this.fuel = null; this.g = null; this.solid = []; }
   /** Height of the ground under a place in the towing frame. */ height(x: number, z: number) { const g = this.g; if (!g?.ramp) return 0; const a = x - g.at.x, b = z - g.at.z; /* The towing frame lies on the slope of the ramp. */ return ground(a, b) - rampAt(a, b); }
   /** `style` is the tug that is in use. */ set(g: Ground, planes: readonly Plane[], style: TugStyle = 'burgundy') {
-    this.clear(); this.g = g; /* Whatever can be driven away is looked up where it stands. */ this.solid = g.blocks.filter(b => !b.ride); this.moved(); if (g.ramp) { const { length: l, width: w } = TUGS.open5, left = (['white', 'burgundy', 'green'] as const).filter(s => s !== style), all = SPARES.filter(p => this.open(p.x + g.at.x, p.z + g.at.z, l, w, -Math.PI / 2, planes, 0.12)).map((at, i) => ({ style: left[i], at })); if (all.length) { const m = this.row = idleRow(all); m.position.set(g.at.x, g.at.y, g.at.z); this.root.add(m); this.tugs = all.map(q => keepTug(q.style, { ...q.at, yaw: -Math.PI / 2 })); this.moved(); } this.visit(planes); this.moved(); }
+    this.clear(); this.g = g; /* Whatever can be driven away is looked up where it stands. */ this.solid = g.blocks.filter(b => !b.ride); this.moved(); if (g.ramp) { const { length: l, width: w } = TUGS.open5, left = (['white', 'burgundy', 'green'] as const).filter(s => s !== style), all = SPARES.filter(p => this.open(p.x + g.at.x, p.z + g.at.z, l, w, -Math.PI / 2, planes, 0.12)).map((at, i) => ({ style: left[i], at })); if (all.length) { const m = this.row = idleRow(all); m.position.set(g.at.x, g.at.y, g.at.z); this.root.add(m); this.tugs = all.map(q => keepTug(q.style, { ...q.at, yaw: -Math.PI / 2 })); this.moved(); } this.visit(planes); } resume(this.solid, () => this.loosen()); this.moved();
   }
   /** The spare tugs of this job, and the one picture of them all. */ private tugs: Ride[] = []; private row: THREE.Mesh | null = null;
   /** The nearest spare tug, to lean on, while it is where it is kept. */ private get tug(): P | null { const r = this.tugs[0]; return r && isHome(r) ? r.home : null; }

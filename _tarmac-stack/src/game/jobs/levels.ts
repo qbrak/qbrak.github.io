@@ -21,7 +21,9 @@ export const JOB_LEVELS: Level[] = JOBS.map(level);
 /** Degrees between two headings, nose or tail first alike. In a job across the corners, either diagonal will do. */
 export function offLine(yaw: number, plan: number, diagonal = false) { const turn = diagonal ? 90 : 180, d = Math.abs((yaw - plan) * 180 / Math.PI) % turn; return Math.min(d, turn - d); }
 /** Where this aircraft has to end up. */
-export const placeOf = (L: Level, id: string): Zone => (L.job?.box && L.job.out.includes(id) ? L.job.box : L.zone);
+export const placeOf = (L: Level, id: string): Zone => (L.job?.box && L.job.out.includes(id) ? L.job.box : L.stack && L.door ? room(L.zone) : L.zone);
+/** In a hangar to fill an aircraft is in when the walls and the shut door are clear of it: the painted lines are half a metre short of the walls, and a plane that stands on one is not outside. */
+const SPARE = 0.45, room = (z: Zone): Zone => ({ x: z.x, z: z.z - SPARE / 2, w: z.w + 2 * SPARE, d: z.d + SPARE });
 const outlines = (w: TowWorld, but: Aircraft) => [...w.aircraft.filter(a => a !== but).map(a => ({ name: a.spec.name, parts: patchesAt(a.spec, a.pose) })), ...w.obstacles.map(o => ({ name: `the ${o.name}`, parts: [obstaclePatch(o)] }))];
 /** Pulls an aircraft straight out of the hangar in thought. Says what it would touch, or null when it can leave. */
 export function blocker(w: TowWorld, a: Aircraft, zone: Zone): string | null {

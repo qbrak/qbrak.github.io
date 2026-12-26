@@ -1,6 +1,8 @@
+import { Tracks } from '../src/snow/tracks.ts';
+import { deepFor } from '../src/snow/weather-snow.ts';
 import { describe, expect, it } from 'vitest';
 import { AIRCRAFT, TUGS, TowWorld, tugPoseFor } from '../src/engine/index.ts';
-import { CELL, DENSITY, footing, SnowLayer } from '../src/snow/layer.ts';
+import { CELL, DENSITY, FINE, footing, SnowLayer } from '../src/snow/layer.ts';
 import { Digger, LOADER, SnowRamp } from '../src/snow/digger.ts';
 import { PlaneSnow } from '../src/snow/planes.ts';
 import { faceWest } from '../src/game/tie-spots.ts';
@@ -44,6 +46,11 @@ describe('snow', () => {
     const soft = await left(0, 1), hard = await left(1, 1), fast = await left(1, 2); expect(hard).toBeGreaterThan(soft + 0.002); expect(fast).toBeGreaterThan(hard); expect(hard).toBeLessThan(0.028);
   });
   it('takes a boot print without losing snow', () => { const s = new SnowLayer(-5, -5, 10, 10); s.fill({ powder: 0.12 }); const was = total(s), d = s.depthAt(0.1, 0.1); s.print(0.1, 0.1, 0); expect(s.depthAt(0.1, 0.1)).toBeLessThan(d); expect(Math.abs(total(s) / was - 1)).toBeLessThan(0.001); });
+  it('goes along with whoever drives off, and remembers what they left behind', () => {
+    const s = new SnowLayer(-64, -64, 128, 128); s.fill({ powder: 0.2 }); s.shelter((x, z) => x > 90 && x < 100 && Math.abs(z) < 5); s.add(10, 10, 1, 2); const pile = s.depthAt(10, 10); for (let i = 0; i < 40; i++) s.press(20 + i * 0.1, 0, 20.1 + i * 0.1, 0, 0.5, 30000); const rut = s.depthAt(22, 0); expect(s.follow(0, 0)).toBe(false);
+    for (let x = 0; x < 300; x += 3) { s.follow(x, 0); expect(s.inside(x + 25, 20)).toBe(true); if (x === 60) { expect(s.depthAt(95, 0)).toBe(0); expect(s.depthAt(95, 8)).toBeCloseTo(0.2, 5); } if (x === 150) s.press(150, 0, 150.1, 0, 0.5, 30000); } expect(s.home).toBe(false); expect(s.index(10, 10)).toBe(-1); expect(s.depthAt(290, 3)).toBeCloseTo(0.2, 5);
+    s.follow(0, 0); expect(s.home).toBe(true); expect(s.x0).toBe(-64); expect(s.depthAt(10, 10)).toBeCloseTo(pile, 5); expect(s.depthAt(22, 0)).toBeCloseTo(rut, 5); expect(s.depthAt(-40, -40)).toBeCloseTo(0.2, 5);
+  });
   it('has jobs with room: nothing parked in the way, and all ground inside the layer', () => { for (const l of SNOWS) { const J = l.snow!, A = J.area; for (const b of [...J.clear, ...J.pile, l.zone]) { expect(Math.abs(b.x - A.x) + b.w / 2).toBeLessThanOrEqual(A.w / 2); expect(Math.abs(b.z - A.z) + b.d / 2).toBeLessThanOrEqual(A.d / 2); } for (const p of l.parked ?? []) { const half = AIRCRAFT[p.type].span / 2; for (const b of J.clear) expect((faceWest(l.site) ? Math.abs(p.pose.z - b.z) - b.d / 2 : Math.abs(p.pose.x - b.x) - b.w / 2) - half).toBeGreaterThan(1); } } });
   it('opens a wall of snow with the blower: what it eats lands on the green, and none is lost', async () => {
     const { Blower } = await import('../src/snow/blower.ts'), L = SNOWS.find(l => l.snow!.wall)!, W = L.snow!.wall!, A = L.snow!.area, s = new SnowLayer(A.x - A.w / 2, A.z - A.d / 2, A.w, A.d); s.fill({ powder: 0.02 }); s.fill({ heap: 0.9 }, { x: W.gap.x, z: W.gap.z - 0.5, w: 24, d: 3 });
@@ -73,4 +80,22 @@ describe('aircraft that come and go', () => {
   it('leave the hangar clean and gather snow only from then on', () => {
     const s = new PlaneSnow([], 0); s.fall(20); for (let i = 0; i < 9; i++) s.step(); s.add('late', AIRCRAFT.c560); expect(s.depth('late')).toBe(0); s.outside('late', false); s.fall(5); for (let i = 0; i < 9; i++) s.step(); expect(s.depth('late')).toBe(0); s.outside('late', true); s.fall(5); for (let i = 0; i < 9; i++) s.step(); expect(s.depth('late')).toBeGreaterThan(3); s.remove('late'); expect(s.of('late')).toBeNull();
   });
+});
+
+describe('boots and snow from the weather', () => {
+  const marks = (s: SnowLayer, x: number, z: number) => s.marks[Math.floor((z - s.z0) / CELL * FINE) * s.nx * FINE + Math.floor((x - s.x0) / CELL * FINE)];
+  it('prints the shape of a boot: longer than wide, with a ridge before the heel', () => {
+    const s = new SnowLayer(0, 0, 32, 32); s.fill({ powder: 0.07 }); s.print(16, 16, 0);
+    expect(marks(s, 16.1, 16)).toBeGreaterThan(200); expect(marks(s, 15.9, 16)).toBeGreaterThan(200); expect(marks(s, 15.95, 16)).toBeLessThan(200); expect(marks(s, 16.25, 16)).toBe(0); expect(marks(s, 16.05, 16.13)).toBe(0);
+  });
+  it('leaves a trail of steps, left and right by turns, and tracks behind wheels', () => {
+    const s = new SnowLayer(0, 0, 64, 32), t = new Tracks(); s.fill({ powder: 0.07 }); let steps = 0; const print = s.print.bind(s), sides: number[] = []; s.print = (x, z, yaw) => { steps++; sides.push(Math.sign(z - 10)); print(x, z, yaw); };
+    for (let x = 10; x < 20; x += 0.05) t.tread(s, 1 / 30, [{ key: 'a', x, z: 10 }], [{ key: 'w', x, z: 20, wide: 0.2, load: 3000 }]);
+    expect(steps).toBeGreaterThan(12); expect(sides.every((q, i) => !i || q === -sides[i - 1])).toBe(true); expect(marks(s, 15, 20)).toBeGreaterThan(95); expect(marks(s, 15, 22)).toBe(0);
+  });
+  it('melts evenly, never below nothing, and what lies out of sight melts too', () => {
+    const s = new SnowLayer(0, 0, 96, 96); s.fill({ powder: 0.05 }); s.print(5, 5, 0); s.thaw(0.02); expect(s.depthAt(50, 50)).toBeCloseTo(0.03, 5); s.follow(90, 50); expect(s.x0).toBeGreaterThan(0); expect(s.depthAt(s.x0 + s.width - 2, 50)).toBeCloseTo(0.03, 5);
+    s.thaw(0.05); expect(s.depthAt(50, 50)).toBe(0); s.follow(s.x0 + 4, 50); expect(s.depthAt(5, 5)).toBe(0);
+  });
+  it('lies a few centimetres deep after an ordinary snowfall, and thin snow stays paint', () => { expect(deepFor(0.05)).toBe(0); expect(deepFor(0.6)).toBeGreaterThan(0.05); expect(deepFor(0.72)).toBeLessThan(0.1); });
 });
