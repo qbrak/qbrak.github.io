@@ -36,7 +36,7 @@ describe('snow', () => {
   });
   it('holds tug and Citation in eleven inches of powder, and lets them go on a cleared lane', async () => { expect((await haul(0.28, { plane: 'c560' })).far).toBeLessThan(0.5); expect((await haul(0.28, { plane: 'c560', dug: true })).far).toBeGreaterThan(5); });
   it('does not count what fell since the job began, however long the plow takes', async () => { const late = SNOWS.find(l => l.id === 'snow-storm')!.snow!.fall! * 8; expect((await haul(0.02, { plane: 'c560', late })).far).toBeGreaterThan(5); });
-  it('presses snow down without losing any', () => { const s = new SnowLayer(0, 0, 4, 4); s.fill({ powder: 0.3 }); const m = () => s.powder[20] * DENSITY.powder + s.heap[20] * DENSITY.heap, was = m(); s.squash(20, 0.1); expect(m()).toBeCloseTo(was, 5); expect(s.powder[20] + s.heap[20]).toBeCloseTo(0.2, 5); });
+  it('presses snow down without losing any', () => { const s = new SnowLayer(0, 0, 4, 4); s.fill({ powder: 0.3 }); const m = () => s.powder[20] * DENSITY.powder + s.heap[20] * DENSITY.heap, was = m(); s.squash(20, 0.08); expect(m()).toBeCloseTo(was, 5); expect(s.powder[20] + s.heap[20]).toBeCloseTo(0.22, 5); });
   it('turns to ice where wheels keep going over it, and not after one pass', () => {
     const s = new SnowLayer(-10, -5, 20, 10), f = footing(), pass = () => { for (let i = 0; i < 160; i++) s.press(-8 + i * 0.1, 0, -7.9 + i * 0.1, 0, 0.5, 12000, 0, 0.05); }, ice = () => s.read(0, 0, f).ice; s.fill({ powder: 0.16 }); const was = total(s);
     pass(); const one = ice(); for (let i = 0; i < 6; i++) pass(); expect(one).toBeLessThan(0.3); expect(ice()).toBeGreaterThan(0.5); expect(s.read(0, 4, f).ice).toBe(0); expect(Math.abs(total(s) / was - 1)).toBeLessThan(0.02);
@@ -98,4 +98,15 @@ describe('boots and snow from the weather', () => {
     s.thaw(0.05); expect(s.depthAt(50, 50)).toBe(0); s.follow(s.x0 + 4, 50); expect(s.depthAt(5, 5)).toBe(0);
   });
   it('lies a few centimetres deep after an ordinary snowfall, and thin snow stays paint', () => { expect(deepFor(0.05)).toBe(0); expect(deepFor(0.6)).toBeGreaterThan(0.05); expect(deepFor(0.72)).toBeLessThan(0.1); });
+  it('draws every deep tile after the layer has moved with the plow: no square holes', async () => {
+    const T = await import('three'), { SnowLook } = await import('../src/snow/look.ts'), { TILE } = await import('../src/snow/layer.ts');
+    const s = new SnowLayer(-48, -48, 96, 96); s.fill({ powder: 0.22 }); s.take(-22, 0, Math.PI / 2, 9, 40); const look = new SnowLook(s, new T.Texture(), {}), q = look as unknown as { high: Float32Array; low: Float32Array; settle(): void };
+    expect([...q.high].some(h => h < 0.02)).toBe(true); expect(s.follow(-22, 30)).toBe(true); q.settle();
+    for (let t = 0; t < s.stale.length; t++) { let top = 0, least = 9; for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) { const k = (((t / s.tx) | 0) * TILE + j) * s.nx + (t % s.tx) * TILE + i, h = s.powder[k] + s.heap[k] + s.dent[k]; top = Math.max(top, h); least = Math.min(least, h); } expect(q.high[t]).toBeCloseTo(top, 5); expect(q.low[t]).toBeCloseTo(least, 5); }
+    look.dispose();
+  });
+  it('fills the blade from end to end, and the plow still moves it', async () => {
+    const { s, w, d } = await plow({ powder: 0.22 }, 9), e = d.here; let m3 = 0; for (let u = 0.1; u < 4; u += CELL) for (let q = -3.4; q < 3.5; q += CELL) { const k = s.index(e.x + u, e.z + q); if (s.heap[k] > 0.02) m3 += (s.powder[k] + s.heap[k]) * CELL * CELL; }
+    expect(m3).toBeGreaterThan(12); for (const q of [-2.6, 0, 2.6]) expect(s.depthAt(e.x + 0.45, e.z + q)).toBeGreaterThan(1.2); expect(w.tug.forwardSpeed).toBeGreaterThan(1.8);
+  });
 });

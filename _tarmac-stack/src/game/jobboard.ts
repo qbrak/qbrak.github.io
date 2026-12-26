@@ -1,3 +1,4 @@
+import { newcomer } from './first-days.ts';
 import { JOB_LEVELS } from './jobs/levels.ts';
 import { LEVELS, NEW, SHIFT, STACKS, type Level } from './levels.ts';
 
@@ -48,7 +49,7 @@ export class JobBoard {
     others('stacks', 'stacks', [...STACKS, ...JOB_LEVELS], many); others('snow', 'snows', this.snows, state); others('ramp', 'levels', LEVELS, many);
     $('extra2').hidden = !this.extras.length; $('extras').replaceChildren(...this.extras.map(x => { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); n.textContent = x.name; s.textContent = x.what; b.append(n, s); b.onclick = () => x.open(); return b; }));
     $('fresh').replaceChildren(...news.map(n => row(n.level, '', n.what)));
-    const told = this.told; document.querySelector<HTMLElement>('[data-tab=new]')!.hidden = !news.length; $('news').hidden = news.every(n => told.has(n.id)); $('news').querySelector('span')!.textContent = names(news.map(n => n.short));
+    const told = this.told; document.querySelector<HTMLElement>('[data-tab=new]')!.hidden = !news.length; $('news').hidden = newcomer(done) || news.every(n => told.has(n.id)); $('news').querySelector('span')!.textContent = names(news.map(n => n.short));
   }
   /** The banner on the start card has done its work once somebody has looked at the lists. The page New stays until its jobs are opened. */
   private get told() { try { return new Set((localStorage.getItem(TOLD) ?? '').split(' ')); } catch { return new Set<string>(); } }

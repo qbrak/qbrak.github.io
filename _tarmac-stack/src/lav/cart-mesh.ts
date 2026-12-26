@@ -39,8 +39,10 @@ export class CartMesh {
   }
   /** The hose is out of its cradle. */ set hoseOut(on: boolean) { this.coil.visible = !on; }
   at(p: { x: number; y: number; z: number }) { this.root.updateMatrixWorld(); return this.root.localToWorld(V(p.x, p.y, p.z)); }
+  /** Draw it where the cart is. */
+  place(t: Trailer) { const p = t.pose; this.root.position.set(p.x, 0, p.z); this.root.rotation.y = p.yaw; this.front.rotation.y = t.steer; for (const w of this.wheels) w.rotation.z = -t.rolled / CART.wheelR; }
   update(t: Trailer, waste: number, blue: number, dt: number) {
-    const p = t.pose; this.root.position.set(p.x, 0, p.z); this.root.rotation.y = p.yaw; this.front.rotation.y = t.steer; for (const w of this.wheels) w.rotation.z = -t.rolled / CART.wheelR;
+    this.place(t);
     this.level.scale.y = Math.max(0.01, Math.min(1, waste / CART.holds)); this.blue.scale.y = Math.max(0.01, Math.min(1, blue / CART.blue)); const k = 1 - Math.exp(-dt * 14); this.lever.rotation.z += (0.5 * this.pump - 0.25 - this.lever.rotation.z) * k; this.tap.rotation.y += (this.valve * Math.PI / 2 - this.tap.rotation.y) * k;
   }
 }

@@ -100,7 +100,7 @@ export class LavPart {
   get waste() { return this.order.cartHas + this.plumb.cart; }
 
   /** Stand the cart straight behind its tug. A host with several machines calls this once, after `world.park('lav', ...)`, so that the cart is solid from the start. */
-  stand(world: TowWorld, tug: Tug) { this.cart.set(tug.hitch(-1), tug.body.yaw); this.solid(world, true); }
+  stand(world: TowWorld, tug: Tug) { this.cart.set(tug.hitch(-1), tug.body.yaw); this.solid(world, true); /* A colleague who moves the tug takes the cart you see along too. */ this.view?.cart.place(this.cart); }
   private placed = false;
   /** While nobody works with it, the cart is an obstacle like any other. The one who drives it checks for himself. */
   private solid(world: TowWorld, on: boolean) {
@@ -180,7 +180,7 @@ export class LavPart {
     t.throttle = 0; t.brake = 1; this.opt.sound?.clunk(); this.stood = { ...this.cart.pose }; this.served = true; this.trailed = false; this.forgot = []; const a = toWorld({ x: 0, z: -1.2 }, this.pose), b = toWorld({ x: 0, z: 1.2 }, this.pose), f = this.view.foot, d = (q: P2) => Math.hypot(q.x - f.x, q.z - f.z); this.me = d(a) < d(b) ? a : b; this.walk('plane', 'Chocks in, off you go. Tap to skip.');
   }
   private guide() {
-    const o = LavScene.outlet(this.cart.pose), f = this.view.foot, v = Math.abs(this.host!.world.tug.forwardSpeed), p = this.plumb; this.reach = Math.hypot(o.x - f.x, o.z - f.z); const chips: [string, boolean | null][] = [], ok = this.reach <= REACH, close = this.gap < ROOM, way = this.steps && this.phase === 'drive' ? this.wanted ? this.reach > 4.5 ? WAY : null : AWAY : null; this.view.route(way ? way.map(([aft, left]) => this.from(aft, left)) : null);
+    const o = LavScene.outlet(this.cart.pose), f = this.view.foot, v = Math.abs(this.host!.world.tug.forwardSpeed), p = this.plumb; this.reach = Math.hypot(o.x - f.x, o.z - f.z); const chips: [string, boolean | null][] = [], ok = this.reach <= REACH, close = this.gap < ROOM, way = this.steps && this.phase === 'drive' ? this.wanted ? this.reach > 4.5 || close ? WAY : null : AWAY : null; this.view.route(way ? way.map(([aft, left]) => this.from(aft, left)) : null);
     if (this.phase === 'drive') {
       if (this.wanted) { chips.push([ok ? 'Hose reaches' : `Hose ${(this.reach - REACH).toFixed(1)} m short`, ok || null]); const again = this.served && !ok ? `Not finished: ${p.left[0] ?? 'the tank is not done'}. ` : ''; this.words = ok ? close ? 'Too close to something. Give it some room.' : v > STILL ? 'It reaches. Stop here.' : 'Good spot. Get out.' : `${again}${this.reach > 12 ? `Drive to the blue circle.${this.steps && !again ? ' The arrows show how to come in.' : ''}` : 'Get the back of the cart into the blue circle.'}`; }
       else { this.words = this.done ? 'Done, and clear of the airplane.' : p.finished ? 'All shut. Pull away, slowly.' : 'Pull away, slowly.'; if (!this.clear) chips.push([`${Math.max(1, Math.ceil(CLEAR - this.reach))} m to go`, null]); }

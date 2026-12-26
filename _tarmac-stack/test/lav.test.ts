@@ -21,6 +21,9 @@ describe('lav service', () => {
   it('a locked one only backs up', () => { const p = ready(); p.twist = 1; p.handle = 1; run(p, 20); expect(p.h).toBeCloseTo(HOSE, 1); expect(p.ground).toBe(0); expect(p.drain()).toContain('backed'); });
   it('taking a full hose off empties it on your boots', () => { const p = ready(); p.twist = 1; p.handle = 1; run(p, 20); p.handle = 0; p.act('hose'); expect(p.ground).toBeCloseTo(HOSE, 1); });
   it('the donut holds everything back until it is pulled', () => { const p = ready('donut'); p.twist = 1; p.valve = true; p.handle = 1; run(p, 5); expect(p.waste).toBe(6); expect(p.drain()).toContain('nothing'); p.act('plug'); run(p, 25); expect(p.waste).toBeLessThan(0.05); });
+  it('with the tank run empty and the T-handle nearly all the way, the advice goes on to rinsing', () => {
+    const p = ready(); p.act('fill'); p.twist = 1; if (!p.valve) p.act('valve'); p.handle = 0.84; expect(p.next().do).toBe('pull'); run(p, 60); expect(p.next().do).toBe('pump');
+  });
   it('day shift\'s present gets you if you do not look', () => { const p = new Plumbing(JOBS[2].lav); p.act('panel'); p.act('crack'); p.act('cap'); run(p, 5); expect(p.splash).toBeGreaterThan(0.9); expect(p.slips.has('shower')).toBe(true); });
   it('ice holds the hose', () => { const p = ready('denver'); p.twist = 1; p.valve = true; p.handle = 1; run(p, 6); expect(p.cart).toBe(0); for (let i = 0; i < 4; i++) p.act('kick'); run(p, 40); expect(p.cart).toBeCloseTo(38, 0); });
   it('too much blue comes up inside', () => { const p = ready(); p.fill = true; for (let i = 0; i < 40; i++) p.stroke(); expect(p.inside).toBeGreaterThan(1); });
