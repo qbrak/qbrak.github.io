@@ -50,9 +50,14 @@ export class SnowLook {
   }
   /** The layer has moved: say where it lies, and how high the ground under it is. */
   private settle() {
-    const s = this.s, step = TILE * CELL / LIE, /* Two more than tiles, so that a row is a whole number of four bytes. */ w = s.tx * LIE + 2, d = s.tz * LIE + 2, [ax, az] = this.lieAt; if (ax === s.ox && az === s.oz) return; SNOW.snowW.value.set(s.x0, s.z0, s.width, s.depth);
+    const s = this.s, step = TILE * CELL / LIE, /* Two more than tiles, so that a row is a whole number of four bytes. */ w = s.tx * LIE + 2, d = s.tz * LIE + 2, [ax, az] = this.lieAt; if (ax === s.ox && az === s.oz) return; if (!Number.isNaN(ax)) this.gauge(); SNOW.snowW.value.set(s.x0, s.z0, s.width, s.depth);
     const was = this.lie, now = new Float32Array(w * d), a = (s.ox - ax) * LIE, b = (s.oz - az) * LIE; if (this.ground) for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const p = i + a, q = j + b; now[j * w + i] = was && p >= 0 && p < w && q >= 0 && q < d ? was[q * w + p] : this.ground(s.x0 + i * step, s.z0 + j * step); }
     this.lie = now; this.lieAt = [s.ox, s.oz]; if (!this.lieTex) { this.lies = new Uint16Array(w * d); this.lieTex = new THREE.DataTexture(this.lies, w, d, THREE.RedFormat, THREE.HalfFloatType); this.lieTex.magFilter = this.lieTex.minFilter = THREE.LinearFilter; this.lieTex.unpackAlignment = 1; SNOW.tLie.value = this.lieTex; } for (let k = 0; k < now.length; k++) this.lies![k] = THREE.DataUtils.toHalfFloat(now[k]); this.lieTex.needsUpdate = true;
+  }
+  /** After a move every tile number stands for another piece of ground, so take its highest and lowest snow anew. With the old numbers, deep tiles counted as bare were not drawn: square holes. */
+  private gauge() {
+    const s = this.s; this.high.fill(0); this.low.fill(9);
+    for (let j = 0, k = 0; j < s.nz; j++) for (let i = 0; i < s.nx; i++, k++) { const t = ((j / TILE) | 0) * s.tx + ((i / TILE) | 0), h = s.powder[k] + s.heap[k] + s.dent[k]; if (h > this.high[t]) this.high[t] = h; if (h < this.low[t]) this.low[t] = h; }
   }
   private pack(t: number) {
     const s = this.s, i0 = t % s.tx * TILE, j0 = ((t / s.tx) | 0) * TILE, H = THREE.DataUtils.toHalfFloat, d = this.data; let top = 0, least = 9;

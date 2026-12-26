@@ -9,6 +9,7 @@ export const LOADER: TugSpec = {
 };
 /** The box blade: a wall of steel with side plates that reach ahead and keep the snow in. */
 export const BLADE = { /** 23 feet, measured from a photo of the real one. */ wide: 7, tall: 1.42, /** Metres from the middle of the machine to the wall, with the machine straight. */ reach: 3.3, /** Length of the side plates. */ plate: 1.05, /** Height of the edge while driving about. */ carry: 0.42 };
+/** Newtons that snow can hold against the blade, at most. Beyond that it gives way and rolls off to the sides, so a full blade slows the plow but never stops it in an old pile. */ const MOST = 40000;
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
 
 /** Joins a `SnowLayer` to a `TowWorld`: every tyre finds its own grip and presses its own rut. */
@@ -74,7 +75,7 @@ export class Digger {
     box('blade', 0.3, H, W, BLADE.reach - 0.13, H / 2 + 0.06, 0); for (const s of [-1, 1]) box('blade', BLADE.plate, H * 0.8, 0.08, BLADE.reach + BLADE.plate / 2, H * 0.4 + 0.06, s * (W / 2 - 0.04)); box('front', 2.4, 1.1, 2.5, 1.55, 0.95, 0); w.extra = dt => this.push(dt); this.swing();
   }
   /** Where the blade is now. */
-  get here(): Edge { const t = this.ramp.world.tug, b = t.body, h = LOADER.hinge!, yaw = b.yaw + t.steerAngle, r = BLADE.reach - h, c = Math.cos(b.yaw), s = -Math.sin(b.yaw); return { x: b.pos.x + c * h + Math.cos(yaw) * r, z: b.pos.z + s * h - Math.sin(yaw) * r, yaw, half: BLADE.wide / 2, bottom: this.lift, tall: BLADE.tall, plate: BLADE.plate, leak: 0.5 }; }
+  get here(): Edge { const t = this.ramp.world.tug, b = t.body, h = LOADER.hinge!, yaw = b.yaw + t.steerAngle, r = BLADE.reach - h, c = Math.cos(b.yaw), s = -Math.sin(b.yaw); return { x: b.pos.x + c * h + Math.cos(yaw) * r, z: b.pos.z + s * h - Math.sin(yaw) * r, yaw, half: BLADE.wide / 2, bottom: this.lift, tall: BLADE.tall, plate: BLADE.plate, leak: 0.2 }; }
   /** Is it low enough to move snow? */ get working() { return this.lift < 0.12; }
   /** Turn the front half's boxes with the steering. */
   private swing() { const a = this.ramp.world.tug.steerAngle, h = LOADER.hinge!, c = Math.cos(a), n = Math.sin(a), q = { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }; for (const p of this.parts) { const x = p.x - h; p.c.setTranslationWrtParent({ x: h + x * c + p.z * n, y: p.y + (p.x > 2 ? this.lift : 0), z: -x * n + p.z * c }); p.c.setRotationWrtParent(q); } }
@@ -88,6 +89,6 @@ export class Digger {
     const goal = !this.down || this.auto && this.back > 0.5 ? BLADE.carry : 0; this.lift += clamp(goal - this.lift, -1.3 * dt, 1.3 * dt); this.swing();
     const now = this.here, was = this.edge; this.edge = now; this.drag.force = 0; this.scrape = 0;
     if (was && Math.hypot(now.x - was.x, now.z - was.z) < 1.5) L.scoop(was, now, Math.abs(v), 0);
-    if (this.lift < 0.3 && v > -0.05) { L.ahead(now, this.drag); this.drag.force *= 1.4; this.full += (this.drag.full - this.full) * Math.min(1, dt * 8); L.read(now.x, now.z, this.foot); if (this.lift < 0.04) { this.drag.force += 1500; this.scrape = v > 0.2 ? clamp(v / 2, 0, 1) : 0; if (this.foot.pack > 0.004 && v < 2) this.drag.force += 9000; } } else this.full *= 0.9;
+    if (this.lift < 0.3 && v > -0.05) { L.ahead(now, this.drag); this.drag.force = Math.min(MOST, this.drag.force * 1.4); this.full += (this.drag.full - this.full) * Math.min(1, dt * 8); L.read(now.x, now.z, this.foot); if (this.lift < 0.04) { this.drag.force += 1500; this.scrape = v > 0.2 ? clamp(v / 2, 0, 1) : 0; if (this.foot.pack > 0.004 && v < 2) this.drag.force += 9000; } } else this.full *= 0.9;
   }
 }

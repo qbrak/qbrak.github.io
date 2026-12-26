@@ -45,6 +45,7 @@ abstract class Work {
   get pose(): Pose { const b = this.host!.world.tug.body; return { x: b.pos.x, z: b.pos.z, yaw: b.yaw }; }
   get v() { return this.host!.world.tug.forwardSpeed; }
   /** The machine that is driven is well away from the aircraft: past the wing tip, or ahead of the nose. */
+  /** Standing where it may stay. */ get settled() { return this.good; }
   get clear() { if (!this.host) return false; const q = this.shapes().flatMap(s => s.pts.map(p => toLocal(p, this.plane.pose))); return q.every(p => Math.abs(p.z) > this.half + 2) || q.every(p => p.x > this.gate.skin.nose + 3); }
   /** Something takes its time and nothing may be driven. */ get busy() { return !!this.task; }
 

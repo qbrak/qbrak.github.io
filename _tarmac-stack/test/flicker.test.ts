@@ -86,3 +86,5 @@ it('nothing reckons with plain depth behind the back of gfx/depth.ts', () => {
   const files = all('src'); expect(files.length).toBeGreaterThan(100); expect(files.filter(f => !f.endsWith('gfx/depth.ts') && raw.test(readFileSync(f, 'utf8')))).toEqual([]);
 });
 
+/* A factor pulls a floor up more the lower you look, so from the driver's seat it covered the shadows, the box and the steering guides on it. */
+it('the hangar floor is not pulled over what lies on it', () => { const slab = readFileSync('src/render/hangar.ts', 'utf8').split('\n').find((l: string) => l.includes('map: floorPicture(')); expect(slab).toMatch(/polygonOffsetFactor: 0,/); });

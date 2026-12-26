@@ -6,10 +6,10 @@ import type { Approach, Level } from './levels.ts';
 export const STEPS: { part: string; /** Tips are shown without asking. */ taught?: boolean; jobs: [id: string, news: string][] }[] = [
   { part: 'One plane outside', taught: true, jobs: [
     ['shift-g36', 'a plane on a tow bar'],
+    ['snow-first', 'snow, and a plow to move it'],
     ['shift-g36-tie', 'tie-downs to hit, and standing straight'],
     ['shift-at8t', 'a gap, and a plane without a nose wheel'],
     ['shift-c90', 'pushing instead of pulling'],
-    ['snow-first', 'snow, and a plow to move it'],
   ] },
   { part: 'Pushing into tight places', taught: true, jobs: [
     ['shift-b350', 'a turn on the way in'],

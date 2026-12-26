@@ -16,9 +16,10 @@ export const CELL = 0.25;
 /** What a tyre prints: nothing but the rut, the big slanted bars of a machine, the blocks of a car, the grooves of an airplane. */ export type Tread = 'plain' | 'bars' | 'blocks' | 'grooves';
 /** Tiles that the layer remembers after it has moved on. */ const KEPT = 1600;
 /** Tiles for drawing and sliding, in cells. */ export const TILE = 16;
-/** kg/m3 */ export const DENSITY = { powder: 100, heap: 200, pack: 520 };
+/** kg/m3 */ export const DENSITY = { powder: 100, heap: 145, pack: 520 };
 const TO_HEAP = DENSITY.powder / DENSITY.heap, TO_PACK = DENSITY.powder / DENSITY.pack, HEAP_PACK = DENSITY.heap / DENSITY.pack;
 /** Friction of each surface for rubber tyres. */ export const MU = { bare: 0.8, powder: 0.36, pack: 0.31, ice: 0.13 };
+/** How high snow piles up before a blade with side plates, as a share of the blade's height. */ const HEAPED = 1.38;
 /** Steepest slope loose snow holds, and how high a clean cut through undisturbed powder stands by itself, metres. */ const SLOPE = 0.84, CUT = 0.14;
 /** Snow packed thicker than this bonds under tyres and turns to ice, metres, and how fast. A blade's film is thinner. One pass packs it, the second makes it hard, after four or five it is a glaze. */ export const PACKED = 0.013, BONDS = 0.07;
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
@@ -226,7 +227,7 @@ export class SnowLayer {
       if (vol > 0) {
         const inn = Math.min(vol * A, room - got); got += inn; let rest = vol - inn / A; this.mark(i, j); this.heat(i, j);
         const edge_ = b.half - Math.abs(w); if (b.leak && rest > 1e-6 && edge_ < 0.8) { const out = rest * b.leak, side = w >= 0 ? 1 : -1, far = (edge_ + 0.2 + this.rnd() * 0.45) * side, t = this.index(x - sb * far, z + cb * far); if (t >= 0) { this.heap[t] += out; rest -= out; this.mark(t % this.nx, (t / this.nx) | 0); this.heat(t % this.nx, (t / this.nx) | 0); } }
-        if (rest > 1e-6) { const on = 0.15 + (b.plate ? (this.rnd() + this.rnd()) * 0.55 : this.rnd() * 0.45) - u; let t = this.index(x + cb * on, z + sb * on); if (t >= 0 && this.powder[t] + this.heap[t] > b.bottom + b.tall * (b.plate ? 1.3 : 1)) { const side = w >= 0 ? 1 : -1, far = (b.half - Math.abs(w) + 0.15 + this.rnd() * 0.5) * side; t = this.index(x - sb * far + cb * 0.2, z + cb * far + sb * 0.2); } if (t < 0) this.gone += rest * A; else { this.heap[t] += rest; this.mark(t % this.nx, (t / this.nx) | 0); this.heat(t % this.nx, (t / this.nx) | 0); } }
+        if (rest > 1e-6) { const on = 0.15 + (b.plate ? (this.rnd() + this.rnd()) * 0.55 : this.rnd() * 0.45) - u; const top = b.bottom + b.tall * (b.plate ? HEAPED : 1); let t = this.index(x + cb * on, z + sb * on), most = top; /* Once it stands that high it rolls down the front, and the heap grows forward. */ if (b.plate && t >= 0 && this.powder[t] + this.heap[t] > top) { t = this.index(x + cb * (on + 1), z + sb * (on + 1)); most = top * 0.72; } if (t >= 0 && this.powder[t] + this.heap[t] > most) { const side = w >= 0 ? 1 : -1, far = (b.half - Math.abs(w) + 0.15 + this.rnd() * 0.5) * side; t = this.index(x - sb * far + cb * 0.2, z + cb * far + sb * 0.2); } if (t < 0) this.gone += rest * A; else { this.heap[t] += rest; this.mark(t % this.nx, (t / this.nx) | 0); this.heat(t % this.nx, (t / this.nx) | 0); } }
       }
       if (cov > 0.5) { this.wipe(i, j); if (film > 0 && this.pack[k] > 0.0008) this.streak(i, j, b, cb, sb); }
     }
@@ -234,10 +235,10 @@ export class SnowLayer {
   }
   /** Snow in front of a blade that moves turns over all the time: what was a peak rolls down, and the pile takes a round, even shape. Nothing is lost. */
   private churn(b: Edge, far: number) {
-    const share = Math.min(0.18, far * 1.6); if (share < 0.002) return; const c = Math.cos(b.yaw), s = -Math.sin(b.yaw), reach = 2.2, /* It evens out along the blade, and keeps its steep front. */ across = Math.abs(c) > 0.7 ? this.nx : 1, cx = b.x + c * reach / 2, cz = b.z + s * reach / 2, R = b.half + 1.6, { nx, heap, powder, wall } = this, i0 = Math.max(1, Math.floor((cx - R - this.x0) / CELL)), i1 = Math.min(nx - 2, Math.ceil((cx + R - this.x0) / CELL)), j0 = Math.max(1, Math.floor((cz - R - this.z0) / CELL)), j1 = Math.min(this.nz - 2, Math.ceil((cz + R - this.z0) / CELL));
+    const share = Math.min(0.18, far * 1.6); if (share < 0.002) return; const c = Math.cos(b.yaw), s = -Math.sin(b.yaw), plate = b.plate ?? 0, reach = 2.8, /* It evens out along the blade, and keeps its steep front. */ across = Math.abs(c) > 0.7 ? this.nx : 1, cx = b.x + c * reach / 2, cz = b.z + s * reach / 2, R = b.half + 1.6, { nx, heap, powder, wall } = this, i0 = Math.max(1, Math.floor((cx - R - this.x0) / CELL)), i1 = Math.min(nx - 2, Math.ceil((cx + R - this.x0) / CELL)), j0 = Math.max(1, Math.floor((cz - R - this.z0) / CELL)), j1 = Math.min(this.nz - 2, Math.ceil((cz + R - this.z0) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const x = this.x0 + (i + 0.5) * CELL - b.x, z = this.z0 + (j + 0.5) * CELL - b.z, u = x * c + z * s; if (u < 0 || u > reach || Math.abs(-x * s + z * c) > b.half - 1.6) continue; const k = j * nx + i; if (wall[k]) continue; let any = false;
-      /* Along the blade it evens out faster than ahead. */ for (const k2 of [k + 1, k + nx, k + 2 * across]) { if (wall[k2]) continue; { /* Nothing is pushed out past the ends: what falls off there does so by itself. */ const X = this.x0 + (k2 % nx + 0.5) * CELL - b.x, Z = this.z0 + (((k2 / nx) | 0) + 0.5) * CELL - b.z; if (Math.abs(-X * s + Z * c) > b.half - 1.6) continue; } const d = (heap[k] + powder[k] - heap[k2] - powder[k2]) * (k2 - k === across || k2 - k === 2 * across ? share : share * 0.2); if (d > 0.0005) { const m = Math.min(d, heap[k]); heap[k] -= m; heap[k2] += m; any = true; } else if (d < -0.0005) { const m = Math.min(-d, heap[k2]); heap[k2] -= m; heap[k] += m; any = true; } }
+      const x = this.x0 + (i + 0.5) * CELL - b.x, z = this.z0 + (j + 0.5) * CELL - b.z, u = x * c + z * s; if (u < 0 || u > reach || Math.abs(-x * s + z * c) > b.half - (u < plate ? 0.35 : 1.3)) continue; const k = j * nx + i; if (wall[k]) continue; let any = false;
+      /* Along the blade it evens out faster than ahead. */ for (const k2 of [k + 1, k + nx, k + 2 * across]) { if (wall[k2]) continue; { /* Nothing is pushed out past the ends: what falls off there does so by itself. */ const X = this.x0 + (k2 % nx + 0.5) * CELL - b.x, Z = this.z0 + (((k2 / nx) | 0) + 0.5) * CELL - b.z; if (Math.abs(-X * s + Z * c) > b.half - (X * c + Z * s < plate ? 0.35 : 1.3)) continue; } const d = (heap[k] + powder[k] - heap[k2] - powder[k2]) * (k2 - k === across || k2 - k === 2 * across ? share : share * 0.2); if (d > 0.0005) { const m = Math.min(d, heap[k]); heap[k] -= m; heap[k2] += m; any = true; } else if (d < -0.0005) { const m = Math.min(-d, heap[k2]); heap[k2] -= m; heap[k] += m; any = true; } }
       if (any) { this.mark(i, j); this.heat(i, j); }
     }
   }
@@ -248,7 +249,7 @@ export class SnowLayer {
   /** Weight of snow leaning on the edge from in front, as newtons of drag, and how full the front is, 0 to 1. */
   ahead(b: Edge, out: { force: number; turn: number; full: number }) {
     const c = Math.cos(b.yaw), s = -Math.sin(b.yaw), dw = 0.4, g = 9.81 * DENSITY.heap; let force = 0, turn = 0, full = 0, n = 0;
-    for (let w = -b.half + dw / 2; w < b.half; w += dw) { let area = 0, deep = 0, face = 0; for (let u = 0.2; u < 2.9; u += 0.25) { const k = this.index(b.x + c * u - s * w, b.z + s * u + c * w); if (k < 0) continue; const h = Math.max(0, this.heap[k] + this.powder[k] * TO_HEAP - b.bottom); area += h * 0.25; if (u < 0.6) face = Math.max(face, h); if (u > 1.5 && u < 2.1) deep = Math.max(deep, h); } const f = (1.0 * g * area + 1.5 * g * deep * deep) * dw; force += f; turn += f * w; full += Math.min(1, face / b.tall); n++; }
+    for (let w = -b.half + dw / 2; w < b.half; w += dw) { let area = 0, deep = 0, face = 0; for (let u = 0.2; u < 2.9; u += 0.25) { const k = this.index(b.x + c * u - s * w, b.z + s * u + c * w); if (k < 0) continue; const h = Math.max(0, this.heap[k] + this.powder[k] * TO_HEAP - b.bottom); area += h * 0.25; if (u < 0.6) face = Math.max(face, h); if (u > 1.5 && u < 2.1) deep = Math.max(deep, h); } const f = (1.0 * g * area + 1.5 * g * deep * deep) * dw; force += f; turn += f * w; full += Math.min(1, face / (b.tall * (b.plate ? 1.2 : 1))); n++; }
     out.force = force; out.turn = turn; out.full = full / Math.max(1, n); return out;
   }
 

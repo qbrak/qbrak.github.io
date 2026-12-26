@@ -43,11 +43,12 @@ export class People {
   private level!: Level; /** At the training computer nobody comments, and he stays in his chair. */ private lesson = false;
   /** Nobody about, and none of their trucks, until the next `job`: an aircraft comes in under its own power. */ clear() { this.ramp.clear(); this.queue = []; this.after = null; this.show(null); this.talk.hush(); }
   brief(e: HTMLElement) { this.opening = this.lesson ? null : this.talk.brief(this.level.id); quote(e, this.opening); }
+  /** Nobody talks over the player's very first tow. */ mute = false;
   private opening: Line | null = null;
-  /** The start card closes. If it had no room for the words, they come over the radio. */ begun() { const q = this.opening; this.opening = null; if (q && !$('jobsaid').offsetParent && this.talk.on) this.show(this.talk.say(q, 1)); }
+  /** The start card closes. If it had no room for the words, they come over the radio. */ begun() { const q = this.opening; this.opening = null; if (q && !this.mute && !$('jobsaid').offsetParent && this.talk.on) this.show(this.talk.say(q, 1)); }
   /** The job is over. Null when there is nothing to say about it. */
   end(kind: End | null, e: HTMLElement) { this.queue = []; this.after = null; this.ramp.dismiss(); this.show(null); const q = kind && this.talk.end(kind, this.level?.id); quote(e, q); if (!q) this.talk.hush(); if (kind === 'clean') this.ramp.react('good'); if (q) this.ramp.speak(q.who, reading(q.text), q.mood); }
-  cue(c: Cue, key?: string) { if (this.lesson) return; if (c === 'hooked' || c === 'inside') this.temper.please(); const q = this.talk.cue(c, key), k = SEEN[c]; if (q) this.show(q); if (k) this.ramp.react(k, q?.who); }
+  cue(c: Cue, key?: string) { if (this.lesson || this.mute) return; if (c === 'hooked' || c === 'inside') this.temper.please(); const q = this.talk.cue(c, key), k = SEEN[c]; if (q) this.show(q); if (k) this.ramp.react(k, q?.who); }
   event(e: WorldEvent, ram: number) {
     if (e.type === 'contact') this.cue('contact'); else if (e.type === 'bar-bump') { if (e.value > ram) this.cue('ram'); else if (e.value > 0.02) this.cue('bump'); }
     else if (e.type === 'pin-axial') this.cue(e.cause === 'aircraft-brakes' ? 'brakes' : e.cause === 'tug-braked' ? 'coast' : e.cause === 'swing' ? 'swing' : e.cause === 'snatch' ? 'snatch' : 'load'); else if (e.type === 'pin-turn') this.cue('turnpin'); else if (e.type === 'oversteer') this.cue('limit'); else if (e.type === 'jackknife') this.cue('fold'); else if (e.type === 'tail-tip') this.cue('tip');
@@ -55,7 +56,7 @@ export class People {
   private show(q: Line | null) { const e = $('radio'); if (q === this.showing) return; if (!q) { if (this.showing && !this.hush) this.sound.squelch(false); e.classList.remove('on'); } else { quote(e, q); e.classList.add('on'); if (!this.hush) this.sound.squelch(); this.ramp.speak(q.who, reading(q.text) * 0.8, q.mood, q.act); } this.showing = q; }
   /** Once a frame. `playing` is false behind a card; `turning` keeps the radio off the picture; `busy` is true while the player is at the controls. */
   update(dt: number, playing: boolean, turning: boolean, busy: boolean) {
-    if (playing && !this.lesson) {
+    if (playing && !this.lesson && !this.mute) {
       const q = this.talk.update(dt), still = Math.abs(this.speed()) < 0.15; this.show(q ?? this.talk.now); /* The small sign stays small until the next words. */ if (!this.showing) this.brief_ = false; else if (!still) this.brief_ = true; $('radio').classList.toggle('brief', this.brief_); $('radio').classList.toggle('hold', this.hush = turning); this.idle = busy ? 0 : this.idle + dt; this.quiet = this.talk.silence;
       if (this.idle > 32 && !turning) { this.idle = 0; this.cue('idle'); } else if (this.quiet > this.chatAt && still && !turning) { this.chatAt = 38 + 34 * Math.random(); this.cue('chat'); }
       this.dartin(dt, Math.abs(this.speed()) > 0.15);

@@ -155,7 +155,7 @@ export class Plumbing {
       if (!this.fill) return { at: 'plane', do: 'fill', say: 'Put the fill line on as well.' };
       if (this.ice > 0) return { at: 'cart', do: 'kick', say: 'The hose is frozen. Kick it until the ice breaks.' };
       if (!this.valve) return { at: 'cart', do: 'valve', say: 'Open the cart\'s valve, or the hose has nowhere to go.' };
-      if (this.handle < 0.9) return { at: 'plane', do: 'pull', say: 'Now pull the T-handle, all the way.' };
+      if (this.handle < (this.waste > 0.05 ? 0.9 : 0.5)) /* Once it has run empty, nearly all the way is good enough to rinse. */ return { at: 'plane', do: 'pull', say: 'Now pull the T-handle, all the way.' };
       if (this.waste > 0.05 || this.film > 0.9 && this.tank > 0.05) return { at: 'plane', do: 'wait', say: 'Let it run. Watch the sight tube.' };
       return { at: 'cart', do: 'pump', say: 'Rinse it: pump until the sight tube runs clear.' };
     }

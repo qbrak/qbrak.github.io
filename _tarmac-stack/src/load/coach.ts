@@ -66,7 +66,7 @@ export class Coach {
   /** Bringing the carts to the foot of the belt. */
   carts(q: ReturnType<Train['at']>, v: number): Advice {
     const rest = Math.abs(v) <= STILL; if (cartOk(q)) return { goal: rest ? 'Good spot.' : 'That’s it. Stop.', steer: 0, ok: rest };
-    return { steer: 0, ok: false, goal: q.gap < 6 && Math.abs(q.along) < 6 ? (q.gap >= 1.7 ? `Cart ${q.i + 1} is ${how(q.gap - 1)} too far ${q.side > 0 ? 'left' : 'right'}.` : q.gap <= 0.25 ? 'Too tight. Back up, and leave room to stand.' : `Cart ${q.i + 1}: ${how(q.along)} ${q.along > 0 ? 'forward' : 'back'}.`) : 'Bring a cart alongside the low end of the belt.' };
+    return { steer: 0, ok: false, /* From where the words about the way there end: the tug is close by then, but its carts may still be a train's length off. */ goal: q.gap < 9 && Math.abs(q.along) < 14 ? (q.gap >= 1.7 ? `Cart ${q.i + 1} is ${how(q.gap - 1)} too far ${q.side > 0 ? 'left' : 'right'}.` : q.gap <= 0.25 && Math.abs(q.along) < 2 /* Farther on, a cart that comes round swings away again. */ ? 'Too tight. Back up, and leave room to stand.' : `Cart ${q.i + 1}: ${how(q.along)} ${q.along > 0 ? 'forward' : 'back'}.`) : 'Bring a cart alongside the low end of the belt.' };
   }
   /** Box and bridge of the catering truck. `h` is the height of the floor. */
   lift(g: Gate, h: number, gap: number): Advice {
