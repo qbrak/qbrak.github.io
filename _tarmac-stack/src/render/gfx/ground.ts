@@ -88,7 +88,9 @@ export class Ground {
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 turf; varying vec2 gUv, gTurf; varying vec3 gP, gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv = uv; gTurf = turf; gP = position; gW = (modelMatrix * vec4(position, 1.)).xyz;');
     p.fragmentShader = `#define TAPS ${this.level > 1 ? 5 : 3}\n#define SHORE ${lean ? '.08\n#define PLAIN\n#define SOAK .25\n#define DEEP 1.\n#define NEAR 1.\n#define GLOSS .34' : '.02\n// In steady rain water covers all of the ramp, not only the hollows.\n#define SOAK mix(.25, .62, smoothstep(.65, .95, wet))\n#define GLOSS mix(.34, .78, smoothstep(.65, .95, wet))\n#define DEEP mix(1., .66, smoothstep(.65, .95, wet))\n#define NEAR mix(1., .26, smoothstep(.65, .95, wet))'}\n` + p.fragmentShader.replace('#include <common>', `#include <common>
       varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tWear, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LOW}${LAND}${PAVE}${GROUND}${SNOW_GLSL}
-      /** x: how much of the surface is water film, y: standing water, zw: slope of the surface. */ vec4 gWet = vec4(0.); float gRough = .95;`)
+      /** x: how much of the surface is water film, y: standing water, zw: slope of the surface. */ vec4 gWet = vec4(0.); float gRough = .95;
+      /** By day the shade on bare ground is gray with a hint of blue: walls, clouds and the lit ramp round about throw light into it too. Snow keeps its blue shade, and so do sunset and dusk. */
+      vec3 shaded(vec3 c) { return mix(c, vec3(dot(c, vec3(.3, .6, .1))) * vec3(1.02, 1., .99), snowK.x > .5 || lieV.y > .002 ? 0. : .6 * smoothstep(.10, .30, sunD.y)); }`)
     .replace('#include <color_fragment>', `{
         vec2 P = gP.xz, q = (P - ${O}) / ${q.area.size.toFixed(1)}; vec2 e = min(q, 1. - q); float inside = smoothstep(0., .04, min(e.x, e.y)); vec4 pic = texture2D(tPic, q); vec2 rwy = runway(P); float strip = rwy.x; pic.rgb = mix(pic.rgb, vec3(.170,.165,.155) * (1. - .72 * rwy.y), strip); float pave = max(pic.a * inside, strip), r = length(P);
         vec2 fw = abs(dFdx(P)) + abs(dFdy(P)) + 1e-4; float fm = max(fw.x, fw.y);
@@ -157,6 +159,7 @@ export class Ground {
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
     .replace('#include <normal_fragment_maps>', '#ifndef PLAIN\nnormal = normalize(normal - (viewMatrix * vec4(gWet.z, 0., gWet.w, 0.)).xyz * 1.3);\n#endif')
     .replace('#include <lights_fragment_end>', `#if defined(USE_ENVMAP) && !defined(PLAIN)
+        iblIrradiance = shaded(iblIrradiance);
         radiance *= 1. - gWet.x; // The mirrored picture stands for the sky here.
         #endif
         #include <lights_fragment_end>`)
@@ -187,7 +190,7 @@ export class Ground {
     // Level ground takes the same light from the whole sky everywhere, so it is worked out once per corner and the sky picture is never read for it.
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D tUp; varying vec3 vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = texture2D(tUp, vec2(.5)).rgb;'); p.uniforms.upLight = q.env;
     p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vUp; uniform float upLight;').replace('#include <cube_uv_reflection_fragment>', '').replace('#include <envmap_pars_fragment>', '').replace('#include <envmap_physical_pars_fragment>', '').replace('#include <envmap_fragment>', '')
-      .replace('#include <lights_fragment_maps>', 'irradiance += vUp * upLight * PI;').replace('#include <opaque_fragment>', 'outgoingLight += vUp * upLight * .03 * (1. - gWet.x);\n#include <opaque_fragment>');
+      .replace('#include <lights_fragment_maps>', 'irradiance += shaded(vUp) * upLight * PI;').replace('#include <opaque_fragment>', 'outgoingLight += vUp * upLight * .03 * (1. - gWet.x);\n#include <opaque_fragment>');
   };
   }
 }

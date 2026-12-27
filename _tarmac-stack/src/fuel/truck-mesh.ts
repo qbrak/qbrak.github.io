@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Carriage } from '../walk/springs.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Grade, TruckSpec } from './trucks.ts';
 
@@ -203,7 +204,7 @@ function planFor(s: TruckSpec): Plan {
 }
 
 export class TruckMesh {
-  readonly root = new THREE.Group(); readonly seat: THREE.Vector3; /** You can see in through its windows, so it looks the same from the seat. */ readonly closed = false; inside = false;
+  readonly root = new THREE.Group(); readonly seat: THREE.Vector3; /** It looks the same from the seat. */ inside = false; /** What leans on the wheels. */ private upper = new THREE.Group(); private ride: Carriage;
   private mats: Record<Mat, THREE.MeshStandardMaterial | THREE.MeshBasicMaterial>; private texture: THREE.Texture; private front: { turn: THREE.Group; spin: THREE.Group }[] = []; private rear = new THREE.Group(); private nozzle = new THREE.Group(); private clamp = new THREE.Group(); private roll = 0; private steer = 0; private glow = 0.12;
   /** `seats` adds an empty driver's seat, for a truck with nobody in it. The driver mesh brings its own. */
   constructor(readonly spec: TruckSpec, seats = false) {
@@ -213,7 +214,7 @@ export class TruckMesh {
       glass: std({ roughness: 0.04, metalness: 0, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), decal: std({ map: art.texture, roughness: 0.42, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       lamp: new THREE.MeshBasicMaterial({ vertexColors: true }), tail: std({ roughness: 0.25, emissive: '#ff0000', emissiveIntensity: 0.12 }), beacon: std({ roughness: 0.2, emissive: '#ff6a00', emissiveIntensity: 0.1, transparent: true, opacity: 0.92 }),
     };
-    this.cab(k, p, seats); if (p.hood) this.bonnet(k, p); else this.face(k); this.chassis(k, p); this.body(k, p); this.vessel(k, p); this.pump(k, p, art.cells); k.build(this.mats, this.root); this.wheels(p);
+    this.cab(k, p, seats); if (p.hood) this.bonnet(k, p); else this.face(k); this.chassis(k, p); this.body(k, p); this.vessel(k, p); this.pump(k, p, art.cells); k.build(this.mats, this.upper); this.upper.name = 'truck body'; this.root.add(this.upper); this.wheels(p); this.ride = new Carriage(this.root, this.upper, spec.wheelbase / 2, -spec.wheelbase / 2, 0.7);
   }
 
   /** Half a wheel arch's height at x, for trimming panels. */
@@ -410,9 +411,9 @@ export class TruckMesh {
     t(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.02, -0.025), V(0.03, -0.095), V(0.1, -0.115), V(0.2, -0.09), V(0.235, -0.03)].map(q => q.multiplyScalar(g)), false, 'centripetal'), 20, 0.0085, 6), 'paint', paint); t(new THREE.BoxGeometry(0.15 * g, 0.009, 0.024).rotateZ(0.16).translate(0.11 * g, -0.062 * g, 0), 'metal', '#c9ced2');
     if (jet) { const f = new THREE.CylinderGeometry(1, 1, 0.24, 24, 6).rotateZ(-Math.PI / 2), q = f.attributes.position; for (let i = 0; i < q.count; i++) { const u = q.getX(i) / 0.24 + 0.5, w = u < 0.25 ? 0.024 : lerp(0.024, 0.05, clamp((u - 0.25) / 0.5, 0, 1)), v = lerp(0.024, 0.0105, clamp((u - 0.15) / 0.6, 0, 1)); q.setXYZ(i, 0.3 + u * 0.22, q.getY(i) * w, q.getZ(i) * v); } f.computeVertexNormals(); t(f, 'metal', '#d9dde0'); }
     else t(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.27), V(0.34), V(0.42, -0.004), V(0.49, -0.02)]), 12, 0.0118, 12), 'metal', '#d9dde0');
-    const q = reel.x - nx; nk.tube([[reel.x, reel.y, F - 0.01], [reel.x - 0.02, reel.y - 0.03, F + 0.05], [reel.x - q * 0.22, reel.y - 0.2, F + 0.07], [reel.x - q * 0.45, reel.y - 0.2, F + 0.06], [reel.x - q * 0.6, reel.y - 0.02, F + 0.045], [reel.x - q * 0.74, ny + 0.055, F + 0.02], [nx + 0.035, ny + 0.085, nz + 0.01], [nx, ny + 0.04, nz], [nx, ny - 0.02, nz]], hose, 'dull', '#1f2022', 40, 8); nk.build(this.mats, this.nozzle); this.root.add(this.nozzle);
+    const q = reel.x - nx; nk.tube([[reel.x, reel.y, F - 0.01], [reel.x - 0.02, reel.y - 0.03, F + 0.05], [reel.x - q * 0.22, reel.y - 0.2, F + 0.07], [reel.x - q * 0.45, reel.y - 0.2, F + 0.06], [reel.x - q * 0.6, reel.y - 0.02, F + 0.045], [reel.x - q * 0.74, ny + 0.055, F + 0.02], [nx + 0.035, ny + 0.085, nz + 0.01], [nx, ny + 0.04, nz], [nx, ny - 0.02, nz]], hose, 'dull', '#1f2022', 40, 8); nk.build(this.mats, this.nozzle); this.upper.add(this.nozzle);
     // Clamp: sprung jaws parked on the guide eye.
-    const c = new Kit(cells), [ax, ay, az] = [bond.x, bond.y, F]; c.frame = AFT; c.rod([ax, ay, az - 0.012], [ax, ay - 0.05, az + 0.006], 0.0068, 'dull', YELLOW, 6); for (const e of [-1, 1]) { c.rod([ax + e * 0.006, ay - 0.05, az + 0.006], [ax + e * 0.026, ay - 0.125, az + 0.006], 0.01, 'paint', '#c9281f', 8); c.rod([ax - e * 0.005, ay - 0.125, az + 0.006], [ax + e * 0.015, ay - 0.18, az + 0.006], 0.008, 'metal', '#d7a24a', 8, 0.004); } c.rod([ax - 0.018, ay - 0.125, az + 0.006], [ax + 0.018, ay - 0.125, az + 0.006], 0.011, 'metal', '#c9ced2', 10); c.build(this.mats, this.clamp); this.root.add(this.clamp);
+    const c = new Kit(cells), [ax, ay, az] = [bond.x, bond.y, F]; c.frame = AFT; c.rod([ax, ay, az - 0.012], [ax, ay - 0.05, az + 0.006], 0.0068, 'dull', YELLOW, 6); for (const e of [-1, 1]) { c.rod([ax + e * 0.006, ay - 0.05, az + 0.006], [ax + e * 0.026, ay - 0.125, az + 0.006], 0.01, 'paint', '#c9281f', 8); c.rod([ax - e * 0.005, ay - 0.125, az + 0.006], [ax + e * 0.015, ay - 0.18, az + 0.006], 0.008, 'metal', '#d7a24a', 8, 0.004); } c.rod([ax - 0.018, ay - 0.125, az + 0.006], [ax + 0.018, ay - 0.125, az + 0.006], 0.011, 'metal', '#c9ced2', 10); c.build(this.mats, this.clamp); this.upper.add(this.clamp);
 
     // Rear bumper: kept low, lettered like the rest, with the lamps at its ends.
     const w = p.half - 0.02, h = 0.17, uy0 = foot - h / 2, z = hx - 0.006; k.box(w * 2, h, 0.09, 0, uy0, hx - 0.055, 'paint', WHITE, 0.015); for (const e of [-1, 1]) { k.box(0.08, 0.1, 0.2, e * 0.4, uy0 + 0.02, hx - 0.2, 'dull', BLACK); k.box(0.36, 0.14, 0.012, e * (w - 0.2), uy0, z - 0.004, 'dull', BLACK, 0.01); for (const [o, r] of [[0.09, 0.054], [0.21, 0.054]]) k.put(new THREE.CylinderGeometry(r, r, 0.02, 20).rotateX(Math.PI / 2), 'tail', '#8a0b0b', [e * (w - o), uy0, z]); k.put(new THREE.CylinderGeometry(0.036, 0.036, 0.02, 16).rotateX(Math.PI / 2), 'lamp', '#e9e6da', [e * (w - 0.315), uy0, z]); k.box(0.1, 0.05, 0.02, e * (jet ? W : 0.95), jet ? hy - 0.3 : 0.9, jet ? F + 0.05 : hx - 0.12, 'tail', '#8a0b0b', 0.008); }
@@ -433,6 +434,7 @@ export class TruckMesh {
 
   /** Speed in m/s, steer in radians with left positive, time in seconds. */
   update(dt: number, time: number, forwardSpeed: number, steerAngle: number, braking: boolean, beaconOn: boolean) {
+    if (this.inside) this.ride.level(); else this.ride.update(dt, forwardSpeed, steerAngle);
     this.roll = (this.roll - (forwardSpeed * dt) / this.spec.wheelR) % (Math.PI * 2); this.steer = steerAngle; for (const f of this.front) { f.turn.rotation.y = this.steer; f.spin.rotation.z = this.roll; } this.rear.rotation.z = this.roll;
     this.glow += ((braking ? 1.0 : 0.12) - this.glow) * Math.min(1, dt * 22); (this.mats.tail as THREE.MeshStandardMaterial).emissiveIntensity = this.glow;
     // Double flash, a little over once a second.

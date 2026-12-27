@@ -12,15 +12,16 @@ import { ROW as SCHOOL } from './west-ramp.ts';
  */
 
 type P2 = [number, number];
-/** Which row a plane belongs to, so that a job can clear one. */ export type Line = 'king' | 'small' | 'back' | 'west' | 'east' | 'gates' | 'school';
+/** Which row a plane belongs to, so that a job can clear one. */ export type Line = 'king' | 'small' | 'back' | 'west' | 'east' | 'gates' | 'school' | /** On the pavement east of the King Airs, and small ones on the third line. */ 'lane';
 interface Dress {
   /** Red plugs and sleeves on intakes and exhausts, with their streamers, and a strap that keeps the propeller still. */ covers?: boolean;
   /** Ropes from the wings and tail to the holes in the ground: half the distance between the wing holes, and the tail hole's distance aft. */ ropes?: P2; /** Wide straps in this colour in place of the wing ropes. */ straps?: string;
   /** Fitted cloth over the windscreen and cabin. */ cloth?: string;
   /** Silver screens inside the windscreen. */ shades?: boolean; /** A cone off each wingtip. */ cones?: boolean;
 }
-export interface Parked extends Dress { type: string; paint: keyof typeof PAINTS; line: Line; /** Airport coordinates: x west, z north, under the main wheels. */ x: number; z: number; /** 0 points west. */ yaw: number; /** Here on some jobs only. */ sometimes?: boolean; /** Leaves only when a job needs its own place, not just the ground nearby. */ snug?: boolean; /** While somebody walks about, it waits with its engines running: see `running` in walk/danger.ts. */ runs?: boolean }
+export interface Parked extends Dress { type: string; paint: keyof typeof PAINTS; line: Line; /** Airport coordinates: x west, z north, under the main wheels. */ x: number; z: number; /** 0 points west. */ yaw: number; /** Here on some jobs only. */ sometimes?: boolean; /** Stands where the pavement falls away towards the main building, and leans with it. */ leans?: boolean; /** Leaves only when a job needs its own place, not just the ground nearby. */ snug?: boolean; /** While somebody walks about, it waits with its engines running: see `running` in walk/danger.ts. */ runs?: boolean }
 
+/** Angle of the ground from its main wheels to its nose, for those that lean with it. */ export const pitchOf = (p: Parked, ground: (x: number, z: number) => number) => (p.leans ? Math.atan((ground(p.x + 4, p.z) - ground(p.x, p.z)) / 4) : 0);
 /** Holes of the two sizes of tie-down spot. */ const WIDE: P2 = [3.7, 7.2], NARROW: P2 = [2.74, 4.7];
 /** Everything parked. Move, add or take away planes here. */
 export const PARKED: Parked[] = [
@@ -33,9 +34,11 @@ export const PARKED: Parked[] = [
   { type: 'p28a', paint: 'maple', line: 'small', x: 4, z: 24.8, yaw: 0.02, ropes: NARROW, cloth: '#8f9aa3' },
   { type: 'v35', paint: 'plum', line: 'small', x: 4, z: 75.2, yaw: 0, ropes: NARROW, shades: true },
   // The working airplanes. An Air Tractor takes two of the small spots.
-  { type: 'at8t', paint: 'duster', line: 'back', x: -96.5, z: -125.4, yaw: 0.03 },
   { type: 'at8t', paint: 'rust', line: 'back', x: -96.5, z: -100.2, yaw: -0.02 },
-  { type: 'at8t', paint: 'duster', line: 'back', x: -96.5, z: -62.4, yaw: 0.02 },
+  // Small airplanes on the rest of the third line, after a satellite picture.
+  { type: 'c172', paint: 'sky', line: 'lane', x: -98, z: -75, yaw: 0.02, ropes: NARROW }, { type: 'p28a', paint: 'maple', line: 'lane', x: -98, z: -62.4, yaw: -0.02, ropes: NARROW, cloth: '#8f9aa3' }, { type: 'g58', paint: 'forest', line: 'lane', x: -98, z: -49.8, yaw: 0.02, covers: true }, { type: 'g58', paint: 'forest', line: 'lane', x: -98, z: -37.2, yaw: -0.01, covers: true },
+  // On the open pavement between the second line and the third: visitors of King Air size, and an Air Tractor where the working airplanes wait.
+  { type: 'c208', paint: 'canyon', line: 'lane', x: -64, z: -34, yaw: 0.02, covers: true, leans: true }, { type: 'b350', paint: 'navy', line: 'lane', x: -61, z: -54.5, yaw: -0.02, leans: true, covers: true, shades: true, cones: true }, { type: 'c90', paint: 'ember', line: 'lane', x: -60.5, z: -74.5, yaw: 0.03, leans: true, covers: true }, { type: 'at8t', paint: 'duster', line: 'lane', x: -60, z: -113, yaw: 0.03 },
   { type: 'c208', paint: 'canyon', line: 'west', x: 100, z: -4, yaw: 0.05, covers: true },
   { type: 'pc12', paint: 'glacier', line: 'west', x: 98, z: 17, yaw: -0.02, covers: true },
   { type: 'c560', paint: 'harbor', line: 'west', x: 96, z: 40, yaw: 0.02, covers: true, cones: true },
@@ -312,7 +315,7 @@ export class ParkedPlanes {
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!; paintSkins(g); const rows = new Map<string, number>(), kits = new Map<Line, Kit>(), ones = new Map<Line, One[]>();
     list.forEach((p, i) => {
       const s = specOf(p.type), scheme: Scheme = PAINTS[p.paint], key = `${p.type} ${p.paint} ${!!p.shades}`; let row = rows.get(key); if (row === undefined) { row = rows.size + 1; if ((row + 1) * ROW > H) throw new Error('No room for another paint scheme: share one, or make the picture taller.'); rows.set(key, row); paintRow(g, row, s, scheme, new Hull(s), p); }
-      const k = kits.get(p.line) ?? new Kit(), o = ones.get(p.line) ?? []; kits.set(p.line, k); ones.set(p.line, o); const from = k.idx.length; k.at.makeRotationY(p.yaw).setPosition(p.x, ground(p.x, p.z), p.z); if (s.taildragger) { /* Sits on its tail wheel. */ const t = rad(s.taildragger); k.at.multiply(new THREE.Matrix4().makeRotationZ(t).setPosition(Math.sin(t) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(t)), 0)); } build(k, s, scheme, row, p); o.push({ p, from, count: k.idx.length - from, quad: i * SIDES * 3 }); this.sizes.push(Math.max(s.span, s.length) + 2 * s.height + 4);
+      const k = kits.get(p.line) ?? new Kit(), o = ones.get(p.line) ?? []; kits.set(p.line, k); ones.set(p.line, o); const from = k.idx.length; k.at.makeRotationFromEuler(new THREE.Euler(0, p.yaw, pitchOf(p, ground))).setPosition(p.x, ground(p.x, p.z), p.z); if (s.taildragger) { /* Sits on its tail wheel. */ const t = rad(s.taildragger); k.at.multiply(new THREE.Matrix4().makeRotationZ(t).setPosition(Math.sin(t) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(t)), 0)); } build(k, s, scheme, row, p); o.push({ p, from, count: k.idx.length - from, quad: i * SIDES * 3 }); this.sizes.push(Math.max(s.span, s.length) + 2 * s.height + 4);
     });
     const map = new THREE.CanvasTexture(c); map.onUpdate = () => { c.width = c.height = 1; }; /* On the graphics chip now, so the canvas gives its memory back. */ map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.36, metalness: 0.04 }); mat.userData.finish = 'paint'; this.paint = mat;
     for (const [line, k] of kits) { const q = new THREE.BufferGeometry(), index = new Uint32Array(k.idx); for (const [n, a, m] of [['position', k.pos, 3], ['normal', k.nor, 3], ['uv', k.uv, 2], ['color', k.col, 3]] as const) q.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); q.setIndex(new THREE.BufferAttribute(index.slice(), 1)); q.computeBoundingSphere(); const mesh = new THREE.Mesh(q, mat); mesh.name = `parked ${line}`; this.lines.set(line, { mesh, index, planes: ones.get(line)! }); this.root.add(mesh); }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAP } from '../src/render/billings-data.ts';
 import { drawn, ground } from '../src/render/billings.ts';
-import { PARKED } from '../src/render/parked-planes.ts';
+import { PARKED, pitchOf, specOf } from '../src/render/parked-planes.ts';
 import { RAMP, rampAt } from '../src/engine/index.ts';
 import { sag } from '../src/render/stoop.ts';
 import { footing } from '../src/walk/place.ts';
@@ -17,7 +17,8 @@ describe('the airfield', () => {
   it('keeps the small runways near their published slopes', () => { /* Where 7-25 crosses the main runway it has to follow that one's slope. */ const up = (ground(...second.a) - ground(...second.b)) / lengthOf(second); expect(up).toBeGreaterThan(0.0175); expect(up).toBeLessThan(0.0195); for (const s of along(second)) { expect(s).toBeGreaterThan(0.0075); expect(s).toBeLessThan(0.026); } const whole = (ground(...third.a) - ground(...third.b)) / lengthOf(third); expect(whole).toBeGreaterThan(0.0118); expect(whole).toBeLessThan(0.0136); for (const s of along(third)) { expect(s).toBeGreaterThan(0.0075); expect(s).toBeLessThan(0.016); } });
   it('has no hill between the ramp and the terminal', () => { for (const z of [20, 60, 100]) for (const s of slopes([150, z, 390, z])) expect(Math.abs(s)).toBeLessThan(0.025); const b = MAP.near.find(q => q[0] > 10000)!; for (let i = 1; i < b.length; i += 2) expect(Math.abs(ground(b[i], b[i + 1]))).toBeLessThan(6); });
   it('lets the ground fall away beside the main building, and nowhere a job is played or a plane is parked', () => {
-    for (let x = -120; x <= 145; x += 5) for (let z = -6; z <= 115; z += 5) expect(sag(x, z), `${x},${z}`).toBe(0); for (const p of PARKED) for (const a of [-6, 0, 6]) for (const b of [-6, 0, 6]) expect(sag(p.x + a, p.z + b), `${p.type} ${p.x},${p.z}`).toBe(0);
+    for (let x = -120; x <= 145; x += 5) for (let z = -6; z <= 115; z += 5) expect(sag(x, z), `${x},${z}`).toBe(0); for (const p of PARKED) if (!p.leans) for (const a of [-6, 0, 6]) for (const b of [-6, 0, 6]) expect(sag(p.x + a, p.z + b), `${p.type} ${p.x},${p.z}`).toBe(0);
+    /* Those that lean with the ground have all their wheels on it, within 4 cm. */ for (const p of PARKED.filter(q => q.leans)) { const s = specOf(p.type), k = Math.tan(pitchOf(p, ground)); for (const [a, b] of [[s.wheelbase, 0], [0, s.track / 2], [0, -s.track / 2]]) expect(Math.abs(ground(p.x + a, p.z + b) - ground(p.x, p.z) - a * k), `${p.type} ${p.x},${p.z}`).toBeLessThan(0.04); }
     // About 3 ft at the lockers' door, nothing at the corner by the car park, and no step anywhere.
     expect(ground(-32.5, -22.9)).toBeCloseTo(-0.82, 1); expect(ground(6, -14)).toBeCloseTo(0, 2); for (let x = -79; x < -9; x++) for (let z = -99; z < -6; z++) expect(Math.hypot(sag(x + 1, z) - sag(x, z), sag(x, z + 1) - sag(x, z)), `${x},${z}`).toBeLessThan(0.09);
   });

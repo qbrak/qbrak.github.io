@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { car } from './car-park.ts';
 import type { Soup } from './soup.ts';
 
 /**
@@ -53,7 +54,7 @@ export function plow(s: Soup, m: THREE.Matrix4, p: (typeof PLOWS)[number]) {
 /** Put the whole row on the ground, whose height `ground` gives, and hand back the plows to be drawn on their own. */
 export function yard(s: Soup, ground: (x: number, z: number) => number, soup: () => Soup) {
   const M = (x: number, z: number, yaw = 0) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, ground(x, z), z), rod = (x: number, z: number, h: number, r: number, c: string, up = 0) => s.add(new THREE.CylinderGeometry(r * 0.75, r, h, 7), M(x, z).multiply(new THREE.Matrix4().makeTranslation(0, up + h / 2, 0)), c);
-  for (const v of YARD) v.kind === 'pickup' ? pickup(s, M(v.x, v.z, v.yaw), v.paint) : truck(s, M(v.x, v.z, v.yaw), v.kind, v.paint);
+  for (const v of YARD) v.kind === 'pickup' ? car(s, M(v.x, v.z, v.yaw), 'pickup', v.paint) : truck(s, M(v.x, v.z, v.yaw), v.kind, v.paint);
   // Outside the fence, by the road: a white cargo trailer and two parked cars.
   { const at = putter(s, M(-136, -169.6, -0.18)); at(box(4.8, 2.1, 2.1), 0, 1.6, 0, '#eeefed'); at(box(1.4, 0.1, 0.1), 3, 0.55, 0, '#55595b'); for (const e of [-1, 1]) for (const x of [-0.8, 0]) at(wheel(0.34, 0.2), x, 0.34, e, TYRE); } pickup(s, M(-159, -174, -0.18), '#e8e9e6'); pickup(s, M(-151, -172.4, -0.18), '#26292c');
   // Power poles with a crossarm; the short one is a stub. Then the road lamps, each arm reaching over the road.

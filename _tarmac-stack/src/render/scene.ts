@@ -57,7 +57,7 @@ function shade(key: string, size: number, x: number, draw: (put: (blur: number, 
 }
 const pad = (x: number, z: number, a: number, b: number) => [[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => ({ x: x + p, z: z + q }));
 /** Under an aircraft: wide and faint below the wing, tight and dark where a tyre meets the ground. */
-const underPlane = (s: AircraftSpec) => { const h = planHull(s), x0 = Math.min(...h.map(p => p.x)), x1 = Math.max(...h.map(p => p.x)); return shade(s.id, Math.max(x1 - x0, s.span) + 3, (x0 + x1) / 2, put => { for (const q of patches(s)) if (!/propeller/.test(q.name)) put(q.lo < 0.1 ? 0.3 : Math.max(0.5, Math.min(2.4, q.lo * 0.9)), Math.max(0.3, 0.95 - q.lo * 0.16), q.pts); }); };
+const underPlane = (s: AircraftSpec) => { const h = planHull(s), x0 = Math.min(...h.map(p => p.x)), x1 = Math.max(...h.map(p => p.x)); return shade(s.id, Math.max(x1 - x0, s.span) + 3, (x0 + x1) / 2, put => { for (const q of patches(s)) if (!/propeller/.test(q.name)) put(q.lo < 0.1 ? 0.3 : Math.max(0.4, Math.min(1.9, q.lo * 0.62)), Math.max(0.3, 0.95 - q.lo * 0.16), q.pts); }); };
 /** Under the tug, whose floor is a hand's breadth or two off the ground: nearly black in the middle, and at each tyre. */
 const underTug = (t: Tug) => { const s = t.spec; return shade(`tug ${s.length} ${s.width}`, s.length + 2.4, 0, put => { put(0.55, 0.8, pad(0, 0, s.length / 2 - 0.12, s.width / 2 - 0.1)); put(0.25, 0.55, pad(0, 0, s.length / 2 - 0.3, s.width / 2 - 0.25)); for (const w of t.wheels) put(0.12, 0.9, pad(w.at.x, w.at.z, s.wheelR * 0.42, s.wheelR * 0.33)); }); };
 /** Soft shade on the ground under an aircraft or the tug: faint in the open, stronger under a hangar's lamps, where the sun does not reach. */
@@ -66,7 +66,7 @@ class Soft {
   constructor(readonly a: { pose: Pose }, k: Shade) {
     const g = new THREE.PlaneGeometry(k.size, k.size); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); g.translate(k.x, 0, 0); this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#14171c', alphaMap: null, map: null, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2.5 })); this.mesh.material.map = k.t; this.mesh.position.y = 0.01; this.mesh.renderOrder = -1;
   }
-  update(inside: boolean, dt: number) { /* Under a grey sky all light comes from above and this is the only shadow there is. */ const flat = 0.42 + 0.30 * (1 - AIR.through); const p = this.a.pose, m = this.mesh; m.position.x = p.x; m.position.z = p.z; m.rotation.y = p.yaw; const q = m.material; q.opacity += ((inside ? 0.62 : flat) - q.opacity) * (dt ? 1 - Math.exp(-dt * 3) : 1); }
+  update(inside: boolean, dt: number) { /* Under a grey sky all light comes from above and this is the only shadow there is. */ const flat = 0.42 + 0.30 * (1 - AIR.through); const p = this.a.pose, m = this.mesh; m.position.x = p.x; m.position.z = p.z; m.rotation.y = p.yaw; const q = m.material; q.opacity += ((inside ? 0.9 : flat) - q.opacity) * (dt ? 1 - Math.exp(-dt * 3) : 1); }
 }
 /** One walker as `Walkers` in the game keeps them. */
 export interface Shown { x: number; z: number; yaw: number; speed: number; signal: Arms; held: number }

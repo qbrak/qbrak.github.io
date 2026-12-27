@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { car, SIZE, type Kind } from './car-park.ts';
+import { EAST_CARS } from './east-side.ts';
+import { fenceBay, LINK } from './fence.ts';
+import { fuelTruck } from './fuel-truck.ts';
+import { dockFront, publicLines, publicPavement, PUBLIC_CARS, PUBLIC_SOLIDS, publicThings, roundFront } from './post-office.ts';
 import { boxTruck, cartTug, semiTrailer } from './freight-truck.ts';
 import { gateSlider } from './roadside.ts';
 import { underShade } from './slab.ts';
@@ -15,19 +19,19 @@ type P2 = [number, number];
 
 // ---- On the ground ---------------------------------------------------------------------------------------------------------------
 
-/** Dark, cracked asphalt of the flight school. */ const ASPHALT: P2[] = [[160.5, 38.6], [246, 38.6], [246, -86], [193, -86], [193, -16], [160.5, -14]];
+/** Dark, cracked asphalt of the flight school. */ const ASPHALT: P2[] = [[160.5, 38.6], [246, 38.6], [246, -88.6], [158.8, -88.6], [158.8, -60], [193, -60], [193, -16], [160.5, -14]];
 /** Paved yard behind the freight building. */ const YARD: P2[] = [[62, -10], [160, -10], [158, -68], [156, -103], [62, -103]];
 /** Two slabs of paler, newer concrete. */ const PADS: P2[][] = [[[155, 54], [139, 86.5], [122.5, 79], [139, 47]], [[116, 58], [93, 87], [77, 77.5], [101, 47]]];
 /** Where the school's airplanes stand, south to north, noses west. The last is the Cessna. */ export const ROW = { x: 222, z: [-54.5, -42.3, -30, -17.5, -2.2, 12.7, 28] };
 /** The two lines along the row. */ const EAST = 206.5, WEST = 236.5;
 
 /** Pavement for the painted ground picture. */
-export function westPavement(fill: (a: number[], colour: string) => void) { fill(YARD.flat(), '#949086'); fill(ASPHALT.flat(), '#47494d'); for (const p of PADS) fill(p.flat(), '#cbc7ba'); }
+export function westPavement(fill: (a: number[], colour: string) => void) { fill(YARD.flat(), '#949086'); publicPavement(fill); fill(ASPHALT.flat(), '#47494d'); for (const p of PADS) fill(p.flat(), '#cbc7ba'); }
 
 /** Painted lines and the joints of the pads. */
 export function westLines(strip: (p: P2[], w: number, colour: string) => void) {
   const Y = '#d9a92c', W = 0.16, bend = (x: number, z: number, r: number, from: number, to: number): P2[] => Array.from({ length: 9 }, (_, i) => { const a = from + (to - from) * i / 8; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; }), q = Math.PI / 2, r = 5.6;
-  strip([[EAST, 38.4], [EAST, -62]], W, Y); strip([[WEST, 38.4], [WEST, -52], ...bend(WEST - 14, -52, 14, 0, -q * 0.8).slice(1)], W, Y);
+  strip([[EAST, 38.4], [EAST, -62], /* Round the corner of the hangar to its door on the road side. */ ...bend(EAST - 15.5, -66.5, 15.5, 0, -2 * q)], W, Y); publicLines(strip); strip([[WEST, 38.4], [WEST, -52], ...bend(WEST - 14, -52, 14, 0, -q * 0.8).slice(1)], W, Y);
   // Off the east line, over the spot, and out to the west line.
   for (const z of ROW.z) strip([...bend(EAST + r, z + r, r, -2 * q, -q), ...bend(WEST - r, z + r, r, -q, 0)], W, Y);
   // The way out to the ramp.
@@ -64,13 +68,14 @@ const CAR = ['#e9ebea', '#a9afb2', '#1d2023', '#222c40', '#4b5158', '#8f1f2b', '
 /** Cars of the school's people beside its hangar. */
 const school: Thing[] = ([[183, -12.6, 'suv', '#e9ebea', 0.2], [176, -11.4, 'suv', '#33414a', 0.3], [183.2, -8.8, 'sedan', '#dfe2e1', 0.25], [176.6, -7.8, 'sedan', '#e9ebea', 0.3], [183.6, -5.2, 'suv', '#e6e8e6', 0.1], [167.4, 2, 'pickup', '#1f2a38', 0], [167.2, 6, 'sedan', '#2b4a63', 0.05], [166.8, 10.6, 'suv', '#27405a', 0], [167, 15, 'pickup', '#96222e', 0.06]] as [number, number, Kind, string, number][]).map(([x, z, shape, paint, yaw]) => ({ shape, x, z, yaw, paint }));
 /** The freight people's cars, and five double rows at the terminal, with gaps. */
-const lots: Thing[] = [...[[151, -83], [151.2, -79.6], [151, -76], [143.4, -65.6], [135.9, -84], [133, -92.6], [139.8, -94.4], [147.6, -89.2], [90.4, -58.6], [88, -72], [87.8, -78.6]].map(([x, z], i) => ({ x, z, i })), ...[254.5, 265.6, 271.4, 283.4, 289.2, 301.8].flatMap((x, c) => Array.from({ length: 34 }, (_, k) => ({ x, z: 26 - k * 2.85, i: c * 34 + k })).filter(({ i }) => (i * 7919 + (i >> 2) * 104729) % 97 > 44))].map(({ x, z, i }) => ({ shape: KINDS[(i * 13 + (i >> 1)) % 5], x: x + (i * 37 % 11 - 5) * 0.05, z, yaw: (i % 3 ? 0 : Math.PI) + (i * 17 % 7 - 3) * 0.012, paint: CAR[(i * 31 + (i >> 2)) % 10], far: true }));
-const THINGS = [...freight, ...school, ...lots];
+const lots: Thing[] = [...[[90.4, -58.6], [88, -72], [87.8, -78.6]].map(([x, z], i) => ({ x, z, i })), ...[254.5, 265.6, 271.4, 283.4, 289.2, 301.8].flatMap((x, c) => Array.from({ length: 34 }, (_, k) => ({ x, z: 26 - k * 2.85, i: c * 34 + k })).filter(({ i }) => (i * 7919 + (i >> 2) * 104729) % 97 > 44))].map(({ x, z, i }) => ({ shape: KINDS[(i * 13 + (i >> 1)) % 5], x: x + (i * 37 % 11 - 5) * 0.05, z, yaw: (i % 3 ? 0 : Math.PI) + (i * 17 % 7 - 3) * 0.012, paint: CAR[(i * 31 + (i >> 2)) % 10], far: true }));
+const THINGS = [...freight, ...school, ...lots, /* The cars at the other end of the ramp are drawn the same way. */ ...[...PUBLIC_CARS, ...EAST_CARS].map(({ kind, ...c }): Thing => ({ shape: kind, ...c, far: true }))];
 /** Tall lamps on the edge of the asphalt. */ const POLES: P2[] = [[248.4, -56], [248.4, -8], [196, -14], [159, 36]];
-/** Clipped trees between the freight building and the hangar. */ const TREES: P2[] = [[156.3, -24.5], [156.4, -28.2], [156.3, -31.9], [156.4, -50.5]];
+/** Clipped trees between the freight building and the hangar. */ const TREES: P2[] = [[156.3, -24.5], [156.4, -28.2], [156.3, -31.9]];
+/** The school's own small fuel truck, by the fence behind its hangar. */ const TANKER = { x: 184.5, z: -86.4, yaw: Math.PI, l: 8.2, w: 2.4 };
 const sizeOf = (s: Shape): readonly [number, number] => s in SIZE ? SIZE[s as Kind] : BULK[s as Exclude<Shape, Kind>] as unknown as [number, number];
 /** Footprints of all of it for people and vehicles: middle, length, width, yaw. */
-export const WEST_SOLIDS: { x: number; z: number; l: number; w: number; yaw: number }[] = [...THINGS.filter(t => t.shape !== 'pallet').map(t => { const [l, w] = sizeOf(t.shape); return { x: t.x, z: t.z, l, w, yaw: t.yaw }; }), ...POLES.map(([x, z]) => ({ x, z, l: 0.8, w: 0.8, yaw: 0 })), ...TREES.map(([x, z]) => ({ x, z, l: 1.6, w: 1.6, yaw: 0 }))];
+export const WEST_SOLIDS: { x: number; z: number; l: number; w: number; yaw: number }[] = [...THINGS.filter(t => t.shape !== 'pallet').map(t => { const [l, w] = sizeOf(t.shape); return { x: t.x, z: t.z, l, w, yaw: t.yaw }; }), ...POLES.map(([x, z]) => ({ x, z, l: 0.8, w: 0.8, yaw: 0 })), ...TREES.map(([x, z]) => ({ x, z, l: 1.6, w: 1.6, yaw: 0 })), TANKER, ...PUBLIC_SOLIDS];
 
 /** Flat on ground that slopes. */
 function lying(ground: Ground, x: number, z: number, yaw: number, l: number, w: number) {
@@ -124,25 +129,25 @@ function draw(s: Soup, m: THREE.Matrix4, t: Thing) {
 // ---- The fence -------------------------------------------------------------------------------------------------------------------
 
 /** Between the ramp and the public side, along the edge of the ramp on the map: behind the freight building's containers, from building to building, around the car park and up to the terminal. It goes on from the one at the jet center's car park. */
-export const WEST_FENCE: P2[][] = [[[71, -47.4], [72.8, -47.4]], [[81.6, -47.4], [113.9, -47.4], [113.9, -42.1]], [[154.4, -18.4], [158, -17]], [[191.8, -62], [195.2, -62], [195.2, -88.8], [200, -88.8]], [[221.5, -88.8], [231.6, -88.8]], [[240.4, -88.8], [249.2, -88.8], [249.2, 31.2], [307.3, 33], [377.8, 31.5], [381.9, 34], [381.9, 65], [392.2, 65]]];
+export const WEST_FENCE: P2[][] = [[[71, -47.4], [72.8, -47.4]], /* Round the trailers, and back to the building beside its docks. */ [[81.6, -47.4], [95, -47.4], [95, -73], [113.3, -73], [113.3, -42.1]], [[154.4, -18.4], [158, -17]], /* From the corner of the school's hangar along the rocks, then west between its asphalt and the public car park. */ [[159.4, -65], [158, -66], [158, -74], [158.8, -75], [158.8, -88.8], [200, -88.8]], [[221.5, -88.8], [231.6, -88.8]], [[240.4, -88.8], [249.2, -88.8], [249.2, 31.2], [307.3, 33], [377.8, 31.5], [381.9, 34], [381.9, 65], [392.2, 65]]];
 /** Sliding gates for vehicles, shut: to the freight yard, and by the hangar where the fuel trucks spend the night. */ export const WEST_GATES = [{ x: 77.2, z: -47.4, w: 8.4 }, { x: 236, z: -88.8, w: 8.4 }];
 /** Straight pieces of it, 3 m or a little less, from post to post. */
 const spans = () => WEST_FENCE.flatMap(l => l.slice(1).flatMap((b, i) => { const a = l[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); return Array.from({ length: n }, (_, k) => [k / n, (k + 1) / n].map((t): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]) as [P2, P2]); }));
 /** Posts, rail, barbed wire and gates go into `s`. The wire mesh between them comes back, 2.1 m high, for the material of the airport's other fences. */
 export function westFence(s: Soup, ground: Ground) {
-  const GREY = '#9ba1a5', pos: number[] = [], uv: number[] = [], post = (x: number, z: number) => s.add(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 5, 1, true), new THREE.Matrix4().makeTranslation(x, ground(x, z) + 1.3, z), GREY);
-  for (const l of WEST_FENCE) post(...l[l.length - 1]);
+  const pos: number[] = [], uv: number[] = [], ends = new Set(WEST_FENCE.map(l => l[l.length - 1].join()));
   for (const [a, b] of spans()) {
-    post(...a); const y0 = ground(...a), y1 = ground(...b), l = Math.hypot(b[0] - a[0], b[1] - a[1]), turn = new THREE.Matrix4().makeRotationY(Math.atan2(a[1] - b[1], b[0] - a[0])).multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(y1 - y0, l))); for (const h of [2.1, 2.3, 2.5]) s.add(new THREE.BoxGeometry(l, h < 2.2 ? 0.05 : 0.015, 0.02), turn.clone().setPosition((a[0] + b[0]) / 2, (y0 + y1) / 2 + h, (a[1] + b[1]) / 2), GREY);
-    const p: P3[] = [[a[0], y0, a[1]], [b[0], y1, b[1]], [b[0], y1 + 2.1, b[1]], [a[0], y0 + 2.1, a[1]]], t: P2[] = [[0, 0], [l / 0.35, 0], [l / 0.35, 1], [0, 1]]; for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(...t[i]); }
+    fenceBay(s, ground, a, b, false, ends.has(b.join())); const y0 = ground(...a), y1 = ground(...b), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const p: P3[] = [[a[0], y0, a[1]], [b[0], y1, b[1]], [b[0], y1 + 2.1, b[1]], [a[0], y0 + 2.1, a[1]]], t: P2[] = [[0, 0], [l / LINK, 0], [l / LINK, 1], [0, 1]]; for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(...t[i]); }
   }
-  for (const g of WEST_GATES) { gateSlider(s, /* Its rail must not sink in where the ground leans. */ (x, z) => ground(x, z) + 0.03, g); const p: P3[] = ([[-1, 0.16], [1, 0.16], [1, 2.2], [-1, 2.2]] as const).map(([e, h]) => [g.x + e * g.w / 2, ground(g.x, g.z) + h, g.z]); for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(i % 3 ? g.w / 0.35 : 0, i > 1 ? 1 : 0); } }
+  for (const g of WEST_GATES) { gateSlider(s, /* Its rail must not sink in where the ground leans. */ (x, z) => ground(x, z) + 0.03, g); const p: P3[] = ([[-1, 0.16], [1, 0.16], [1, 2.2], [-1, 2.2]] as const).map(([e, h]) => [g.x + e * g.w / 2, ground(g.x, g.z) + h, g.z]); for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(i % 3 ? g.w / LINK : 0, i > 1 ? 1 : 0); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
 }
 
 /** Everything in one soup, with the shade under it in `under` and `alpha`. What one can walk up to is apart, in groups: `near` in full, and `far` with few faces for when the camera is further than `d` from the middle. */
 export function westRamp(ground: Ground, under: Soup, alpha: number[]) {
-  const s = new Soup(), groups = [{ x: 115, z: -20, d: 100, near: new Soup(), far: new Soup() }, { x: 258, z: -20, d: 85, near: new Soup(), far: new Soup() }], full: Partial<Record<Shape, typeof boxTruck>> = { truck: boxTruck, trailer: semiTrailer, tug: cartTug }; for (const t of THINGS) { const [l, w] = sizeOf(t.shape), m = lying(ground, t.x, t.z, t.yaw, l, w), fine = full[t.shape] ?? (t.far && t.x < 268 ? (q: Soup, at: THREE.Matrix4, c: string) => car(q, at, t.shape as Kind, c) : undefined), g = groups[t.x < 249 ? 0 : 1]; if (fine) fine(g.near, m, t.paint); draw(fine ? g.far : s, m, t); if (t.shape !== 'pallet' && t.x < 268) underShade(under, alpha, l - 0.1, w - 0.1, m, 0.5); }
+  const s = new Soup(), groups = [{ x: 115, z: -20, d: 100, near: new Soup(), far: new Soup() }, { x: 258, z: -20, d: 85, near: new Soup(), far: new Soup() }, /* The public car parks. */ { x: 145, z: -95, d: 85, near: new Soup(), far: new Soup() }, /* East of the ramp. */ { x: -112, z: -95, d: 75, near: new Soup(), far: new Soup() }], full: Partial<Record<Shape, typeof boxTruck>> = { truck: boxTruck, trailer: semiTrailer, tug: cartTug }; for (const t of THINGS) { const [l, w] = sizeOf(t.shape), m = lying(ground, t.x, t.z, t.yaw, l, w), fine = full[t.shape] ?? (t.far && t.x < 268 ? (q: Soup, at: THREE.Matrix4, c: string) => car(q, at, t.shape as Kind, c) : undefined), g = groups[t.x > 249 ? 1 : t.x < 0 ? 3 : t.z < -50 ? 2 : 0]; if (fine) fine(g.near, m, t.paint); draw(fine ? g.far : s, m, t); if (t.shape !== 'pallet' && t.x < 268) underShade(under, alpha, l - 0.1, w - 0.1, m, 0.5); }
+  publicThings(s, ground); fuelTruck(s, lying(ground, TANKER.x, TANKER.z, TANKER.yaw, 7, 2)); underShade(under, alpha, 8, 2.2, lying(ground, TANKER.x, TANKER.z, TANKER.yaw, 7, 2), 0.5);
   const at = (x: number, z: number, up: number) => new THREE.Matrix4().makeTranslation(x, ground(x, z) + up, z);
   for (const [x, z] of POLES) { s.add(new THREE.CylinderGeometry(0.3, 0.3, 0.8, 8), at(x, z, 0.4), '#b9b5aa'); s.add(new THREE.CylinderGeometry(0.08, 0.14, 11, 6), at(x, z, 6.2), '#8b9195'); for (const e of [-0.7, 0.7]) s.add(new THREE.BoxGeometry(0.4, 0.14, 0.8), at(x, z + e, 11.7), '#4a4f53'); }
   for (const [x, z] of TREES) { const h = 4.6 + (z * 7 % 1) * 0.6; s.add(new THREE.CylinderGeometry(0.75, 1.02, h * 0.5, 9), at(x, z, h * 0.25), '#2f4a2c'); s.add(new THREE.ConeGeometry(0.75, h * 0.5, 9), at(x, z, h * 0.75), '#365431'); }
@@ -159,13 +164,13 @@ export function westBuilding(s: Soup, id: number, o: { x: number; z: number }[],
   const xs = o.map(p => p.x), zs = o.map(p => p.z), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, low = Math.min(...o.map(p => ground(p.x, p.z))) - 0.3, floor = ground(cx, cz), top = floor + WEST_TALL[id];
   const wall = (p: P2, q: P2, y0: number, y1: number, c: string, cell?: Cell, out = 0) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = (q[1] - p[1]) / l * -out, nz = (q[0] - p[0]) / l * out; s.quad([p[0] + nx, y0, p[1] + nz], [q[0] + nx, y0, q[1] + nz], [q[0] + nx, y1, q[1] + nz], [p[0] + nx, y1, p[1] + nz], c, cell); };
   if (id === 1157) { // Flat roof, tan brick with two dark red bands, a blue edge, and blue-grey doors.
-    for (let i = 0; i < o.length; i++) { const p: P2 = [o[i].x, o[i].z], q: P2 = [o[(i + 1) % o.length].x, o[(i + 1) % o.length].z]; wall(p, q, low, top, '#c2a886'); for (const [a, b, c, out] of [[top - 2.1, top - 1.6, '#6b3029', 0.03], [top - 0.75, top - 0.45, '#6b3029', 0.03], [top - 0.22, top + 0.24, '#5c9cc4', 0.1]] as const) wall(p, q, a, b, c, undefined, out);
+    for (let i = 0; i < o.length; i++) { const p: P2 = [o[i].x, o[i].z], q: P2 = [o[(i + 1) % o.length].x, o[(i + 1) % o.length].z]; wall(p, q, low, top, '#bdae96'); for (const [a, b, c, out] of [[top - 2.1, top - 1.6, '#6b3029', 0.03], [top - 0.75, top - 0.45, '#6b3029', 0.03], [top - 0.22, top + 0.24, '#5c9cc4', 0.1]] as const) wall(p, q, a, b, c, undefined, out);
       /* The back of the edge, seen from above. */ const l = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / l, nz = (q[0] - p[0]) / l; s.quad([p[0] + nx * 0.1, top + 0.24, p[1] + nz * 0.1], [q[0] + nx * 0.1, top + 0.24, q[1] + nz * 0.1], [q[0] - nx * 0.25, top + 0.24, q[1] - nz * 0.25], [p[0] - nx * 0.25, top + 0.24, p[1] - nz * 0.25], '#77b2d6'); }
     s.lid(o, top + 0.12, '#3a3d44'); for (const [x, z, w, d, h] of [[124, -34, 3, 2.4, 1.3], [127, -22, 3, 2.4, 1.3], [144, -32, 2.4, 2, 1.1], [147, -34.6, 2, 2, 0.9]]) s.box(x - w / 2, top + 0.12, z - d / 2, x + w / 2, top + 0.12 + h, z + d / 2, '#d6d8d5', 'y');
     // Doors: one to the north, one to the east by the containers, a small one with an awning, and a light panel by the corner.
     { const g = ground(126, z1); s.box(122, low, -10.62, 128, g + 5.2, -10.28, '#4f6e88', 'yz'); for (let i = 1; i < 5; i++) s.box(122.1, g + i * 1.04 - 0.02, -10.28, 127.9, g + i * 1.04 + 0.02, -10.262, '#3c566b', 'z'); s.box(133.4, low, -10.62, 134.5, g + 2.2, -10.52, '#3f6580', 'yz'); s.box(131, g + 3, -10.62, 132.6, g + 4, -10.52, '#c9dbe6', 'z'); }
     { const g = ground(114, -16), X = 114.3; s.box(X - 0.12, low, -18.4, X + 0.2, g + 4.4, -13.6, '#4f6e88', 'yX'); s.box(X - 0.16, low, -28.6, X + 0.2, g + 2.2, -27.5, '#3f6580', 'yX'); s.quad([X - 1.4, g + 2.5, -28.9], [X - 1.4, g + 2.5, -27.2], [X - 0.1, g + 3.1, -27.2], [X - 0.1, g + 3.1, -28.9], '#2f6fae'); }
-    return;
+    dockFront(s, ground); return;
   }
   if (id === 1642) { // Two halves of grey ribbed metal: the front one towards the asphalt a little lower, with a folding door that takes up most of its face.
     const W = '#c9cdcf', X0 = 158, X1 = 191.8, mid = -40, hi = top + 1.3, Z1 = -15.7, Z0 = -66, over = 0.5, ridge = 1.15;
@@ -179,12 +184,15 @@ export function westBuilding(s: Soup, id: number, o: { x: number; z: number }[],
     half(mid, Z1, top, false); half(Z0, mid, hi, true);
     const g = ground(cx, Z1); s.quad([X0 + 5, low, Z1 + 0.09], [X1 - 5, low, Z1 + 0.09], [X1 - 5, g + 6.6, Z1 + 0.09], [X0 + 5, g + 6.6, Z1 + 0.09], '#e2e5e6', door); s.box(X0 + 4.7, low, Z1, X0 + 5, g + 6.9, Z1 + 0.14, '#5a6166', 'yz'); s.box(X1 - 5, low, Z1, X1 - 4.7, g + 6.9, Z1 + 0.14, '#5a6166', 'yz'); s.box(X0 + 5, g + 6.6, Z1, X1 - 5, g + 6.9, Z1 + 0.14, '#5a6166', 'zxX');
     s.box(X1 - 3, low, Z1, X1 - 2, g + 2.15, Z1 + 0.08, '#1f4a39', 'yz'); s.box(X0 + 1.2, g + 1.1, Z1, X0 + 3.4, g + 2.3, Z1 + 0.08, '#28333b', 'z'); s.box(X1 - 3.4, g + 2.6, Z1, X1 - 1.6, g + 3.4, Z1 + 0.1, '#1f4a39', 'z');
+    // The end towards the road is one big folding door, shut, with small windows low down, a seam where it folds and a rail over it.
+    { const z = Z0, y = ground(cx, z), a = X0 + 1.4, b = X1 - 4.4, w = '#d3cbb6', n = 4; for (let i = 0; i < n; i++) { const u = b + (a - b) * i / n, v = b + (a - b) * (i + 1) / n; s.quad([u, low, z - 0.16], [v, low, z - 0.16], [v, y + 7.4, z - 0.16], [u, y + 7.4, z - 0.16], w, rib); } for (const x of [a, b]) s.box(x - 0.14, low, z - 0.24, x + 0.14, y + 7.4, z, '#a49c88', 'ZyY'); s.box(a - 0.17, y + 7.4, z - 0.3, b + 0.17, y + 7.66, z, '#e2ddcc', 'Z'); s.box(a + 0.15, y + 3.6, z - 0.21, b - 0.15, y + 3.72, z - 0.16, '#a49c88', 'Z');
+      for (let i = 0; i < 5; i++) { const x = a + 4 + i * 4.7; s.box(x - 0.85, y + 1.25, z - 0.2, x + 0.85, y + 2.2, z - 0.16, '#ece8dc', 'Z'); s.box(x - 0.75, y + 1.35, z - 0.22, x + 0.75, y + 2.1, z - 0.16, '#2a343b', 'Z'); s.box(x - 0.03, y + 1.36, z - 0.24, x + 0.03, y + 2.09, z - 0.16, '#ece8dc', 'Z'); } s.box(b + 0.9, low, z - 0.06, b + 1.9, y + 2.15, z, '#e6e6e0', 'Z'); for (const x of [a + 9, a + 17]) s.box(x, y + 7.66, z - 0.9, x + 0.35, y + 7.9, z - 0.2, '#4a4f53'); }
     return;
   }
   // Grey walls under a roof like a barrel, cream with black trim, and four windows on the long side.
-  const span = z1 - z0, n = 10, base = floor + 3.2, arch = (t: number): P2 => [z0 + span * t, base + Math.sin(t * Math.PI) ** 0.8 * 2.7], B = '#23272a';
-  wall([x0, z1], [x1, z1], low, base, '#b9bfc2', rib); wall([x1, z0], [x0, z0], low, base, '#b9bfc2', rib); wall([x1, z1], [x1, z0], low, base, '#b9bfc2', rib); wall([x0, z0], [x0, z1], low, base, '#b9bfc2', rib);
-  for (let i = 0; i < n; i++) { const [u, a] = arch(i / n), [v, b] = arch((i + 1) / n); s.quad([x1 + 0.3, b, v], [x1 + 0.3, a, u], [x0 - 0.3, a, u], [x0 - 0.3, b, v], '#e8e2d0'); for (const [x, f] of [[x0, -1], [x1, 1]]) { f > 0 ? s.quad([x, base, v], [x, base, u], [x, a, u], [x, b, v], '#d9d6c9') : s.quad([x, base, u], [x, base, v], [x, b, v], [x, a, u], '#d9d6c9'); const e = x + f * 0.31; f > 0 ? s.quad([e, b - 0.28, v], [e, a - 0.28, u], [e, a, u], [e, b, v], B) : s.quad([e, a - 0.28, u], [e, b - 0.28, v], [e, b, v], [e, a, u], B); } }
+  const span = z1 - z0, n = 10, base = floor + 3.2, arch = (t: number): P2 => [z0 + span * t, base + Math.sin(t * Math.PI) ** 0.8 * 3.5], B = '#23272a';
+  wall([x0, z1], [x1, z1], low, base, '#b9bfc2', rib); wall([x1, z0], [x0, z0], low, base, '#b9bfc2', rib); wall([x1, z1], [x1, z0], low, base, '#b9bfc2', rib); wall([x0, z0], [x0, z1], low, base, '#eeeeea'); roundFront(s, ground);
+  for (let i = 0; i < n; i++) { const [u, a] = arch(i / n), [v, b] = arch((i + 1) / n); s.quad([x1 + 0.3, b, v], [x1 + 0.3, a, u], [x0 - 0.3, a, u], [x0 - 0.3, b, v], '#e8e2d0'); for (const [x, f] of [[x0, -1], [x1, 1]]) { f > 0 ? s.quad([x, base, v], [x, base, u], [x, a, u], [x, b, v], '#d9d6c9') : s.quad([x, base, u], [x, base, v], [x, b, v], [x, a, u], '#eeeeea'); const e = x + f * 0.31; f > 0 ? s.quad([e, b - 0.28, v], [e, a - 0.28, u], [e, a, u], [e, b, v], B) : s.quad([e, a - 0.28, u], [e, b - 0.28, v], [e, b, v], [e, a, u], B); } }
   s.box(x0 - 0.05, base - 0.2, z1, x1 + 0.05, base, z1 + 0.09, B, 'z'); const g = ground(cx, z1); for (let i = 0; i < 4; i++) { const x = x0 + 3 + i * 4.6; s.box(x, g + 1, z1, x + 2.6, g + 2.6, z1 + 0.06, B, 'z'); for (let j = 0; j < 3; j++) s.quad([x + 0.08 + j * 0.84, g + 1.08, z1 + 0.075], [x + 0.84 + j * 0.84, g + 1.08, z1 + 0.075], [x + 0.84 + j * 0.84, g + 2.52, z1 + 0.075], [x + 0.08 + j * 0.84, g + 2.52, z1 + 0.075], '#3a4a55'); }
 }
 

@@ -27,16 +27,16 @@ uniform vec4 cabBox, cabSeat, cabWin; uniform vec3 cabCloth, cabSun; uniform vec
 float slab(vec3 o, vec3 r, vec3 c, vec3 h) { vec3 a = (c - o) * r, k = abs(r) * h, n = a - k, f = a + k; float t = max(max(n.x, n.y), n.z); return t < min(min(f.x, f.y), f.z) && t > 0. ? t : 1e3; }
 vec3 cabin(vec3 p, vec3 d) {
   d += vec3(lessThan(abs(d), vec3(1e-4))) * 1e-4; vec3 r = 1. / d; float top = cabBox.w, floor_ = cabBox.z;
-  vec3 k = (vec3(d.x > 0. ? cabBox.x : cabBox.y, d.y > 0. ? top : floor_, d.z > 0. ? cabHalf : -cabHalf) - p) * r; k = mix(k, vec3(1e3), vec3(lessThan(k, vec3(0.)))); float t = min(k.x, min(k.y, k.z)); vec3 q = p + d * t, c;
+  vec3 k = (vec3(d.x > 0. ? cabBox.x : cabBox.y, d.y > 0. ? top : floor_, d.z > 0. ? cabHalf : -cabHalf) - p) * r; k = mix(k, vec3(1e3), vec3(lessThan(k, vec3(0.)))); float t = min(k.x, min(k.y, k.z)), out_ = 0.; vec3 q = p + d * t, c;
   if (t == k.y) c = d.y > 0. ? vec3(.26, .25, .23) : vec3(.05, .05, .055); else if (t == k.x) c = vec3(.13, .12, .11); else {
-    c = vec3(.20, .19, .17); vec2 w = vec2(abs(fract((q.x - cabWin.x) / cabWin.y + .5) - .5) * cabWin.y / .13, (q.y - cabWin.z) / cabWin.w); if (cabWin.w > 0. && dot(w, w) < 1. && q.x < cabWin.x + .2) c = vec3(1.7, 1.85, 2.); }
+    c = vec3(.20, .19, .17); vec2 w = vec2(abs(fract((q.x - cabWin.x) / cabWin.y + .5) - .5) * cabWin.y / .13, (q.y - cabWin.z) / cabWin.w); if (cabWin.w > 0. && dot(w, w) < 1. && q.x < cabWin.x + .2) { c = vec3(1.7, 1.85, 2.); out_ = 1.; } }
   float row = floor((cabSeat.x - p.x) / cabSeat.y + .5), way = d.x > 0. ? -1. : 1., z = cabSeat.z;
   for (int i = -1; i < 4; i++) { float n = row + way * float(i); if (n < -.5 || n > cabRows - .5) continue; float x = cabSeat.x - n * cabSeat.y; for (int j = 0; j < 2; j++) { float s = j == 0 ? z : -z;
     float a = slab(p, r, vec3(x - .24, floor_ + .72, s), vec3(.065, .37, cabSeat.w)), b = slab(p, r, vec3(x, floor_ + .38, s), vec3(.24, .09, cabSeat.w)), h = slab(p, r, vec3(x - .27, floor_ + 1.16, s), vec3(.05, .10, cabSeat.w * .55));
-    float m = min(a, min(b, h)); if (m < t) { t = m; q = p + d * t; float seam = smoothstep(.0, .012, abs(abs(q.z - s) - cabSeat.w * .62)); c = cabCloth * (.75 + .5 * seam) * (h == m ? 1.12 : 1.); } } }
-  if (cabDash > 0.) { float m = slab(p, r, vec3(cabBox.x - .16, cabDash - .17, 0.), vec3(.14, .17, cabHalf)); if (m < t) { t = m; q = p + d * t; vec2 g = abs(fract(vec2(q.z / .24, (q.y - cabDash) / .17)) - .5); c = max(g.x, g.y) < .36 && q.y < cabDash - .03 ? vec3(.03, .05, .07) : vec3(.075); } }
-  // Daylight comes in at window height and hardly reaches the floor.
-  return c * cabSun * (.30 + .70 * smoothstep(floor_, floor_ + 1.1, q.y)) * (1. - .35 * smoothstep(.5, 4., t));
+    float m = min(a, min(b, h)); if (m < t) { t = m; out_ = 0.; q = p + d * t; float seam = smoothstep(.0, .012, abs(abs(q.z - s) - cabSeat.w * .62)); c = cabCloth * (.75 + .5 * seam) * (h == m ? 1.12 : 1.); } } }
+  if (cabDash > 0.) { float m = slab(p, r, vec3(cabBox.x - .16, cabDash - .17, 0.), vec3(.14, .17, cabHalf)); if (m < t) { t = m; out_ = 0.; q = p + d * t; vec2 g = abs(fract(vec2(q.z / .24, (q.y - cabDash) / .17)) - .5); c = max(g.x, g.y) < .36 && q.y < cabDash - .03 ? vec3(.03, .05, .07) : vec3(.075); } }
+  // By day a cabin is far darker than the ramp: seats are shapes in the dark. Daylight comes in at window height and hardly reaches the floor. The ramp behind the far windows is seen through two panes.
+  return c * cabSun * mix(.23 * (.25 + .75 * smoothstep(floor_ + .3, floor_ + 1.2, q.y)) * (1. - .5 * smoothstep(.5, 4., t)), .42, out_);
 }`;
 const seatsAt = (s: AircraftSpec, look: Look) => {
   const c = look.inside ?? {}, all = look.panes.flatMap(p => p.at), y = Math.max(...all.filter(q => q.length === 2).map(q => q[1])), front = Math.min(...all.map(q => q[0])), row = look.cabin?.[0], last = look.cabin?.at(-1), first = look.panes[0].at.reduce((m, q) => Math.max(m, q[0]), 0);
