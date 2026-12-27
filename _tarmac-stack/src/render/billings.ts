@@ -16,7 +16,7 @@ import { DITCH, Prairie, clearing, dip, type Hard } from './infield.ts';
 import { carPark, PAINT } from './car-park.ts';
 import { fenceBay, LINK } from './fence.ts';
 import { ROUND } from './post-office.ts';
-import { barrier, drum, LAWNS, longHangar, tanHangar } from './east-side.ts';
+import { barrier, drum, EAST_LOT, EAST_PATCHES, LAWNS, longHangar, tanHangar } from './east-side.ts';
 import { wagon } from './wagon.ts';
 import { fuelTruck, TANK, TANKER } from './fuel-truck.ts';
 import { BOARDS, drawFinishes, part, PLASTER, RIBS, STONE, UPSTAIRS, upstairs } from './wall-finish.ts';
@@ -264,7 +264,7 @@ export class Airfield {
     for (const a of STANDS) fill(a, '#b7b2a5');
     // Room for the largest jobs, then the ramps as the satellite picture shows them: old patched pavement, and new asphalt in front of Edwards. Outlines are measured off an aerial picture.
     fill([-128, 130, -128, -128, 60, -112, 118, -100, 118, 130], '#98948a'); fill([-131, 40, -131, -118, -40, -106, -36, 30], '#918e87'); fill([-58, 6, -96, 4, -112, -25, -112, -125, -88, -136, -66, -125, -54, -80], '#7f7f7e'); fill([-58, 30, -60, 58, -112, 33, -110, 8], '#a29e94'); fill([-50, 72, -37, -16.6, 57, -12.6, 57, 92, -21, 87], '#66686c');
-    /* A pale strip of concrete between the ramp and the taxiway, and a gutter beside the long hangar. */ line([-128.6, 44.5, -76.6, 68.4, -20, 93.5, 57, 91.5], 1.8, '#cdc8b6'); line([-114.7, -73.7, -116.9, -8.5], 1.4, '#c4bfae'); fill([-398, 40, -398, -120, -205, -120, -205, 14.5, -253, -4, -258, 6.7, -272, 12, -272, 40], '#98948a'); /* The way to the east hangars: smooth newer asphalt, and the darker taxilane on it. */ fill([-116.9, -8.5, -117.4, 44, -142.6, 36, -250, -4, -262, -75, -222.7, -58.5, -189, -39.4, -163.7, -29.1, -134.2, -17.9], '#797a7b'); fill([-140.6, 11, -142.6, 36, -250, -4, -262, -12, -262, -52, -215.6, -32.2, -162.6, -6.2, -144.3, 3], '#6d6e70'); fill([-142.9, 36.4, -148, 34.8, -147.3, 46.5, -143.2, 50], '#55575a'); fill([-245, -66, -245, -186, -374, -204, -374, -104], '#6a6c70'); westPavement(fill);
+    /* A pale strip of concrete between the ramp and the taxiway, and a gutter beside the long hangar. */ line([-128.6, 44.5, -76.6, 68.4, -20, 93.5, 57, 91.5], 1.8, '#cdc8b6'); line([-114.7, -73.7, -116.9, -8.5], 1.4, '#c4bfae'); fill([-398, 40, -398, -120, -205, -120, -205, 14.5, -253, -4, -258, 6.7, -272, 12, -272, 40], '#98948a'); /* The way to the east hangars: smooth newer asphalt, and the darker taxilane on it. */ fill([-116.9, -8.5, -117.4, 44, -142.6, 36, -250, -4, -262, -75, -222.7, -58.5, -189, -39.4, -163.7, -29.1, -134.2, -17.9], '#797a7b'); fill([-140.6, 11, -142.6, 36, -250, -4, -262, -12, -262, -52, -215.6, -32.2, -162.6, -6.2, -144.3, 3], '#6d6e70'); fill([-142.9, 36.4, -148, 34.8, -147.3, 46.5, -143.2, 50], '#55575a'); fill([-245, -66, -245, -186, -374, -204, -374, -104], '#6a6c70'); fill(EAST_LOT, '#827f79'); for (const [a, c] of EAST_PATCHES) fill(a, c); westPavement(fill);
     // The runways are not in this picture: the ground's shader and runways.ts draw them, over their whole length.
     this.drawn = without;
   }

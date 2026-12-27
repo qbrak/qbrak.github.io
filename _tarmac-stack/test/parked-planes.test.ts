@@ -4,7 +4,7 @@ import { PARKED, specOf } from '../src/render/parked-planes.ts';
 describe('parked planes', () => {
   it('all have a known type and fit in the paint picture', () => {
     for (const p of PARKED) expect(specOf(p.type), p.type).toBeDefined();
-    expect(new Set(PARKED.map(p => `${p.type} ${p.paint} ${!!p.shades}`)).size).toBeLessThanOrEqual(20); expect(PARKED.length).toBeLessThanOrEqual(36);
+    expect(new Set(PARKED.map(p => `${p.type} ${p.paint} ${!!p.shades}`)).size).toBeLessThanOrEqual(20); expect(PARKED.length).toBeLessThanOrEqual(49);
   });
   it('include one King Air of the jet center, by the line crew\'s window', () => { const own = PARKED.filter(p => p.paint === 'jacob'); expect(own.length).toBe(1); expect(own[0]).toMatchObject({ type: 'b350', line: 'king', z: 11 }); });
   it('stand clear of each other', () => {
@@ -28,7 +28,7 @@ describe('parked planes', () => {
     for (const sun of [noon(), new THREE.Vector3(1, 0.05, 0.3), new THREE.Vector3(-0.8, 0.5, -0.7), new THREE.Vector3(0.2, 0.2, 1)]) {
       look(sun, true); const { x: lx, y: lz } = q.casts.lean.value; let out = 0, square = 0;
       for (const { mesh, index, planes } of q.lines.values()) for (const o of planes) {
-        const i = PARKED.indexOf(o.p), side = Array.from({ length: 8 }, (_, k) => [at.getX(i * 8 + k), at.getZ(i * 8 + k)]), v = mesh.geometry.attributes.position; for (let k = 0; k < 8; k++) square = Math.max(square, Math.abs(uv.getX(i * 8 + k) * 6 - i % 6 - 0.5), Math.abs(uv.getY(i * 8 + k) * 6 - Math.floor(i / 6) - 0.5));
+        const i = PARKED.indexOf(o.p), side = Array.from({ length: 8 }, (_, k) => [at.getX(i * 8 + k), at.getZ(i * 8 + k)]), v = mesh.geometry.attributes.position; for (let k = 0; k < 8; k++) square = Math.max(square, Math.abs(uv.getX(i * 8 + k) * 7 - i % 7 - 0.5), Math.abs(uv.getY(i * 8 + k) * 7 - Math.floor(i / 7) - 0.5));
         for (let n = o.from; n < o.from + o.count; n += 7) { const up = Math.max(v.getY(index[n]), 0), x = v.getX(index[n]) - lx * up, z = v.getZ(index[n]) - lz * up; for (let k = 0; k < 8; k++) { const [a, b] = side[k], [d, e] = side[(k + 1) % 8]; out = Math.min(out, (d - a) * (z - b) - (e - b) * (x - a)); } }
       }
       expect(out).toBeGreaterThan(-0.01); expect(square).toBeLessThan(0.5001);

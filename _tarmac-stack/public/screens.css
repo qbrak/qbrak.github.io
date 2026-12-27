@@ -161,7 +161,7 @@ select { font: 16px var(--text); color: var(--ink); background: #fbf9f0; border:
 /* Mouse and keyboard: no sticks, and the keys are listed for the first minute. */
 @media (hover: hover) and (pointer: fine) and (min-width: 800px) {
   :root { --base: 20px; } #right, #steer { display: none; } #left { width: 400px; } #keys { display: block; right: 20px; bottom: 20px; font-size: 15px; padding: 11px 16px 9px; transition: opacity 1s; } #keys.gone { opacity: 0; }
-  /* While pushing, the steering line comes up to show where the wheel belongs: the words speak of its yellow frame. */ #steer:has(#mark:not([hidden])) { display: block; position: fixed; left: 50%; bottom: 20px; width: 330px; margin-left: -165px; }
+  /* While pushing, the steering line comes up to show where the wheel belongs: the words speak of its yellow frame. */ #steer:has(#mark:not([hidden])) { display: grid; position: fixed; /* In a narrow window it moves over, clear of the buttons on the left. */ left: max(50%, calc(var(--sl) + var(--edge) + 579px)); bottom: 20px; width: 330px; margin-left: -165px; } @media (max-width: 1340px) { /* And no room is left for the list of keys. */ body:has(#mark:not([hidden])) #keys { display: none; } }
   #next::after, #begin::after { content: "Enter"; font-weight: 400; font-size: 14px; margin-left: 10px; opacity: .8; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #hook.hold { animation: hold 1s linear forwards !important; } }

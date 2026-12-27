@@ -71,7 +71,7 @@ export class NearPlanes {
   update(camera: THREE.Camera, time: number) {
     const dt = Math.min(0.1, Math.max(0, time - this.then)); this.then = time; for (const l of this.lives.values()) l.update(dt, time, 0, AIR.lamps, 0);
     const fresh = this.known !== this.parked.standing; if (!fresh && this.busy) { this.work(); return; } if (!fresh && Math.abs(time - this.last) < 0.25) return; this.last = time; this.known = this.parked.standing;
-    const eye = this.root.worldToLocal(this.at.setFromMatrixPosition(camera.matrixWorld)), far = (p: Parked) => Math.hypot(p.x - eye.x, p.z - eye.z) - (this.made.has(p) ? 6 : 0), want = this.known.filter(p => p.line !== 'gates' && far(p) < this.reach).sort((a, b) => far(a) - far(b)).slice(0, this.most); let changed = false;
+    const eye = this.root.worldToLocal(this.at.setFromMatrixPosition(camera.matrixWorld)); this.parked.sort(eye.x, eye.z, this.reach + 15); const far = (p: Parked) => Math.hypot(p.x - eye.x, p.z - eye.z) - (this.made.has(p) ? 6 : 0), want = this.known.filter(p => p.line !== 'gates' && far(p) < this.reach).sort((a, b) => far(a) - far(b)).slice(0, this.most); let changed = false;
     for (const [p, o] of this.made) if (!want.includes(p)) { this.drop(o); this.made.delete(p); this.lives.delete(p); changed = true; }
     if (changed || fresh) this.parked.yield(new Set(this.made.keys())); if (this.busy && !want.includes(this.busy.p)) this.busy = null;
     // A new job loads behind a curtain, so there everything can be made at once.

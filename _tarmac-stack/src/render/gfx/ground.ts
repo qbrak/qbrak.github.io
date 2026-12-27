@@ -139,6 +139,8 @@ export class Ground {
         float bald = smoothstep(.34, .66, b.b * .6 + .2 + (mo.r - .5) * .50 + (wear - .5) * .16); c *= mix(.875 + .22 * bald, .93 + .14 * b.b + (mo.r - .5) * .10, old) * (1. + (mo.b - .5) * mix(.16, .09, old)); c *= mix(vec3(1.), vec3(1.05,1.,.93), old * (b.b - .3));
         float rub = b.r * smoothstep(.35, .75, use) * (.35 + .5 * f.a + .8 * mo.r), oil = b.a * smoothstep(.62, .25, use + (wear - .5) * .5); c *= 1. - min(rub * .85, .62) * mix(.62, 1., old); vec3 spill = mix(vec3(.30,.27,.24), vec3(.74,.46,.27), step(.86, k.x) * old); c *= mix(vec3(1.), spill, smoothstep(.04, .75, oil));
         c = mix(c, vec3(.026,.026,.028), dark * .74); c = mix(c, vec3(.030,.029,.028), joint * .80); c *= 1. + bare * .28;
+        // On the public side and along the road nobody sprays the cracks: grass and dry weeds stand in them, in tufts.
+        float weeds = max(smoothstep(-95., -108., P.y), smoothstep(60., 70., P.x) * step(P.x, 158.5) * smoothstep(-44., -52., P.y)) * smoothstep(-255., -235., P.x) * pave * (1. - strip); if (weeds > 0.) { float tuft = max(smoothstep(.64, .84, mark + (mo.r - .5) * .5), max(joint, dark * .5) * smoothstep(.35, .6, mo.r)) * smoothstep(.30, .50, b.b * .6 + m.b * .4); c = mix(c, mix(vec3(.070, .100, .022), vec3(.16, .15, .05), smoothstep(.35, .7, f.b)), weeds * tuft * .95); }
         gRough = mix(.93, .88, old) - .12 * rub - .10 * smoothstep(.1, .8, oil) - .10 * dark; gRough = mix(.96, gRough, pave);
         f.rg = vec2(f.r * .951 - f.g * .309, f.g * .951 + f.r * .309) - vec2(.321, .630); vec2 slope = f.rg * mix(1.05, .45, old) + (m.rg - .5) * mix(.16, .10, old); slope = mix((f.rg * (1. - .75 * gTurf.x) + (m.rg - .5) * .6) * 1.2, slope, pave); slope *= 1. - .75 * dark;
         float film = 0., pool = 0.;

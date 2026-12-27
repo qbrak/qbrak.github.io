@@ -55,22 +55,22 @@
   "swap": 0
  },
  "plow-first-snow": {
-  "creep": 6,
+  "creep": 7,
   "shade": 0,
   "swap": 0
  },
  "plow-after-a-long-push": {
-  "creep": 45,
+  "creep": 44,
   "shade": 0,
   "swap": 0
  },
  "plow-in-full-sun": {
-  "creep": 94,
-  "shade": 30,
+  "creep": 91,
+  "shade": 28,
   "swap": 0
  },
  "plow-blizzard": {
-  "creep": 8,
+  "creep": 10,
   "shade": 0,
   "swap": 0
  },
@@ -85,7 +85,7 @@
   "swap": 43
  },
  "ramp-at-night": {
-  "creep": 0,
+  "creep": 3,
   "shade": 0,
   "swap": 0
  },
@@ -115,7 +115,7 @@
   "swap": 0
  },
  "turnaround-737": {
-  "creep": 59,
+  "creep": 60,
   "shade": 0,
   "swap": 0
  }

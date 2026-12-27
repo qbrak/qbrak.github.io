@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { AIRCRAFT, TUGS, TowWorld, overhang, predictPath, rad, styledTug, tugPoseFor, type RigState } from '../src/engine/index.ts';
 import { LEVELS, SHIFT, STACKS } from '../src/game/levels.ts';
 import { Pilot } from '../src/training/pilot.ts';
+import { School } from '../src/training/school.ts';
 import { Coach, LESSONS, Lessons, say } from '../src/game/coach.ts';
 
 const pushes = [...SHIFT, ...LEVELS.filter(l => ['slot', 'laststand'].includes(l.id))].filter(l => Coach.off(l.aircraft[0].pose, l.plan[0]).front > 0 && !/at8t/.test(l.id));
@@ -30,6 +31,21 @@ describe('wheel hint', () => {
     const a = L.aircraft[i], s = AIRCRAFT.q400, w = await TowWorld.create(), spec = styledTug(TUGS[L.tug], 'burgundy'), to = L.plan[i]; L.obstacles!.forEach(o => w.addObstacle(o)); w.setTug(spec, tugPoseFor(s, spec, a.pose, 0, 1)); const q = w.addAircraft('p', 'q400', a.pose); q.parkingBrake = false; for (let k = 0; k < 60; k++) w.step(); w.hook();
     const p = new Pilot(w); let told = 0, near = Infinity; for (let t = 0; t < 240 * 150; t++) { if (t % 24 === 0) { const v = p.advise(to); /* The words change only when it matters, and the driver keeps to them. */ if (Math.abs(v.wheel - told) > 0.12) told = v.wheel; if (v.left < 0.2) break; p.speed(-Math.min(0.9, 0.15 + v.left * 0.3)); near = Math.min(near, w.clearance(q, 3)?.distance ?? 3); } w.tug.steer += Math.max(-0.006, Math.min(0.006, told - w.tug.steer)); w.step(); }
     const e = Coach.off(q.pose, to); expect(Math.abs(e.front)).toBeLessThan(0.4); expect(overhang(s, q.pose, L.zone)).toBeLessThanOrEqual(0); expect(Math.abs(e.turn)).toBeLessThan(rad(8)); expect(near).toBeGreaterThan(1.5); expect(w.tug.body.pos.z - spec.length / 2 - (L.zone.z - L.zone.d / 2)).toBeGreaterThan(4); w.dispose();
+  });
+  // The first thing anybody does in the game. Three test players did what it said and ended beside the box.
+  test.each(['words', 'frame'].flatMap(by => [0.3, 0.9].flatMap(late => [0.5, 1.3, 2.4].map(v => [by, late, v] as const))))('first tow: a driver who follows the %s %f s late at %f m/s ends well inside the box', async (by, late, v) => {
+    const L = SHIFT.find(l => l.id === 'shift-g36')!, a = L.aircraft[0], s = AIRCRAFT[a.type], w = await TowWorld.create(), spec = styledTug(TUGS[L.tug], 'burgundy'); w.setTug(spec, tugPoseFor(s, spec, a.pose, 0, 1)); const q = w.addAircraft('p', a.type, a.pose); q.parkingBrake = false; for (let k = 0; k < 60; k++) w.step(); w.hook();
+    const school = new School({ world: w, level: L } as never), p = new Pilot(w), heard: number[] = []; let swing = 0, nose = 0;
+    for (let t = 0; t < 240 * 200; t++) {
+      if (t % 24 === 0) { const say = school.lead(q, L.plan[0]), at = /straight/.test(say) ? 0 : (/little/.test(say) ? 0.35 : /hard/.test(say) ? 0.95 : 0.68); heard.push(by === 'frame' ? school.aim!.wheel : at ? (at - 0.06) ** 1.9 * (/left/.test(say) ? 1 : -1) : 0); const left = p.advise(L.plan[0]).left; if (left < 0.2) break; p.speed(-Math.min(v, 0.15 + left * 0.8)); }
+      const ask = heard[Math.max(0, heard.length - 1 - Math.round(late * 10))]; w.tug.steer += Math.max(-0.006, Math.min(0.006, ask - w.tug.steer)); w.step(); swing = Math.max(swing, Math.abs(Coach.off(q.pose, L.plan[0]).turn)); nose = Math.max(nose, Math.abs(q.steer));
+    }
+    expect(overhang(s, q.pose, L.zone)).toBeLessThan(-0.8); expect(swing).toBeLessThan(rad(12)); /* The panel says "almost at its limit" at 80% of it, and takes the hint away. */ expect(nose).toBeLessThan(rad(s.maxTowAngle) * 0.6); w.dispose();
+  }, 30000);
+  test('sent back to straighten out, the driver hears "push" until they have tried', async () => {
+    const L = pushes.find(l => l.id === 'shift-c90')!, a = L.aircraft[0], s = AIRCRAFT[a.type], w = await TowWorld.create(), spec = styledTug(TUGS[L.tug], 'burgundy'), to = L.plan[0], c = Math.cos(to.yaw), n = -Math.sin(to.yaw), at = { x: to.x + 5 * c - 4 * n, z: to.z + 5 * n + 4 * c, yaw: to.yaw }; w.setTug(spec, tugPoseFor(s, spec, at, 0, 1)); const q = w.addAircraft('p', a.type, at); q.parkingBrake = false; for (let k = 0; k < 60; k++) w.step(); w.hook();
+    const coach = new Coach(), bar = w.hooked!, said: boolean[] = []; for (let t = 0; t < 240 * 60; t++) { w.tug.throttle = -0.4; w.tug.speedLimit = 0.8; w.tug.steer = 0; w.step(); if (t % 38 === 0) { const r = coach.advise(bar, to, 1, 0.16); if (r && r.pull !== said.at(-1)) said.push(r.pull); } }
+    expect(said).toEqual([false, true, false]); w.dispose();
   });
   test('words', () => { expect([0.01, 0.1, -0.5, 1].map(say)).toEqual(['Wheel straight', 'Wheel a little left', 'Wheel right', 'Wheel hard left']); });
 });

@@ -1,4 +1,4 @@
-/* The fixed scenes. Each runs in the game's page, with `looks` from page.js. Add one here, run `npm run looks -- --accept <name>`, and look at the picture.
+/* The fixed scenes. Each runs in the game's page, with `looks` from page.js. `people`, `words` and `air` mark the special kinds below, `still` leaves out the flicker checks. Add one here, run `npm run looks -- --accept <name>`, and look at the picture.
    A name says what a player would call it. `screen` is phone (upright), side (a phone held sideways) or desk. */
 export const SCENES = [
   { name: 'first-screen', screen: 'phone', set: async () => { looks.reset(); looks.run(20); } },
@@ -25,4 +25,30 @@ export const SCENES = [
   { name: 'on-foot-at-the-lobby-door', screen: 'phone', set: () => looks.foot({ x: -6.5, z: 3 }, Math.PI / 2 + 0.2) },
   { name: 'in-the-lobby', screen: 'phone', set: () => looks.foot({ x: -9, z: -18 }, Math.PI / 2) },
   { name: 'turnaround-737', screen: 'side', set: () => looks.job('turnaround') },
+  /* People. They are left out everywhere else. */
+  { name: 'people-around-a-tow', screen: 'desk', people: true, still: true, set: async () => { await looks.crew('shift-c208', { hooked: true }); } },
+  { name: 'people-close-up', screen: 'phone', people: true, set: async () => { const R = await looks.crew('shift-c208', { hooked: true }); await looks.face(R.names[0]); } },
+  { name: 'people-in-winter-coats', screen: 'phone', people: true, still: true, set: async () => { const R = await looks.crew('snow-first'); await looks.face(R.names[0]); } },
+  { name: 'people-front-desk', screen: 'phone', people: true, still: true, set: () => looks.desk() },
+  { name: 'people-off-the-737', screen: 'side', people: true, still: true, set: () => looks.passengers() },
+  { name: 'people-meet-dartin', screen: 'phone', people: true, still: true, set: () => looks.meet('dartin') },
+  /* Snow in the air, measured and not compared. `set` returns what looks.flying gives. */
+  { name: 'flying-off-the-blade', screen: 'side', air: true, set: async () => { await looks.job('snow-storm'); looks.push(40); return looks.flying('blade', looks.plowing); } },
+  { name: 'flying-in-a-blizzard', screen: 'side', air: true, set: async () => { await looks.job('snow-storm'); looks.push(40); return looks.flying('sky', looks.plowing); } },
+  /* Words and buttons. The world behind them is left out. */
+  { name: 'screen-first', screen: 'phone', words: true, set: async () => { looks.reset(); looks.run(20); } },
+  { name: 'screen-job-card', screen: 'phone', words: true, set: () => looks.card('shift-c208') },
+  { name: 'screen-job-card-small-phone', screen: 'small', words: true, set: () => looks.card('shift-c208') },
+  { name: 'screen-towing', screen: 'phone', words: true, set: () => looks.job('shift-c208', { hooked: true }) },
+  { name: 'screen-towing-small-phone', screen: 'small', words: true, set: () => looks.job('shift-c208', { hooked: true }) },
+  { name: 'screen-towing-sideways', screen: 'side', words: true, set: () => looks.job('shift-c208', { hooked: true }) },
+  { name: 'screen-towing-desk', screen: 'desk', words: true, set: () => looks.job('shift-c208', { hooked: true }) },
+  { name: 'screen-plowing', screen: 'phone', words: true, set: async () => { await looks.job('snow-first'); looks.push(60); } },
+  { name: 'screen-menu-jobs', screen: 'phone', words: true, set: async () => { await looks.job('shift-c208'); looks.menu('shift'); } },
+  { name: 'screen-menu-ramp-sideways', screen: 'side', words: true, set: async () => { await looks.job('shift-c208'); looks.menu('ramp'); } },
+  { name: 'screen-menu-settings', screen: 'phone', words: true, set: async () => { await looks.job('shift-c208'); looks.menu('setup'); } },
+  { name: 'screen-menu-keys-desk', screen: 'desk', words: true, set: async () => { await looks.job('shift-c208'); looks.menu('keys'); } },
+  { name: 'screen-result', screen: 'phone', words: true, set: async () => { await looks.job('shift-c208', { hooked: true }); window.tow.game.finish(); looks.run(4); } },
+  { name: 'screen-result-small-phone', screen: 'small', words: true, set: async () => { await looks.job('shift-c208', { hooked: true }); window.tow.game.finish(); looks.run(4); } },
+  { name: 'screen-on-foot', screen: 'phone', words: true, set: () => looks.foot({ x: -9.3, z: -11 }, 0) },
 ];
