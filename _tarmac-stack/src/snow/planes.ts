@@ -28,6 +28,7 @@ export class PlaneSnow {
   /** The cells of one aircraft. Whoever sprays or wipes changes `layers[i].snow` and `.ice` directly; the drawing follows by itself. */ of(id: string) { return this.coats.get(id)?.skin ?? null; }
   get ids() { return [...this.coats.keys()]; }
   /** More snow, cm of fresh powder. Call it as often as you like. */ fall(cm: number) { this.snowed += cm; }
+  /** Melts this many cm away everywhere. */ thaw(cm: number) { for (const c of this.coats.values()) c.skin.layers.forEach((L, q) => { for (let k = 0; k < L.snow.length; k++) if (L.snow[k]) L.snow[k] = Math.max(0, L.snow[k] - cm); this.weigh(c, q); }); }
   /** More ice, mm: freezing rain or frost. */ freeze(mm: number) { this.iced += mm; }
   /** Average snow on the skin that looks up, cm. With `part` only on that layer, such as 'left wing'. */ depth(id: string, part?: string) { return this.mean(id, 'deep', part); }
   /** The same for ice, mm. */ ice(id: string, part?: string) { return this.mean(id, 'glaze', part); }

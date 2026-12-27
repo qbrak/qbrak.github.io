@@ -4,6 +4,7 @@ import { stood } from '../render/billings.ts';
 import { CART, CART_AXLES } from '../render/golf-cart.ts';
 import { WAGON } from '../render/wagon.ts';
 import type { Block, P } from './place.ts';
+import { Slip, type Patch } from './slip.ts';
 
 /**
  * What somebody on foot can get into and drive: the line crew's golf cart, their old Subaru (`WAGON`), and the tugs that are not in use. This file knows what they are, where they
@@ -19,13 +20,14 @@ export interface Light extends Kind {
   /** Top speed ahead and back, m/s. */ top: number; back: number; /** Gathering speed, rolling out with the pedal up, and braking, m/s². */ push: number; drag: number; brake: number; /** Hardest it goes round a corner, m/s². */ grip: number;
   /** Seconds from straight ahead to as far as the wheels may turn at that speed, or null for one that turns them at one pace. */ ease?: number;
   /** How fast a boot brings the pedal and the brake down, shares of the way a second. */ press: number; bite: number; /** Below this speed, m/s, the brake eases off, so that it comes to rest without a jolt. */ soft: number;
+  /** Share of the engine that goes to the front wheels, and how high its weight is, m. */ front: number; high: number;
   /** Where each gear of an automatic box ends, m/s. Left out for a motor without one. */ shifts?: readonly number[];
 }
 export const light = (k: Kind): k is Light => !k.gears;
 /** Speeds are estimates: a fleet golf cart is held to about 13 mph. */
-export const CARTED: Light = { name: 'golf cart', l: CART.l, w: CART.w, h: 2.08, axles: CART_AXLES, track: 1.02, lock: 0.56, turn: 1.6, top: 5.8, back: 2.6, push: 1.7, drag: 1.5, brake: 4.2, grip: 3.2, ease: 0.3, press: 2.2, bite: 5, soft: 0.8 };
+export const CARTED: Light = { name: 'golf cart', l: CART.l, w: CART.w, h: 2.08, axles: CART_AXLES, track: 1.02, lock: 0.56, turn: 1.6, top: 5.8, back: 2.6, push: 1.7, drag: 1.5, brake: 4.2, grip: 3.2, ease: 0.3, press: 2.2, bite: 5, soft: 0.8, front: 0, high: 0.6 };
 /** A light car with a two and a half litre engine: it pulls away and stops harder than anything else here, rolls on when the pedal is up, and holds the road. On the open ramp it does 36 mph. The numbers are estimates. */
-export const DRIVEN: Light = { name: 'Subaru', l: WAGON.l, w: WAGON.w, h: WAGON.h, axles: WAGON.axles, track: 1.51, lock: 0.6, turn: 2.6, top: 16, back: 4.8, push: 4.4, drag: 1.2, brake: 8.5, grip: 7, ease: 0.28, press: 4, bite: 6, soft: 1.6, shifts: [5, 10, 16.8] };
+export const DRIVEN: Light = { name: 'Subaru', l: WAGON.l, w: WAGON.w, h: WAGON.h, axles: WAGON.axles, track: 1.51, lock: 0.6, turn: 2.6, top: 16, back: 4.8, push: 4.4, drag: 1.2, brake: 8.5, grip: 7, ease: 0.28, press: 4, bite: 6, soft: 1.6, front: 0.3, high: 0.52, shifts: [5, 10, 16.8] };
 const T = TUGS.open5, TUG: Kind = { name: 'tug', l: T.length, w: T.width, h: 1.75, axles: [T.wheelbase / 2, -T.wheelbase / 2], track: T.track };
 export interface Ride { readonly id: string; readonly kind: Kind; /** For a tug, which of the three. */ readonly style?: TugStyle; /** Where it is kept, and where it stands now. */ readonly home: Pose; at: Pose; /** The still picture of it, to be moved along. */ mesh: Object3D | null }
 /** Everything there is to drive just now. The tugs come and go with the job. */
@@ -68,8 +70,9 @@ export function clash(a: Block, b: Block): { x: number; z: number; d: number } |
   return { x: nx, z: nz, d: best };
 }
 
-/** Friction of the ground at a place on the airport, or nothing on a dry one. */ export const ROAD: { mu: ((x: number, z: number) => number) | null } = { mu: null };
-/** Less friction than this and tyres let go sideways. */ const SLICK = 0.45;
+/** Friction of the ground at a place on the airport, or nothing on a dry one. */ export const ROAD: { mu: ((x: number, z: number) => number) | null; /** Rolling drag there, as a share of the weight: deep loose snow has a lot. */ drag: ((x: number, z: number) => number) | null } = { mu: null, drag: null };
+/** Less friction than this and tyres let go sideways. */ const SLICK = 0.45; /** Ground like this rolls as if it were dry pavement. */ const DRY = 0.8;
+/** How much of a slide the front wheels take up by themselves, and how fast a spin dies down with nobody steering, shares a second. */ const LEAD = 0.8, CALM = 1.5;
 /** What the driver's hands and feet ask for. */ export interface Ask { /** -1 to 1, ahead. */ go: number; /** -1 to 1, to the left. */ turn: number; brake: boolean; /** Pedal strength from the menu, for a tug. */ strength?: number }
 /** Seen as far as it takes to stop, for people in the way: how much closer than that it still creeps, m. */ const SHY = 0.9;
 /** Fastest it may go now with somebody in the way `way` it rolls, m/s, or Infinity. `stop` is how hard it can brake, m/s², and `late` how far it still goes before it does. */
@@ -81,46 +84,70 @@ export interface AtWheel {
   readonly kind: Kind; readonly at: Pose; /** Speed ahead, m/s. */ readonly v: number; /** Angle of the front wheels, positive to the left. */ readonly steer: number; /** How hard the pedal is pressed, 0 to 1, and the brake. */ readonly foot: number; readonly braking: number;
   /** Speed at which it ran into something in the last step, m/s, and what that was. */ readonly hit: number; readonly struck: Block | null; /** Somebody stands in the way. */ readonly shy: boolean; /** Top speed the way it goes now. */ readonly top: number; /** How hard it goes round the bend, to the left, m/s². */ readonly bend: number;
   /** The gear picked and the lever, for a tug. */ gear?: Gear; readonly lever?: Lever; /** How fast the engine turns and how hard it works, 0 to 1, where that is worked out. */ readonly engine?: { share: number; load: number };
+  /** Where tyres can let go: how fast it goes sideways, m/s to the left, how fast the treads of the front and the rear wheels go round, m/s, and metres each tread slid in the last step, front left, front right, rear left, rear right. */ readonly slide?: number; readonly tread?: readonly [number, number]; readonly slid?: readonly number[] | null;
   step(dt: number, ask: Ask, solid: readonly Block[], people?: readonly P[]): void; dispose?(): void;
 }
 /** One of the light ones being driven. The rear wheels follow the front ones without slipping, and it does not go through anything solid: it stops, or slides along. */
 export class Drive implements AtWheel {
   /** Speed ahead, m/s. */ v = 0; /** Angle of the front wheels, positive to the left. */ steer = 0; /** How hard the pedal is pressed, 0 to 1, and the brake. */ foot = 0; braking = 0; private boot = 0; /** Speed at which it ran into something in the last step, m/s, and what that was. */ hit = 0; struck: Block | null = null; /** Somebody stands in the way. */ shy = false;
-  /** On snow it also slides sideways, m/s, positive to the left, and the tail comes round. */ slide = 0;
+  /** Where tyres let go, it moves by what they still hold. Null while it only rolls. */ private slip: Slip | null = null; private under: Patch[] = [0, 1, 2, 3].map(() => ({ mu: DRY, drag: 0.012 }));
+  /** How fast it goes sideways, m/s, positive to the left. */ get slide() { return this.slip?.side ?? 0; } /** Metres each tread slid over the ground in the last step: front left, front right, rear left, rear right. */ get slid(): readonly number[] | null { return this.slip?.slid ?? null; }
+  /** How fast the treads of the front and the rear wheels go round, m/s. */ get tread(): readonly [number, number] { return this.slip?.tread ?? [this.v, this.v]; }
   private box: Gearbox | null;
   constructor(readonly kind: Light, readonly at: Pose) { this.box = kind.shifts ? new Gearbox(kind.shifts) : null; }
   /** How fast the engine turns, and how hard it works, 0 to 1. A motor without gears has nothing to tell. */
-  get engine() { const b = this.box, foot = b?.changing ? 0 : this.foot; return b ? { share: Math.min(1, (b.gear ? 0.06 : 0) + 0.46 * b.turns(this.v) + 0.3 * foot), load: foot * (1 - 0.6 * Math.abs(this.v) / this.kind.top) } : undefined; }
+  get engine() { const b = this.box, foot = b?.changing ? 0 : this.foot; return b ? { share: Math.min(1, (b.gear ? 0.06 : 0) + 0.46 * b.turns(this.tread[1]) + 0.3 * foot), load: foot * (1 - 0.6 * Math.abs(this.v) / this.kind.top) } : undefined; }
   /** Top speed the way it goes now. */ get top() { return this.kind.top; }
   step(dt: number, ask: Ask, solid: readonly Block[], people: readonly P[] = []) {
-    const back = ask.go < 0, mu = ROAD.mu?.(this.at.x, this.at.z) ?? 1, slick = mu < SLICK, most_ = mu * 9.81, k = { ...this.kind }; if (slick) { k.push = Math.min(k.push, most_); k.brake = Math.min(k.brake, most_); k.grip = Math.min(k.grip, most_); } const want = ask.go * (back ? k.back : k.top); this.hit = 0; this.struck = null; dt = Math.min(dt, 0.1); if (dt <= 0) return;
+    const back = ask.go < 0, k = this.kind, want = ask.go * (back ? k.back : k.top); this.hit = 0; this.struck = null; dt = Math.min(dt, 0.1); if (dt <= 0) return; const hold = this.feel(), slick = !!this.slip;
     // Against the way it rolls the pedal is the brake. It stands before it goes the other way.
-    const against = want * this.v < 0 && Math.abs(this.v) > 0.05, brake = ask.brake || against, goal = brake ? 0 : want, press = brake ? 0 : Math.abs(ask.go), on = Math.abs(this.v) > 0.05;
+    /* Sliding backwards out of a spin, the gas pulls it round again. */ const against = want * this.v < 0 && Math.abs(this.v) > 0.05 && !(slick && want > 0), brake = ask.brake || against, goal = brake ? 0 : want, press = brake ? 0 : Math.abs(ask.go), on = Math.abs(this.v) > 0.05;
     // A boot on a pedal, not a switch. Off it comes at once.
-    this.foot = press > this.foot ? Math.min(press, this.foot + k.press * dt) : press; this.boot = brake ? Math.min(1, this.boot + k.bite * dt) : 0; this.box?.step(dt, this.v);
-    const pull = k.push * (1 - 0.55 * Math.abs(this.v) / k.top) * (press ? this.foot / press : 1) * (this.box?.changing ? 0.25 : 1), rate = brake ? k.brake * this.boot * Math.min(1, 0.3 + 0.7 * Math.abs(this.v) / k.soft) : Math.abs(goal) > Math.abs(this.v) ? pull : k.drag; this.v += Math.max(-rate * dt, Math.min(rate * dt, goal - this.v));
-    this.braking = brake && on ? this.boot : ask.brake ? 0.6 : 0;
+    this.foot = press > this.foot ? Math.min(press, this.foot + k.press * dt) : press; this.boot = brake ? Math.min(1, this.boot + k.bite * dt) : 0; this.box?.step(dt, this.tread[1]);
+    const base = k.axles[0] - k.axles[1], pull = k.push * (1 - (slick ? 0.35 : 0.55) * Math.abs(this.tread[1]) / k.top) * (press ? this.foot / press : 1) * (this.box?.changing ? 0.25 : 1), halt = k.brake * this.boot * Math.min(1, 0.3 + 0.7 * Math.abs(this.v) / k.soft); this.braking = brake && on ? this.boot : ask.brake ? 0.6 : 0;
+    if (slick) { this.glide(dt, ask, { pull: brake || !press ? 0 : Math.sign(want) * pull * (0.3 + 0.7 * press), upto: Math.abs(goal), coast: k.drag * 0.45, brake: brake ? halt : 0 }, hold, solid, people); return; }
+    const rate = brake ? halt : Math.abs(goal) > Math.abs(this.v) ? pull : k.drag; this.v += Math.max(-rate * dt, Math.min(rate * dt, goal - this.v));
     // For people it brakes by itself.
     const way = Math.sign(this.v || want), safe = room(k, this.at, way, this.v, k.brake, people); this.shy = Math.abs(this.v) > safe; if (this.shy) this.v = way * safe;
     // Fast, the wheel turns less: nobody rolls a golf cart here.
-    const base = k.axles[0] - k.axles[1], most = Math.min(k.lock, Math.atan((slick ? k.grip * 2.2 : k.grip) * base / Math.max(0.5, this.v * this.v))), to = Math.max(-1, Math.min(1, ask.turn)) * most, pace = Math.min(k.turn, k.ease ? most / (k.ease * (1 + 0.6 * Math.abs(this.v) / k.top)) : Infinity) * dt; this.steer += Math.max(-pace, Math.min(pace, to - this.steer)); this.steer = Math.max(-most, Math.min(most, this.steer));
-    const n = Math.max(1, Math.ceil(Math.abs(this.v) * dt / 0.06)), t = dt / n; for (let i = 0; i < n && Math.abs(this.v) > 1e-3; i++) { const yaw = this.at.yaw; this.move(t, base, solid); this.skid(t, wrap(this.at.yaw - yaw), slick ? k.grip : 0); }
+    this.wheel(dt, ask.turn, k.grip, 0);
+    const n = Math.max(1, Math.ceil(Math.abs(this.v) * dt / 0.06)), t = dt / n; for (let i = 0; i < n && Math.abs(this.v) > 1e-3; i++) this.move(t, base, solid);
   }
-  /** The nose has turned, but on snow the car goes on the way it went, until the tyres have caught it: with the pedal down they take longer. */
-  private skid(dt: number, turned: number, grip: number) {
-    if (!grip) { this.slide = 0; return; } this.slide -= this.v * Math.sin(turned); const take = grip * (1 - 0.45 * this.foot) * dt; this.slide -= Math.max(-take, Math.min(take, this.slide)); const most = Math.abs(this.v) * 0.6; this.slide = Math.max(-most, Math.min(most, this.slide)); /* Sliding sideways costs speed. */ this.v *= 1 - Math.min(0.6, Math.abs(this.slide) / Math.max(0.5, Math.abs(this.v))) * 0.6 * dt;
-    if (Math.abs(this.slide) < 0.02) return; const h = heading(this.at.yaw); this.at.x += h.z * this.slide * dt; this.at.z -= h.x * this.slide * dt;
+  /** The front wheels: as far as `grip` allows at this speed, and never at once. `lead` is where they stand by themselves. */
+  private wheel(dt: number, turn: number, grip: number, lead: number) {
+    const k = this.kind, base = k.axles[0] - k.axles[1], most = Math.min(k.lock, Math.atan(grip * base / Math.max(0.5, this.v * this.v))), to = Math.max(-k.lock, Math.min(k.lock, lead + Math.max(-1, Math.min(1, turn)) * most)), pace = Math.min(k.turn, k.ease ? (lead ? k.lock : most) / (k.ease * (1 + 0.6 * Math.abs(this.v) / k.top)) : Infinity) * dt;
+    this.steer += Math.max(-pace, Math.min(pace, to - this.steer)); if (!this.slip) this.steer = Math.max(-most, Math.min(most, this.steer));
   }
-  /** How hard it goes round the bend, to the left, m/s². */ get bend() { return this.v * this.v * Math.tan(this.steer) / (this.kind.axles[0] - this.kind.axles[1]); }
+  /** What is under the four tyres. Any of them on slippery ground, and it moves by what they hold, until all grip again and nothing slides any more. Returns the friction of the four together. */
+  private feel() {
+    const k = this.kind, u = this.under; if (!ROAD.mu && !this.slip) return DRY; let sum = 0, slick = false;
+    for (let i = 0; i < 4; i++) { const q = on(this.at, k.axles[i >> 1], (i & 1 ? 0.5 : -0.5) * k.track), mu = Math.min(DRY, ROAD.mu?.(q.x, q.z) ?? DRY); u[i].mu = mu; u[i].drag = ROAD.drag?.(q.x, q.z) ?? 0.012; sum += mu / 4; slick ||= mu < SLICK; }
+    if (slick && !this.slip) { this.slip = new Slip(k); this.slip.begin(this.v, this.steer); } else if (!slick && this.slip?.caught) this.slip = null; return sum;
+  }
+  /** On snow and ice. */
+  private glide(dt: number, ask: Ask, feet: { pull: number; upto: number; coast: number; brake: number }, mu: number, solid: readonly Block[], people: readonly P[]) {
+    const s = this.slip!, k = this.kind, p = this.at; s.v = this.v;
+    /* The front wheels trail toward where the car goes, as on any car. With the thumb off, they catch a small slide by themselves; a big one needs steering. */ this.wheel(dt, ask.turn, Math.min(k.grip, mu * 9.81 * 1.9), this.v > 1 ? s.drift * LEAD : 0); /* A phone has no wheel to feel: with the thumb near the middle a spin dies down a little sooner. */ s.turn *= Math.exp(-(1 - Math.min(1, 2 * Math.abs(ask.turn))) * CALM * dt); /* Far round and still fast, the tail is slower to come round the rest of the way: there is time for the thumb to catch it. */ { const wide = Math.atan2(s.side, Math.abs(s.v)), late = Math.max(0, Math.min(1, (Math.abs(wide) - 0.5) / 0.4)) * Math.max(0, Math.min(1, (Math.hypot(s.v, s.side) / k.top - 0.25) / 0.2)); if (wide * s.turn < 0) s.turn *= Math.exp(-late * 4 * dt); }
+    // For people it brakes by itself, whichever way it slides.
+    const fast = Math.hypot(s.v, s.side), way = Math.sign(s.v || ask.go), safe = room({ ...k, w: k.w + (Math.abs(s.side) > 0.5 ? k.l * 0.5 : 0) }, { ...p, yaw: fast > 0.5 ? p.yaw + (way < 0 ? -1 : 1) * Math.atan2(s.side, Math.abs(s.v)) : p.yaw }, way, fast, Math.min(k.brake, mu * 9.81), people); this.shy = fast > safe; if (this.shy) { const q = safe / fast; s.v *= q; s.side *= q; s.turn *= q; s.tread[0] *= q; s.tread[1] *= q; feet.pull = 0; feet.brake = k.brake; }
+    const was = { ...p }; let far = 0; s.step(dt, { ...feet, steer: this.steer }, this.under, (a, l, t) => { const h = heading(p.yaw); p.x += h.x * a + h.z * l; p.z += h.z * a - h.x * l; p.yaw = wrap(p.yaw + t); far += Math.hypot(a, l) + Math.abs(t) * k.l / 2; if (far > 0.05) { this.knock(far / Math.max(0.5, fast), solid, was, s); far = 0; Object.assign(was, p); } }); if (far) this.knock(dt, solid, was, s);
+    /* Nearly still, and nobody asks for anything. */ if (!feet.pull && Math.hypot(s.v, s.side) < 0.04) { s.v = s.side = s.turn = 0; s.tread.fill(0); } this.v = s.v;
+  }
+  /** How hard it goes round the bend, to the left, m/s². */ get bend() { return this.slip ? this.slip.pull : this.v * this.v * Math.tan(this.steer) / (this.kind.axles[0] - this.kind.axles[1]); }
   /** Seconds since it last touched something: scraping along is one knock, not one a frame. */ private apart = 9;
   private move(dt: number, base: number, solid: readonly Block[]) {
     const k = this.kind, p = this.at, was = { ...p }, r = on(p, k.axles[1]), f = heading(p.yaw), d = this.v * dt; r.x += f.x * d; r.z += f.z * d; p.yaw = wrap(p.yaw + d * Math.tan(this.steer) / base); { const q = on({ ...r, yaw: p.yaw }, -k.axles[1]); p.x = q.x; p.z = q.z; }
-    this.apart += dt; let out = 0; for (let i = 0; i < 5; i++) {
+    this.knock(dt, solid, was);
+  }
+  /** Out of whatever is solid. `was` is where it stood before the last move. */
+  private knock(dt: number, solid: readonly Block[], was: Pose, s: Slip | null = null) {
+    const k = this.kind, p = this.at; this.apart += dt; let out = 0; for (let i = 0; i < 5; i++) {
       const me = outline(k, p); let worst: ReturnType<typeof clash> = null, of: Block | null = null; for (const b of solid) { const c = clash(me, b); if (c && (!worst || c.d > worst.d)) { worst = c; of = b; } } if (!worst) return;
-      const h = heading(p.yaw), into = Math.max(0, -(worst.x * h.x + worst.z * h.z) * Math.sign(this.v)), bump = Math.abs(this.v) * into; this.slide = 0; if (this.apart > 0.25 && bump > this.hit) { this.hit = bump; this.struck = of; }
+      const h = heading(p.yaw); if (s) { /* Sliding, it loses what goes into the wall, keeps most of what goes along it, and the end that hit is turned away. */ const X = h.x * s.v + h.z * s.side, Z = h.z * s.v - h.x * s.side, n = X * worst.x + Z * worst.z; if (this.apart > 0.25 && -n > this.hit) { this.hit = -n; this.struck = of; } if (n < 0) { const a = X - worst.x * n * 1.1, b = Z - worst.z * n * 1.1; s.v = (a * h.x + b * h.z) * 0.98; s.side = (a * h.z - b * h.x) * 0.98; s.turn *= 0.6; } p.x += worst.x * (worst.d + 0.002); p.z += worst.z * (worst.d + 0.002); out += worst.d; this.apart = 0; if (out > 0.4) break; continue; }
+      const into = Math.max(0, -(worst.x * h.x + worst.z * h.z) * Math.sign(this.v)), bump = Math.abs(this.v) * into; if (this.apart > 0.25 && bump > this.hit) { this.hit = bump; this.struck = of; }
       /* Head on it stops. At a slant it scrapes along, and the wall turns it. */ if (!i) { if (into > 0.75) this.v *= 1 - into; else { this.v *= Math.exp(-into * 5 * dt); p.yaw = wrap(p.yaw + Math.sign((-Math.sin(p.yaw) * worst.x - Math.cos(p.yaw) * worst.z) * this.v) * Math.abs(this.v) * into * dt * 0.6); } } p.x += worst.x * (worst.d + 0.002); p.z += worst.z * (worst.d + 0.002); out += worst.d; this.apart = 0; if (out > 0.4) break;
     }
-    /* Wedged between two things: back to where it was. */ Object.assign(p, was); this.v = 0;
+    /* Wedged between two things: back to where it was. */ Object.assign(p, was); this.v = 0; if (s) { s.v = s.side = s.turn = 0; s.tread.fill(0); }
   }
 }
 

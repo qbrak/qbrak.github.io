@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snow bench</title>
+<meta name="claude:search" content="A test bench for a snow simulation, seen from above with a cut through the snow underneath. Drive and drift a car, push a plow, walk, dump or shovel snow, and turn snowfall and thaw up and down. It shows ruts, rims, plowed piles, packed snow and ice, and counts every kilogram of snow. Also known as a snow model playground or sandbox.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600&display=swap">
+<style>
+/* One cold, overcast world: slate ink on snow grey, safety orange for what you control. A work bench: controls on top, the ground, then the cut and the counters. */
+:root { --ground: #e9eef3; --panel: #f7f9fb; --ink: #1d2733; --quiet: #5a6877; --line: #c9d3dd; --go: #c2410c; --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: Barlow, "Segoe UI", system-ui, sans-serif; color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.45 var(--body); }
+main { max-width: 1000px; margin: 0 auto; padding: 20px 16px 32px; display: grid; gap: 14px; }
+h1 { font: 600 34px/1 var(--display); letter-spacing: .01em; margin: 0; text-wrap: balance; }
+header p { margin: 6px 0 0; color: var(--quiet); max-width: 65ch; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.tools { gap: 6px; }
+button, select { font: 500 15px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--go); border-color: var(--go); color: #fff; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+label { display: flex; gap: 8px; align-items: center; color: var(--quiet); font-size: 15px; }
+label output { color: var(--ink); min-width: 12ch; font-variant-numeric: tabular-nums; }
+input[type=range] { accent-color: var(--go); width: 130px; }
+canvas { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); touch-action: none; }
+#view { cursor: crosshair; background: #fff; }
+#hint, #here { margin: 0; color: var(--quiet); font-size: 15px; } #here { color: var(--ink); font-variant-numeric: tabular-nums; min-height: 3em; }
+h2 { font: 600 15px var(--body); margin: 0 0 4px; color: var(--quiet); }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; }
+dl div { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
+dt { color: var(--quiet); font-size: 13px; } dd { margin: 0; font: 600 22px var(--display); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Snow bench</h1><p>Only the snow model, without the game. The ground is 20 by 12.5 metres, seen from above with a low sun. Pick a tool, then press and drag on the snow.</p></header>
+  <div class="row tools">
+    <button id="tool-car" data-tool="car" aria-pressed="true" data-hint="Press and drag: the car follows the pointer and leaves ruts. Pull it round fast and it drifts.">Drive a car</button>
+    <button id="tool-plow" data-tool="plow" aria-pressed="false" data-hint="Press and drag: the plow follows the pointer with its 3 m blade down.">Push the plow</button>
+    <button id="tool-walk" data-tool="walk" aria-pressed="false" data-hint="Press and drag: boots follow the pointer.">Walk</button>
+    <button id="tool-dump" data-tool="dump" aria-pressed="false" data-hint="Click to drop 150 kg of snow.">Dump 150 kg</button>
+    <button id="tool-shovel" data-tool="shovel" aria-pressed="false" data-hint="Click to take the loose snow off one square metre.">Shovel 1 m²</button>
+  </div>
+  <p id="hint">Press and drag: the car follows the pointer and leaves ruts. Pull it round fast and it drifts.</p>
+  <canvas id="view" width="1280" height="800" aria-label="The snow from above"></canvas>
+  <div class="row">
+    <label for="snow">Snowfall <input id="snow" type="range" min="0" max="10" step="0.5" value="0"> <output id="snow-says">0 cm a minute</output></label>
+    <label for="thaw">Thaw <input id="thaw" type="range" min="0" max="10" step="0.5" value="0"> <output id="thaw-says">0 kg/m² a minute</output></label>
+    <label for="depth">Start again with <select id="depth"><option value="5">5 cm</option><option value="10">10 cm</option><option value="15" selected>15 cm</option><option value="20">20 cm</option><option value="30">30 cm</option><option value="0">bare ground</option></select></label>
+    <button id="reset">Start again</button>
+    <label for="slick"><input id="slick" type="checkbox"> Worn tyres: a third of the grip</label>
+  </div>
+  <section><h2>Cut through the snow along the dashed line, heights drawn three times taller</h2><canvas id="cut" width="1280" height="170" aria-label="Cut through the snow"></canvas></section>
+  <p id="here"></p>
+  <dl>
+    <div><dt>Snow on this ground</dt><dd id="lying">0 kg</dd></div>
+    <div><dt>Unaccounted for</dt><dd id="lost">0 g</dd></div>
+    <div><dt>Tiles in use</dt><dd id="tiles">0</dd></div>
+    <div><dt>Model time a frame</dt><dd id="cost">0 ms</dd></div>
+  </dl>
+</main>
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>

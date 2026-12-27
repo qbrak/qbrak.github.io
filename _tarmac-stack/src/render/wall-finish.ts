@@ -42,3 +42,17 @@ export function upstairs(g: CanvasRenderingContext2D, lit: boolean) {
     /* Blinds, let down a different way in each. */ const h = [0, 96, 0, 150, 0, 60][i]; for (let y = 0; y < h; y += 7) { g.fillStyle = lit ? 'rgba(255,214,150,.35)' : 'rgba(214,212,200,.13)'; g.fillRect(x, Y + y, W, 4.5); }
     /* Things on the sill. */ if (i % 2 === 0) for (let k = 0; k < 4; k++) { const w = 6 + r() * 22, t = 8 + r() * 26; g.fillStyle = lit ? 'rgba(20,14,10,.75)' : 'rgba(18,22,26,.6)'; g.fillRect(x + 12 + r() * 130, Y + H - 8 - t, w, t); } }
 }
+
+/**
+ * What the weather does to metal walls, as a colour to multiply with: no two sheets quite the same, grey streaks down from the eaves, and rust that runs from a few screws.
+ * It goes by the place on the airport, so it never repeats as the picture does, and fades where it would be finer than a pixel.
+ */
+export const WEAR = `float wearDice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float wearNoise(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(wearDice(i), wearDice(i + vec2(1., 0.)), f.x), mix(wearDice(i + vec2(0., 1.)), wearDice(i + 1.), f.x), f.y); }
+vec3 wear(vec3 p) {
+  /* Upright sheets only. */ if (abs(normalize(cross(dFdx(p), dFdy(p))).y) > .5) return vec3(1.);
+  float u = p.x + p.z, w = fwidth(u), near = 1. - smoothstep(.05, .22, w), mid = 1. - smoothstep(.2, .9, w);
+  float sheet = wearDice(vec2(floor(u / .92), 3.)) - .5, streak = smoothstep(.45, .95, wearNoise(vec2(u * 4.6, p.y * .22))) * near + smoothstep(.5, .95, wearNoise(vec2(u * 1.1, p.y * .13 + 9.))) * mid;
+  float rust = smoothstep(.78, .97, wearNoise(vec2(u * 7., p.y * .55 + 31.))) * smoothstep(.52, .8, wearNoise(vec2(u * .33, p.y * .2 + 5.))) * near;
+  return (1. + sheet * .07 * mid) * mix(vec3(1.), vec3(.80, .78, .74), min(1., streak * .62)) * mix(vec3(1.), vec3(.74, .52, .36), rust * .8);
+}`;

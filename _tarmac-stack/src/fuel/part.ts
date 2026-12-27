@@ -21,9 +21,9 @@ type Act = Generator<void, void, number>;
 
 /** The truck itself, for whoever stands the machines on the ramp. */
 let model: JetTruck | null = null; const truck = () => (model ??= new JetTruck(T));
-export const machine: { name: string; spec: TugSpec; look(tug: Tug): { root: THREE.Object3D; /** What leans on the wheels, with the driver in it. */ body: THREE.Object3D; seat: THREE.Vector3; hides(eye: THREE.Vector3): boolean; update(dt: number, time: number): void } } = {
+export const machine: { name: string; spec: TugSpec; look(tug: Tug): { root: THREE.Object3D; /** What leans on the wheels, with the driver in it. */ body: THREE.Object3D; seat: THREE.Vector3; hides(eye: THREE.Vector3): boolean; /** The camera is in his seat. */ inside: boolean; update(dt: number, time: number): void } } = {
   name: 'fuel', spec: T,
-  look(tug) { const m = truck(), update = (dt: number, time: number) => { const b = tug.body; m.root.position.set(b.pos.x, b.pos.y, b.pos.z); m.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); m.update(dt, time, tug.forwardSpeed, tug.steerAngle, tug.brake > 0.05, dt > 0); }; update(0, 0); return { root: m.root, body: m.body, seat: m.perch, hides: e => m.hides(e), update }; },
+  look(tug) { const m = truck(), update = (dt: number, time: number) => { const b = tug.body; m.root.position.set(b.pos.x, b.pos.y, b.pos.z); m.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); m.update(dt, time, tug.forwardSpeed, tug.steerAngle, tug.brake > 0.05, dt > 0); }; update(0, 0); return { root: m.root, get body() { return m.body; }, get seat() { return m.place; }, get inside() { return m.inside; }, hides: e => m.hides(e), update }; },
 };
 
 /**
@@ -37,6 +37,7 @@ export class FuelPart {
   /** What still ties truck and aircraft down. */ readonly tied = { chocks: false, wire: false }; /** The hose is off its reel. */ hoseOut = false; /** The wire was torn off by driving away. */ torn = false; /** Times the truck touched something. */ touches = 0;
   /** The person sits in the truck. */ inside = true;
   /** The tank the helper is filling, or the hose is still on after they have finished. */ private held = ''; private last: Pump | null = null;
+  /** The view is from the driver's seat. It starts behind the truck. */ private seated = false; /** The view the scene had when that was last looked at. */ private sight = '';
   private host: FuelHost | null = null; private view: FuelScene | null = null; private seen: TowScene | null = null; private plane = ''; private blocks: Block[] = []; private near: Block[] = [];
   private drive = new TruckDrive(); private act: Act | null = null; private pump: Pump | null = null; private stop = false; private squeeze = false; private me: P2 = { x: 0, z: 0 }; private stood: P2 | null = null; private gap = { d: 12, id: '' }; private hoses: { key: string; path: P2[] | null; ok: boolean }[] = []; private late = 0; private clock = 0;
   private box: HTMLElement | null = null; private drawn = '-'; say = ''; private lost = 0;
@@ -52,7 +53,7 @@ export class FuelPart {
   begin(host: FuelHost, aircraftId: string) {
     if (this.seen !== host.scene) { this.seen = host.scene; this.view = new FuelScene(host.scene, { [GRADE]: truck() }); } const v = this.view!, w = host.world, a = w.aircraft.find(q => q.id === aircraftId)!; this.plane = aircraftId;
     for (const f of fillersOf(a.spec)) if (f.key in this.order.want) { const has = this.order.has[f.key] ?? 0; this.tanks[f.key] ??= { cap: f.cap, start: has, gal: has, spilt: 0 }; }
-    this.host = host; this.drive.reset(); this.lost = 0; this.squeeze = false; this.survey();
+    this.seated = false; this.sight = host.scene.view; this.host = host; this.drive.reset(); this.lost = 0; this.squeeze = false; this.survey();
     v.attach(w, this.job, GRADE); v.serve(aircraftId); v.chocks.root.visible = this.tied.chocks; v.trucks[GRADE].bondOut = this.tied.wire; this.box = document.createElement('div'); this.box.className = 'fuel-part'; this.drawn = '-'; host.ui.append(this.box);
     // Whoever left the truck tied down comes back to it on foot.
     this.inside = !this.tied.chocks && !this.tied.wire; if (this.tied.wire) this.bond(); if (this.held) { this.me = this.side(T.length * 0.28); this.afoot(); this.run(this.fuel(this.held)); } else if (this.inside) this.sit(); else { this.me = this.side(T.length * 0.28); this.afoot(); }
@@ -79,7 +80,7 @@ export class FuelPart {
   /** Tell it about a contact from `world.drainEvents()` in which the truck was one of the two. */
   touched() { if (!this.host) return; this.touches++; this.drive.touched(this.host.world.tug); }
   /** After the scene's own update: puts truck and people in place and takes the camera. */
-  look(dt: number) { if (!this.host) return; const v = this.view!, t = this.host.world.tug, W = innerWidth, H = innerHeight, f = v.free; if (W > H) { f.x0 = Math.min(W / 2, 330); f.x1 = W - 112; f.y0 = 8; f.y1 = H - 8; } else { f.x0 = 8; f.x1 = W - 112; f.y0 = 170; f.y1 = H - 258; } if (this.inside && !this.act) v.tracks.set(T, this.pose, t.steerAngle, t.forwardSpeed < -0.05 || t.throttle < 0, this.blocks); else v.tracks.hide(); v.update(dt, this.clock); }
+  look(dt: number) { if (!this.host) return; { /* V changes it too. */ const s = this.host.scene; if (s.view !== this.sight) { this.sight = s.view; this.seated = s.view === 'pov'; } } const v = this.view!; v.view = this.seated ? 'pov' : 'chase'; const o = this.host.scene.orbit; v.orbit = this.seated ? { az: Math.max(-2, Math.min(2, o.az)), el: o.el, zoom: 1 } : { az: 0, el: 0, zoom: 1 }; const t = this.host.world.tug, W = innerWidth, H = innerHeight, f = v.free; if (W > H) { f.x0 = Math.min(W / 2, 330); f.x1 = W - 112; f.y0 = 8; f.y1 = H - 8; } else { f.x0 = 8; f.x1 = W - 112; f.y0 = 170; f.y1 = H - 258; } if (this.inside && !this.act && !this.seated) v.tracks.set(T, this.pose, t.steerAngle, t.forwardSpeed < -0.05 || t.throttle < 0, this.blocks); else v.tracks.hide(); v.update(dt, this.clock); }
   /** What the player should do now, in words. */ get goal() { return this.say; } get foot() { return !this.inside || !!this.act; } /** Where the player stands. */ get stands() { const w = this.view?.walker.root; return w?.visible ? w.position : null; }
 
   private get gone() { const p = this.pose, s = this.stood ?? p; return Math.hypot(p.x - s.x, p.z - s.z); }
@@ -140,7 +141,7 @@ export class FuelPart {
     else if (this.act) { /* Walking: nothing to press. */ }
     else if (this.inside) {
       const tied = this.tied.chocks || this.tied.wire; this.say = tied ? 'Still tied down.' : !left.length ? this.done ? 'Fueled and clear.' : 'Fueled. Back away from the airplane.' : close ? 'Too close to fuel. Move back behind the orange line.' : !this.hoses.length ? this.order.where ?? `Drive to the ${this.aircraft.spec.name.replace('Cessna ', '')}.` : ok ? v > STILL ? 'It reaches. Stop when you like the spot.' : 'Good spot.' : 'Get the tail of the truck closer.';
-      if (v <= STILL && (tied || left.length && ok && !close)) list.push({ t: tied ? 'Get out again' : 'Fuel from here', next: true, run: () => this.run(this.getOut()) });
+      if (v <= STILL && (tied || left.length && ok && !close)) list.push({ t: tied ? 'Get out again' : 'Fuel from here', next: true, run: () => this.run(this.getOut()) }); list.push({ t: this.seated ? 'View from behind' : 'View from the seat', run: () => { this.seated = !this.seated; this.host!.scene.orbit = { az: 0, el: 0, zoom: 1 }; } });
     } else {
       const { wire, chocks } = this.tied; this.say = left.length ? (wire ? 'Wire is on. Tap where the hose goes.' : 'Ground wire first, so no spark can jump.') : wire || chocks ? 'All fueled. Pack up before you go.' : 'All clear. Get in.';
       for (const k of left) if (this.hoses.find(h => h.key === k)?.ok !== false) list.push({ t: `${this.name(k)}: ${Math.round(this.order.want[k] - (this.tanks[k].gal - this.tanks[k].start))} gal${this.tanks[k].gal > this.tanks[k].start + 0.5 ? ' to go' : ''}`, next: wire, run: () => this.run(this.fuel(k)) });

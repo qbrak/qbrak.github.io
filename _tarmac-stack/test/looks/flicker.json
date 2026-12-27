@@ -6,22 +6,22 @@
  },
  "hookup-over-the-rings": {
   "creep": 0,
-  "shade": 110,
+  "shade": 108,
   "swap": 0
  },
  "hookup-white-tug-in-the-sun": {
   "creep": 0,
-  "shade": 206,
+  "shade": 192,
   "swap": 0
  },
  "hookup-from-the-seat": {
   "creep": 0,
-  "shade": 212,
+  "shade": 211,
   "swap": 0
  },
  "tow-from-the-seat": {
   "creep": 2,
-  "shade": 29,
+  "shade": 35,
   "swap": 0
  },
  "tow-from-behind-green-tug": {
@@ -55,18 +55,18 @@
   "swap": 0
  },
  "plow-first-snow": {
-  "creep": 7,
+  "creep": 12,
   "shade": 0,
   "swap": 0
  },
  "plow-after-a-long-push": {
-  "creep": 39,
+  "creep": 43,
   "shade": 0,
   "swap": 0
  },
  "plow-in-full-sun": {
-  "creep": 85,
-  "shade": 31,
+  "creep": 79,
+  "shade": 32,
   "swap": 0
  },
  "plow-blizzard": {
@@ -80,7 +80,7 @@
   "swap": 0
  },
  "ramp-by-day": {
-  "creep": 14,
+  "creep": 15,
   "shade": 0,
   "swap": 43
  },

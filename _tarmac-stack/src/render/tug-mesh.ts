@@ -3,6 +3,7 @@ import { PRESS } from './contact.ts';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { REACH, RIM, v3, type Tug, type TugSpec, type TugStyle } from '../engine/index.ts';
 import { Dash } from './dash.ts';
+import { tugFittings } from './fittings.ts';
 import { LENS } from './headlights.ts';
 import { DriverMesh } from './driver.ts';
 import { std } from './aircraft-mesh.ts';
@@ -195,7 +196,8 @@ export class TugMesh {
     for (const x of [front + 0.02, back - 0.06]) k.box(dark, x - 0.045, x + 0.045, deck, deck + 0.003, slot + 0.05, Z - 0.1);
     { const x0 = back + 0.06, x1 = front - 0.12, y0 = deck - 0.27, y1 = deck - 0.09, z = Z + 0.002; k.box(dark, x0, x1, y0, y1, Z - 0.01, z); k.add(grate(s.style), sheet(x0, x1, y0, y1, 0.045).translate(0, 0, Z + 0.006));
       for (const x of [x0 - 0.03, x1 + 0.03]) k.box(dark, x - 0.002, x + 0.002, low + 0.1, deck - 0.02, Z - 0.01, z); }
-    if (s.length > BIG) this.bigDeck(k, body, s, o);
+    if (s.length > BIG) this.bigDeck(k, body, s, o); else { /* A lid over the battery ahead of the driver: a dark gap round it, two hinges and two catches. */
+      const x0 = front + 0.14, x1 = X - 0.3, z0 = -Z + 0.1, z1 = -slot - 0.07, w = 0.004; for (const [a, b, c, d] of [[x0, x0 + w, z0, z1], [x1 - w, x1, z0, z1], [x0, x1, z0, z0 + w], [x0, x1, z1 - w, z1]]) k.box(dark, a, b, deck - 0.004, deck + 0.003, c, d); for (const u of [0.22, 0.78]) { const z = z0 + (z1 - z0) * u; k.rod(STEEL, 0.009, V(x1, deck + 0.007, z - 0.05), V(x1, deck + 0.007, z + 0.05), 10); k.box(BLACK, x0 - 0.035, x0 + 0.045, deck, deck + 0.012, z - 0.016, z + 0.016); k.rod(STEEL, 0.007, V(x0 - 0.02, deck + 0.012, z), V(x0 - 0.02, deck + 0.018, z), 10); } }
     // Choke knob on the hood beside the wheel.
     { const x = front - 0.2, z = Math.min(hood + 0.07, slot); k.rod(BLACK, 0.008, V(x, deck - 0.01, z), V(x, deck + 0.075, z), 10); k.rod(BLACK, 0.018, V(x, deck + 0.07, z), V(x, deck + 0.09, z), 20, 0.03); k.rod(BLACK, 0.03, V(x, deck + 0.09, z), V(x, deck + 0.1, z), 20, 0.024); k.rod(BLACK, 0.02, V(x, deck, z), V(x, deck + 0.012, z), 16); }
     for (const x of [back + 0.15, front - 0.12]) k.box(STEEL, x - 0.035, x + 0.035, deck, deck + 0.012, slot + 0.05, slot + 0.075);
@@ -211,6 +213,7 @@ export class TugMesh {
     k.build(this.root, body);
     this.seat = o.seat; this.lean = o.lean; this.driver = new DriverMesh(); this.driver.root.position.copy(this.seat); this.driver.fit(this.seat.y, front - this.seat.x); this.hood = front - this.seat.x; this.root.add(this.driver.root);
     if (white) { /* Painted sleeve round the steering column. */ const c = this.driver.cockpit, a = c.centre.clone().add(this.seat), m = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 20), body); m.position.copy(a).addScaledVector(c.axis, -0.21); m.quaternion.setFromUnitVectors(V(0, 1, 0), c.axis); m.castShadow = m.receiveShadow = true; this.root.add(m); }
+    this.root.add(tugFittings(front, back, deck, floor, o.seat.z, hood));
     // Instruments on the edge of the hood ahead of the wheel, and the tailpipe turned down under the right side.
     this.dash.root.position.set(front - 0.035, deck + 0.035, o.seat.z); this.dash.root.rotation.z = 0.72; this.dash.root.traverse(q => { const m = (q as THREE.Mesh).material as THREE.Material | undefined; if (m) tag(m, 'keep'); }); this.root.add(this.dash.root);
     for (const [i, w] of t.wheels.entries()) { const g = new THREE.Group(); g.userData.moves = true; const q = roadWheel(s.wheelR, o.tyre, Math.sign(w.at.z)); q.userData.moves = true; g.add(q); g.position.set(w.at.x, s.wheelR * (1 - PRESS), w.at.z); this.root.add(g); this.wheels.push({ m: g, front: i, r: s.wheelR }); }

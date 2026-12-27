@@ -3,6 +3,7 @@ import type { Car } from './car-park.ts';
 import type { Kind } from './cars.ts';
 import { underShade } from './slab.ts';
 import type { Cell, Soup } from './soup.ts';
+import { northDoor } from './walls.ts';
 
 /**
  * East across the ramp from the jet center: the long hangar with the avionics shop in its south half, the tan hangar behind it, and the
@@ -27,7 +28,7 @@ const roof = (s: Soup, x0: number, x1: number, z0: number, z1: number, y: number
 export function longHangar(s: Soup, q: Bounds, ground: Ground, rib: Cell) {
   const { x0, x1, z0, z1 } = q, mid = (z0 + z1) / 2, cx = (x0 + x1) / 2, g = ground(x1, mid - 10), south = ground(cx, z0), y0 = Math.min(south, ground(x0, z1), ground(x0, z0), ground(x1, z1)) - 0.3, H = g + LONG.south, L = g + LONG.north, e = LONG.over;
   west(s, x1, z0, mid, y0, H, TAN, rib); west(s, x1, mid, z1, y0, L, TAN, rib); for (const [a, b, h] of [[z0, mid, H], [mid, z1, L]]) s.quad([x0, y0, a], [x0, y0, b], [x0, h, b], [x0, h, a], TAN, rib);
-  gable(s, x0, x1, z0, true, y0, H, LONG.rise, TAN, rib); gable(s, x0, x1, mid, false, y0, H, LONG.rise, TAN, rib); gable(s, x0, x1, z1, false, y0, L, LONG.rise, TAN, rib); roof(s, x0, x1, z0 - e, mid + 0.15, H, LONG.rise, ROOF); roof(s, x0, x1, mid, z1 + e, L, LONG.rise, BLUE);
+  gable(s, x0, x1, z0, true, y0, H, LONG.rise, TAN, rib); gable(s, x0, x1, mid, false, y0, H, LONG.rise, TAN, rib); s.quad([x0, L, z1], [x1, L, z1], [cx, L + LONG.rise, z1], [cx, L + LONG.rise, z1], TAN); roof(s, x0, x1, z0 - e, mid + 0.15, H, LONG.rise, ROOF); roof(s, x0, x1, mid, z1 + e, L, LONG.rise, BLUE);
   // Brown trim: gutters, corners, the edge of the roof over the gable, and a line low on the wall.
   for (const [a, b, h] of [[z0 - e, mid + 0.15, H], [mid + 0.16, z1 + e, L]]) s.box(x1 + e - 0.12, h - 0.24, a, x1 + e + 0.04, h - 0.01, b, TRIM); for (const z of [z0 + 0.12, mid - 0.12]) onWest(s, x1, z, y0, 0.24, H - y0 - 0.1, TRIM, 0.07); onSouth(s, x1 - 0.12, z0, y0, 0.2, H - y0 - 0.1, TRIM, 0.07); onSouth(s, x0 + 0.12, z0, y0, 0.2, H - y0 - 0.1, TRIM, 0.07);
   for (const [a, b] of [[x1 + e, cx], [cx, x0 - e]] as const) { const h = (x: number) => H + LONG.rise * (1 - Math.abs(x - cx) / ((x1 - x0) / 2)), z = z0 - e - 0.02; s.quad([a, h(a) - 0.2, z], [b, h(b) - 0.2, z], [b, h(b) + 0.03, z], [a, h(a) + 0.03, z], TRIM); }
@@ -41,7 +42,7 @@ export function longHangar(s: Soup, q: Bounds, ground: Ground, rib: Cell) {
   { const a = mid - 0.6, b = mid - 8, X = x1 + 1.9, lo = g + 2.55, hi = g + 3.25; s.quad([X, lo, a], [X, lo, b], [x1, hi, b], [x1, hi, a], '#7a4434'); s.quad([X, lo - 0.3, a], [X, lo - 0.3, b], [X, lo, b], [X, lo, a], '#6d3b2d'); for (const z of [a, b]) z === a ? s.quad([x1, lo - 0.3, z], [X, lo - 0.3, z], [X, lo, z], [x1, hi, z], '#6d3b2d') : s.quad([X, lo - 0.3, z], [x1, lo - 0.3, z], [x1, hi, z], [X, lo, z], '#6d3b2d'); onWest(s, x1, mid - 3, y0, 1, g + 2.12 - y0, '#5c4a3c', 0.06); onWest(s, x1, mid - 5.6, g + 0.8, 1.9, 1.25, PANE, 0.06); }
   // The room on the west side, and the big door at the north end, which stands open like a canopy.
   { const { x, z0: a, z1: b, h } = ANNEX, y = ground(x, (a + b) / 2) + h; s.box(x1, y0, a, x, y, b, '#eceae2', 'xy'); s.box(x1, y, a - 0.15, x + 0.15, y + 0.16, b + 0.15, '#f3f3f0', 'x'); onWest(s, x, (a + b) / 2 - 2.6, y0, 1, y - 0.85 - y0, '#6d7579'); for (const z of [0.4, 3.4]) onWest(s, x, (a + b) / 2 + z, y - 1.95, 1.4, 1, PANE); }
-  { const w = 8.4, y = ground(cx, z1), h = y + 5.1; s.quad([cx - w, y0, z1 + 0.06], [cx + w, y0, z1 + 0.06], [cx + w, h, z1 + 0.06], [cx - w, h, z1 + 0.06], '#24282a'); for (const d of [-w - 0.25, w]) s.box(cx + d, y0, z1, cx + d + 0.25, h, z1 + 0.12, '#f1f1ee', 'z'); s.box(cx - w - 0.25, h, z1, cx + w + 0.25, h + 0.2, z1 + 3.6, '#f1f1ee', 'z'); }
+  { const w = 8.4, y = ground(cx, z1), h = y + 5.1; northDoor(s, q, w, y0, h, L, TAN, ground); for (const d of [-w - 0.25, w]) s.box(cx + d, y0, z1, cx + d + 0.25, h, z1 + 0.12, '#f1f1ee', 'z'); s.box(cx - w - 0.25, h, z1, cx + w + 0.25, h + 0.2, z1 + 3.6, '#f1f1ee', 'z'); }
 }
 
 /** The walls that the tan hangar behind it turns to the ramp and to the road: trim, vents under the eaves and windows. `top` is its eaves. */
