@@ -98,6 +98,14 @@ describe('boots and snow from the weather', () => {
     for (let x = 10; x < 20; x += 0.05) t.tread(s, 1 / 30, [{ key: 'a', x, z: 10 }], [{ key: 'w', x, z: 20, wide: 0.2, load: 3000 }]);
     expect(steps).toBeGreaterThan(12); expect(sides.every((q, i) => !i || q === -sides[i - 1])).toBe(true); expect(marks(s, 15, 20)).toBeGreaterThan(95); expect(marks(s, 15, 22)).toBe(0);
   });
+  it('throws a ridge and lumps out of a rut, more to the outside of a bend, and none on thin snow', () => {
+    const run = (bend: number, deep = 0.1) => { const s = new SnowLayer(0, 0, 32, 32); s.fill({ powder: deep }); for (let i = 0; i < 60; i++) s.press(8 + i * 0.1, 16, 8.1 + i * 0.1, 16, 0.24, 9000, 0, 1 / 60, 'blocks', i * 0.1, bend); const sum = (z0: number, z1: number) => { let n = 0; for (let z = z0; z < z1; z += 0.03) for (let x = 9; x < 13; x += 0.03) { const m = marks(s, x, z); if (m < 92) n += m; } return n; }; return [sum(15.2, 15.85), sum(16.15, 16.8)]; };
+    const [a, b] = run(0); expect(a).toBeGreaterThan(0); expect(Math.abs(a - b) / (a + b)).toBeLessThan(0.12); const [c, d] = run(0.3), [e, f] = run(-0.3); expect(c > d * 1.1 !== e > f * 1.1).toBe(true); expect(run(0, 0.01)).toEqual([0, 0]);
+  });
+  it('fades a rut under new snow without turning it into a ridge, and keeps it as long as the snow round it melts', () => {
+    const s = new SnowLayer(0, 0, 32, 32); s.fill({ powder: 0.1 }); for (let i = 0; i < 60; i++) s.press(8 + i * 0.1, 16, 8.1 + i * 0.1, 16, 0.24, 9000, 0, 1 / 60, 'plain'); const k = s.index(11, 16), high = () => s.powder[k] + s.heap[k] + s.dent[k]; s.thaw(0.05); expect(high()).toBeGreaterThan(0.03);
+    let last = marks(s, 11, 16); expect(last).toBeGreaterThan(92); for (let i = 0; i < 4000 && last; i++) { s.fall(0.0002); const m = marks(s, 11, 16); expect(m === 0 || m >= 92).toBe(true); expect(m).toBeLessThanOrEqual(last); last = m; } expect(last).toBe(0);
+  });
   it('melts evenly, never below nothing, and what lies out of sight melts too', () => {
     const s = new SnowLayer(0, 0, 96, 96); s.fill({ powder: 0.05 }); s.print(5, 5, 0); s.thaw(0.02); expect(s.depthAt(50, 50)).toBeCloseTo(0.03, 5); s.follow(90, 50); expect(s.x0).toBeGreaterThan(0); expect(s.depthAt(s.x0 + s.width - 2, 50)).toBeCloseTo(0.03, 5);
     s.thaw(0.05); expect(s.depthAt(50, 50)).toBe(0); s.follow(s.x0 + 4, 50); expect(s.depthAt(5, 5)).toBe(0);

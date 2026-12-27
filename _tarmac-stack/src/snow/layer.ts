@@ -12,6 +12,9 @@
 export const CELL = 0.25;
 /** A winter boot, metres. */ const BOOT = 0.33; /** Marks up to here are only drawn, and are not sunk into the snow. */ const LIGHT_MARK = 92;
 /** Tyre marks are kept finer than the snow itself: 3 cm. */ export const FINE = 8;
+/** In `marks`, beside a rut: snow that was thrown out of it. This is the highest it gets, and from there to `LIGHT_MARK` it falls off again, so that the crest of a ridge runs on into the wall of the rut. */ const CREST = 51;
+/** Chance that stays with a place, 0 to 1. */ const lot = (i: number, j: number) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+const grain = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, p = u * u * (3 - 2 * u), q = v * v * (3 - 2 * v); return (lot(i, j) * (1 - p) + lot(i + 1, j) * p) * (1 - q) + (lot(i, j + 1) * (1 - p) + lot(i + 1, j + 1) * p) * q; };
 /** Width of one worn or sharp spot on a cutting edge, metres. */ const SPOT = 0.0625;
 /** What a tyre prints: nothing but the rut, the big slanted bars of a machine, the blocks of a car, the grooves of an airplane. */ export type Tread = 'plain' | 'bars' | 'blocks' | 'grooves';
 /** Tiles that the layer remembers after it has moved on. */ const KEPT = 1600;
@@ -81,7 +84,7 @@ export class SnowLayer {
    * One tyre rolling from (x0, z0) to (x1, z1) in `dt` seconds: `width` in metres, `load` in newtons, `slip` how fast the tread
    * slides over the snow, m/s. Presses a rut, turns powder into pack, digs and throws when it spins, and polishes pack into ice.
    */
-  press(x0: number, z0: number, x1: number, z1: number, width: number, load: number, slip = 0, dt = 1 / 60, tread: Tread = 'plain', /** Metres that this tyre has rolled. */ rolled = 0) {
+  press(x0: number, z0: number, x1: number, z1: number, width: number, load: number, slip = 0, dt = 1 / 60, tread: Tread = 'plain', /** Metres that this tyre has rolled. */ rolled = 0, /** How sharply it turns, 1/m, left is positive: more snow is thrown to the outside. */ bend = 0) {
     if (!(load > 0)) return; const len = Math.hypot(x1 - x0, z1 - z0), r = width / 2, go = Math.min(len, 1.5) + 0.12, n = Math.max(1, Math.ceil(go / 0.18)), dx = len > 1e-5 ? (x1 - x0) / len : 1, dz = len > 1e-5 ? (z1 - z0) / len : 0;
     // A heavier tyre leaves less of the powder standing. Rolling presses, standing still does not press twice.
     const firm = clamp(load / (width * 45000), 0.35, 1), roll = 1 - Math.exp(-Math.min(1, len / (n * CELL)) * 2.6 * firm), rub = slip * dt;
@@ -100,7 +103,19 @@ export class SnowLayer {
         if (this.pack[k] > 0.002 && loose < 0.05 && this.ice[k] < 1) { const was = this.ice[k]; this.ice[k] = Math.min(1, was + cov * (rub * 0.5 / n + (this.pack[k] > PACKED ? BONDS : 0.008) * roll * firm)); if (((was * 32) | 0) !== ((this.ice[k] * 32) | 0)) this.mark(i, j); }
       }
     }
-    this.scratch(x0, z0, x1, z1, r, len, dx, dz, Math.min(255, 105 * firm + 115 + rub * 900), rub > 0.03 ? 'plain' : tread, rolled);
+    this.scratch(x0, z0, x1, z1, r, len, dx, dz, Math.min(255, 105 * firm + 115 + rub * 900), rub > 0.03 ? 'plain' : tread, rolled); if (len > 0.01) this.spill(x0, z0, x1, z1, r, len, dx, dz, bend, rub);
+  }
+  /** What a tyre throws out of its rut: a crumbly ridge along both sides, and lumps scattered beside it. Every place has its own lump or none, so passing twice shows more of them and never makes them jump. */
+  private spill(x0: number, z0: number, x1: number, z1: number, r: number, len: number, dx: number, dz: number, bend: number, rub: number) {
+    if (len > 1.5) return; const f = CELL / FINE, W = this.nx * FINE, D = this.nz * FINE, far = 0.62, turn = clamp(bend * 4, -1, 1), wild = Math.min(1, rub * 20);
+    const R = r + far, i0 = Math.max(0, Math.floor((Math.min(x0, x1) - R - this.x0) / f)), i1 = Math.min(W - 1, Math.ceil((Math.max(x0, x1) + R - this.x0) / f)), j0 = Math.max(0, Math.floor((Math.min(z0, z1) - R - this.z0) / f)), j1 = Math.min(D - 1, Math.ceil((Math.max(z0, z1) + R - this.z0) / f));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const X = this.x0 + (i + 0.5) * f, Z = this.z0 + (j + 0.5) * f, ax = X - x0, az = Z - z0, along = ax * dx + az * dz, side = -ax * dz + az * dx, off = Math.abs(side) - r; if (off <= 0 || off > far || along < -0.02 || along > len + 0.02) continue;
+      const c = ((j / FINE) | 0) * this.nx + ((i / FINE) | 0), deep = this.powder[c] + this.heap[c] + this.dent[c]; if (deep < 0.02) continue; const much = Math.min(1, deep / 0.08), out = clamp((side > 0 ? 1 : -1) * turn, -1, 1), wide = (0.09 + 0.09 * grain(X * 2.3, Z * 2.3)) * (1 + 0.8 * Math.max(0, out) + wild) * (0.6 + 0.4 * much);
+      let v = off < wide ? CREST * much * (1 - 0.75 * off / wide) * (0.35 + 0.65 * clamp(grain(X * 14, Z * 14) * 1.7 - 0.3, 0, 1)) : 0;
+      { /* Lumps: one place in a net of 11 cm has one, or not, and fewer further out. */ const n = 0.11, a = Math.floor(X / n), b = Math.floor(Z / n), g = lot(a, b), some = (0.42 + 0.3 * Math.max(0, out) + 0.3 * wild) * (1 - off / far) ** 1.6; if (g < some) { const u = (X / n - a - 0.3 - 0.4 * lot(a + 91, b)) * n, w = (Z / n - b - 0.3 - 0.4 * lot(a, b + 53)) * n, s = 0.018 + 0.036 * lot(a + 7, b + 29), h = 1.25 - Math.hypot(u, w) / s; if (h > 0) v = Math.max(v, CREST * much * Math.min(1, h * 1.4)); } }
+      const k = j * W + i, m = this.marks[k]; if (m >= LIGHT_MARK ? v < CREST * 0.7 * much || off < 0.03 : v <= m) continue; this.marks[k] = v; this.mark((i / FINE) | 0, (j / FINE) | 0, 2);
+    }
   }
   /** A boot comes down: a print, and some of the loose snow under it is packed. */
   print(x: number, z: number, yaw: number) {
@@ -194,14 +209,14 @@ export class SnowLayer {
   private wipe(i: number, j: number) { this.dent[j * this.nx + i] = 0; const W = this.nx * FINE; let any = false; for (let b = 0; b < FINE; b++) { const o = (j * FINE + b) * W + i * FINE; for (let a = 0; a < FINE; a++) if (this.marks[o + a]) { this.marks[o + a] = 0; any = true; } } if (any) this.mark(i, j, 2); }
   /** Melts so many metres of loose snow away, everywhere at once. What was pressed goes with it. */
   thaw(depth: number) {
-    this.snowed -= depth; for (let k = 0; k < this.powder.length; k++) { const a = this.powder[k], b = this.heap[k], left = Math.max(0, a - depth), k_ = a > 0 ? left / a : 0; this.powder[k] = left; if (b) this.heap[k] = Math.max(0, b - depth); this.dent[k] *= k_; if (this.pack[k]) this.pack[k] = Math.max(0, this.pack[k] - depth * TO_PACK); } for (let t = 0; t < this.stale.length; t++) this.stale[t] |= 1;
+    this.snowed -= depth; for (let k = 0; k < this.powder.length; k++) { const a = this.powder[k], b = this.heap[k], d = this.dent[k]; if (d > 0) { /* In a rut little is left to melt, but the rut sinks no faster than the snow round it, or it would be bare at once. */ const l = Math.max(0, 1 - depth / (a + b + d)); this.powder[k] = a * l; this.heap[k] = b * l; this.dent[k] = d * l; } else { this.powder[k] = Math.max(0, a - depth); if (b) this.heap[k] = Math.max(0, b - depth); } if (this.pack[k]) this.pack[k] = Math.max(0, this.pack[k] - depth * TO_PACK); } for (let t = 0; t < this.stale.length; t++) this.stale[t] |= 1;
   }
   /** Snowfall, metres of powder in this frame. Spread over a few frames, so call it every frame. */
   fall(depth: number) {
     this.snowed += depth;
     const N = this.tz, t = this.slice = (this.slice + 1) % N, a = t * TILE * this.nx, b = a + TILE * this.nx, add = depth * N, dry = this.dry; if (add <= 0) return; for (let k = a; k < b; k++) if (!dry || !dry[k]) this.powder[k] += add;
     // Tracks fill in now and then, not a hair in every frame: that would be a lot of work for nothing.
-    const due = this.fade[t] += Math.min(1, add / 0.06), f = FINE * FINE; if (due > 0.05) { this.fade[t] = 0; const left = Math.max(0, 1 - due); for (let i = 0; i < this.tx; i++) { const o = t * this.tx + i; if (!this.used[o]) continue; this.stale[o] |= 2; } for (let k = a; k < b; k++) this.dent[k] *= left; for (let k = a * f; k < b * f; k++) if (this.marks[k]) this.marks[k] *= left; }
+    const due = this.fade[t] += Math.min(1, add / 0.06), f = FINE * FINE; if (due > 0.05) { this.fade[t] = 0; const left = Math.max(0, 1 - due); for (let i = 0; i < this.tx; i++) { const o = t * this.tx + i; if (!this.used[o]) continue; this.stale[o] |= 2; } for (let k = a; k < b; k++) this.dent[k] *= left; for (let k = a * f; k < b * f; k++) { const m = this.marks[k]; if (m) this.marks[k] = m < LIGHT_MARK ? m * left : /* A rut gets shallower and is gone. It does not turn into a ridge. */ m * left + LIGHT_MARK * (1 - left) < LIGHT_MARK + 3 ? 0 : m * left + LIGHT_MARK * (1 - left); } }
     for (let i = 0; i < this.tx; i++) this.stale[t * this.tx + i] |= 1;
   }
 

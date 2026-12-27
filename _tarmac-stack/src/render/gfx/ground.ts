@@ -159,8 +159,8 @@ export class Ground {
         c *= mix(vec3(1.), mix(vec3(.50,.50,.53) * DEEP, vec3(.56,.54,.53) * DEEP, old), damp); gRough = mix(gRough, mix(.85, .70, film), damp); }
         vec2 lieN = vec2(0.); if (lieV.y + lieV.z > .002) { vec2 n = vec2(texture2D(tDet, round_(P * vec2(.021, .0062) + .11)).b, texture2D(tDet, round_(P / 7.3)).b); lieN = vec2(n.x, b.b * .5 + n.y * .5); }
         if (snowK.x > .5) { vec4 o = vec4(c, gRough); vec2 w = vec2(film, pool); float in_ = onSnow(gW.xz, c, gRough, film, pool, b.b, f.b * .45 + m.b * .55, pave);
-          /* Past the edge of snow from the weather lies the painted kind. */ if (in_ < 1.) { lying(o.rgb, o.a, w.x, lieN.x, lieN.y, f.a, pave); o.rgb *= snowC; c = mix(o.rgb, c, in_); gRough = mix(o.a, gRough, in_); film = mix(w.x, film, in_); pool = mix(w.y, pool, in_); } slope *= 1. - .6 * film; }
-        else if (lieV.y + lieV.z > .002) { lying(c, gRough, film, lieN.x, lieN.y, f.a, pave); slope *= 1. - .8 * smoothstep(0., .5, lieV.y); }
+          /* Past the edge of snow from the weather lies the painted kind. */ if (in_ < 1.) { lying(o.rgb, o.a, w.x, lieN.x, lieN.y, f.a, pave); o.rgb = combed(o.rgb, crust(gW.xz, distance(gW, cameraPosition)) * smoothstep(.12, .27, lieV.y)); o.rgb *= snowC; c = mix(o.rgb, c, in_); gRough = mix(o.a, gRough, in_); film = mix(w.x, film, in_); pool = mix(w.y, pool, in_); } slope *= 1. - .6 * film; }
+        else if (lieV.y + lieV.z > .002) { lying(c, gRough, film, lieN.x, lieN.y, f.a, pave); c = combed(c, crust(gW.xz, distance(gW, cameraPosition)) * smoothstep(.12, .27, lieV.y)); slope *= 1. - .8 * smoothstep(0., .5, lieV.y); }
         pool = min(pool, film);
         diffuseColor.rgb = mix(land, c, pave); if (shadeK > .004) diffuseColor.rgb *= mix(vec3(1.), vec3(.27, .30, .37), textureLod(tShade, q, 0.).r * shadeK * inside); gWet = vec4(film, pool, slope * (1. - .92 * pool) * (1. - .25 * film)); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
