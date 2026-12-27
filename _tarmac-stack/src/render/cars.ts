@@ -48,7 +48,7 @@ export type Name = 'sedan' | 'saloon' | 'hatch' | 'crossover' | 'wagon' | 'suv' 
 const MIX: Record<Kind, Name[]> = { sedan: ['sedan', 'hatch', 'sedan', 'saloon'], suv: ['crossover', 'suv', 'wagon', 'crossover', 'boxy', 'suv', 'van'], pickup: ['crew', 'work', 'trail', 'crew', 'capped'] };
 /** The body of the car at a place, always the same one. */
 export const bodyAt = (kind: Kind, x: number, z: number): Name => { const n = Math.abs(Math.round(x * 7.3) * 31 + Math.round(z * 3.7) * 17), m = MIX[kind]; return m[(n ^ (n >> 3)) % m.length]; };
-export const axlesOf = (name: Name) => BODIES[name].axles;
+export const axlesOf = (name: Name) => BODIES[name].axles; /** All measures of a body, for whatever has to lie on it. */ export const measures = (name: Name): Readonly<Body> => BODIES[name];
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** A soft curve through points, which run from low to high. */

@@ -1,6 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { collisionParts, headX, heldBlades, noseX, tailX } from './airframe.ts';
-import { BodyState, START, makeTyre, slide, solveTyre, supportTyre, windTyre, under, type Tyre } from './body.ts';
+import { BodyState, START, makeTyre, SLICK, slide, solveTyre, supportTyre, windTyre, under, type Tyre } from './body.ts';
 import { clamp, quatFromYaw, rad, v3, type V3 } from './math.ts';
 import type { AircraftSpec, Pedals, Surface, TugSpec } from './specs.ts';
 import { REACH } from './towbar.ts';
@@ -86,12 +86,16 @@ export function haste(gear: Gear, speed: number, towing: boolean) {
 /** Engine speed at idle and held by the governor, rpm (estimates for a four-cylinder petrol tug), and how quickly the revs rise and fall, seconds. */
 export const REVS = { idle: 800, top: 2500, rise: 0.22, fall: 0.35 };
 
+/** The rear tyres hold a little less on snow, so the tail goes before the nose. */ const TAIL = 0.93;
+/** How much faster than the gear's speed spinning wheels get, m/s. */ const RACE = 1.2;
+/** Most of the grip that slowing down by itself takes on snow. The rest is left for steering. */ export const EASED = 0.55;
+/** The same once it slides: then the wheels roll nearly free, so that they find their hold again. */ const FREE = 0.12;
 const topOf = (s: TugSpec, back: boolean) => (back ? s.reverse ?? s.maxSpeed : s.maxSpeed);
 /** Four-wheel drive, front-wheel steering. The engine pulls through a torque converter: the revs rise first and the pull follows. */
 export class Tug {
   readonly body: BodyState; readonly wheels: Tyre[]; readonly collider: RAPIER.Collider;
   /** -1..1 pedal. The sign is the direction of travel. */ throttle = 0;
-  /** 0..1 */ brake = 0;
+  /** 0..1 */ brake = 0; /** Nobody's boot is on the brake: it slows down by itself, and never so hard that the wheels lock on snow, unless somebody stands in the way. */ eased = false;
   /** -1..1, positive steers left. */ steer = 0;
   /** Limits how fast full pedal will drive. */ speedLimit: number;
   /** Scales gear speeds. 1 is a careful ramp pace. */ pace = 1; /** m/s² at full pedal. */ pickUp = PICK_UP;
@@ -104,6 +108,7 @@ export class Tug {
     this.body = makeBody(R, world, pose, m, com, v3((W2 + H2) * m / 12, (L2 + W2) * m / 12, (L2 + H2) * m / 12), false);
     const ahead = s.axle ?? 0, at = (fx: number, z: number) => makeTyre(v3(ahead + fx * s.wheelbase / 2, 0, z * s.track / 2), m * 9.81 / 4 * (1 - fx * 2 * ahead / s.wheelbase), 0.03, 0.08);
     this.wheels = [at(1, -1), at(1, 1), at(-1, -1), at(-1, 1)];
+    if (s.slides) this.wheels.forEach((t, i) => { t.grip = { tread: 0, loose: false, slid: 0, most: 0, share: i < 2 ? 1 : TAIL }; });
     const nose = s.hinge ?? s.length / 2 /* What swings in front is added by the machine itself. */, desc = R.ColliderDesc.cuboid((nose + s.length / 2) / 2, (s.height - 0.3) / 2, s.width / 2).setTranslation((nose - s.length / 2) / 2, 0.3 + (s.height - 0.3) / 2, 0)
       .setDensity(0).setFriction(0.4).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
     this.collider = world.createCollider(desc, this.body.rb);
@@ -128,6 +133,9 @@ export class Tug {
   get mass() { return this.body.mass; }
   /** True when the drive wheels have run out of grip. */
   get spinning() { return Math.abs(this.throttle) > 0.05 && this.wheels.filter(t => t.slip > 0.98).length >= 2; }
+  /** How fast the treads slide over the ground, m/s, the fastest of the four. 0 while all of them hold. */ get sliding() { let m = 0; for (const t of this.wheels) if (t.grip) m = Math.max(m, t.grip.slid); return m; }
+  /** The brakes hold the wheels still, but not the tug. */ get locked() { return this.brake > 0.05 && Math.abs(this.forwardSpeed) > 0.3 && this.wheels.filter(t => t.grip?.loose && Math.abs(t.grip.tread) < 0.1).length >= 2; }
+  /** Speed of the treads of the front and of the rear wheels, m/s. */ get treads(): [number, number] { const v = this.forwardSpeed, w = this.wheels, of = (i: number) => ((w[i].grip?.loose ? w[i].grip!.tread : v) + (w[i + 1].grip?.loose ? w[i + 1].grip!.tread : v)) / 2; return [of(0), of(2)]; }
   get tractive() { return this.effort; }
   solve(surface: Surface, dt: number, freewheel = false) {
     const s = this.spec, v = this.forwardSpeed;
@@ -162,7 +170,8 @@ export class Tug {
       // Ackermann: the inside wheel turns tighter. In a left turn (a > 0) that is the left wheel (z < 0).
       t.steer = !front || Math.abs(a) < 1e-4 ? 0 : s.hinge !== undefined ? a : Math.atan(wb / (wb / Math.tan(a) + z * s.track / 2));
       t.drive = this.effort / 4; t.brake = Math.max(this.brake, hold) * s.brakeForce / 4;
-      const g = under(surface, this.body, t); solveTyre(this.body, t, g.mu, g.rolling, dt, undefined, g.slide);
+      const g = under(surface, this.body, t); if (t.grip) { t.grip.most = this.gearSpeed * Math.abs(this.throttle) + RACE; if (g.mu < SLICK && (this.eased || this.brake <= hold)) t.brake = Math.min(t.brake, (t.grip.loose ? FREE : EASED) * g.mu * t.load); }
+      solveTyre(this.body, t, g.mu, g.rolling, dt, undefined, g.slide);
     });
   }
 }
@@ -186,5 +195,5 @@ export function drive(t: Tug, dt: number, ask: Feet, { strength = 1, towing = fa
   t.pace = strength; t.pickUp = p.pickUp ?? PICK_UP * strength * haste(t.gear, v, towing); t.speedLimit = limit;
   // With the lever pulled against the way it rolls the machine brakes itself, more gently than with the pedal.
   const boot = (p.most ?? 1) * (p.soft && /* Once it stands, the boot holds it. */ Math.abs(v) > 0.05 ? Math.min(1, 0.3 + 0.7 * Math.abs(v) / p.soft) : 1);
-  t.brake = ask.brake || own ? Math.min(ask.brake ? towing ? 0.7 : Math.max(boot, own) : own, t.brake + dt * (ask.brake && towing ? 0.6 : towing ? 1.2 : p.brake)) : 0;
+  t.brake = ask.brake || own ? Math.min(ask.brake ? towing ? 0.7 : Math.max(boot, own) : own, t.brake + dt * (ask.brake && towing ? 0.6 : towing ? 1.2 : p.brake)) : 0; t.eased = !ask.brake && check < 1;
 }

@@ -2,6 +2,7 @@ import type { TowWorld } from '../engine/world.ts';
 import type { Surface, TugSpec } from '../engine/specs.ts';
 import type { Crumbs } from './crumbs.ts';
 import { crumble } from './tracks.ts';
+import { JobSheet } from './job-sheet.ts';
 import { COVERS, footing, type Edge, type Kind, type SnowLayer, type Tread } from './layer.ts';
 
 /** The big yellow snow plow: a wheel loader that bends in the middle, with a box blade on its arms. A made-up machine; all figures are estimates. */
@@ -62,7 +63,7 @@ export class SnowRamp {
       const slide = q.slip > 0.98 ? Math.abs(t.body.velAt(p).x * Math.sin(t.body.yaw + q.steer) + t.body.velAt(p).z * Math.cos(t.body.yaw + q.steer)) + (Math.abs(t.throttle) > 0.1 && t.brake < 0.05 ? Math.max(0, Math.abs(t.throttle) * t.gearSpeed * 1.2 + 0.5 - Math.abs(v)) : Math.abs(v)) : 0; spun = Math.max(spun, slide); roll(`t${i}`, p.x, p.z, wide, q.load, slide, t.spec.id === LOADER.id ? 'bars' : 'blocks'); });
     this.spin = spun; this.deep = deep; this.soft = Math.max(0, deep - this.fresh); this.under = ice >= 2 ? 'ice' : soft >= 2 ? 'powder' : pack + ice + soft >= 2 ? 'pack' : 'bare';
     for (const a of w.aircraft) { if (a.speed < 0.01) continue; for (const [i, q] of [a.nose, ...a.mains].entries()) { const p = a.body.world(q.at); roll(`${a.id}${i}`, p.x, p.z, a.spec.gear.mainR * 0.45, q.load, 0, 'grooves'); } }
-    L.settle();
+    if (L instanceof JobSheet) L.dt = dt; L.settle();
   }
   /** The vehicle was swapped or moved by hand: draw no line from where it was. */ lift() { this.was.clear(); }
 }

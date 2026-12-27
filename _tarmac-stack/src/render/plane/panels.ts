@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { quality } from '../gfx/quality.ts';
 import type { AircraftSpec, Panel } from '../../engine/index.ts';
 import type { Look } from './looks.ts';
 import { finish } from './parts.ts';
@@ -17,7 +18,7 @@ export class PanelPaint {
   constructor(s: AircraftSpec, look: Look, all: Panel[], colors: { wing: string; stab: string; tail: string }) {
     const kinds: string[] = [...new Set(all.map(kindOf))].filter(Boolean), big = (k: string) => k === 'wing' || k === 'inner', wide = kinds.filter(big), small = kinds.filter(k => !big(k)); let y = 0;
     for (const k of wide) { this.slots.set(k, [0, y, W, H]); y += H; } small.forEach((k, i) => { this.slots.set(k, [i % 2 * W / 2, y, W / 2, H]); if (i % 2 || i === small.length - 1) y += H; });
-    const c = document.createElement('canvas'); c.width = W; c.height = y; const g = c.getContext('2d')!;
+    const c = document.createElement('canvas'); const g = c.getContext('2d')!, k = quality.settings.best ? 2 : 1; c.width = W * k; c.height = y * k; g.scale(k, k);
     for (const [k, at] of this.slots) { const p = all.find(q => kindOf(q) === k)!; g.save(); g.beginPath(); g.rect(...at); g.clip(); g.translate(at[0], at[1]); draw(g, at[2], at[3], s, look, p, k, k === 'stab' ? colors.stab : k === 'fin' || k === 'vee' ? colors.tail : colors.wing); g.restore(); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; t.onUpdate = () => { c.width = c.height = 1; }; /* As with the body: the graphics chip has it now. */
     this.mat = finish(new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.05 }), 'paint'); this.high = y;

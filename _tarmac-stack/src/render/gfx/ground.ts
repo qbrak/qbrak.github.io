@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FRAME, FRAME_GLSL } from './frame.ts';
 import { onQuality } from './quality.ts';
+import { PEBBLES } from './close.ts';
 import { SKY_MAP, SKY_MAP_GLSL } from './sky-map.ts';
 import { GROUND, HEAD, ON_GROUND } from '../headlights.ts';
 import { RUNWAY_GLSL } from '../runways.ts';
@@ -86,8 +87,8 @@ export class Ground {
   mat.onBeforeCompile = p => {
     Object.assign(p.uniforms, FRAME, SKY_MAP, YEAR, HEAD, SNOW, { tSat: { value: q.sat }, tPic: { value: q.pic }, tDet: { value: q.detail }, tStone: { value: stone }, tWear: { value: worn }, tShade: { value: q.shade }, shadeK: q.shadeK, dusk: q.dusk, boxes: q.boxes, boxTop: q.boxTop, lampDir: q.lampDir, lampCol: q.lampCol });
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 turf; varying vec2 gUv, gTurf; varying vec3 gP, gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv = uv; gTurf = turf; gP = position; gW = (modelMatrix * vec4(position, 1.)).xyz;');
-    p.fragmentShader = `#define TAPS ${this.level > 1 ? 5 : 3}\n#define SHORE ${lean ? '.08\n#define PLAIN\n#define SOAK .25\n#define DEEP 1.\n#define NEAR 1.\n#define GLOSS .34' : '.02\n// In steady rain water covers all of the ramp, not only the hollows.\n#define SOAK mix(.25, .62, smoothstep(.65, .95, wet))\n#define GLOSS mix(.34, .78, smoothstep(.65, .95, wet))\n#define DEEP mix(1., .66, smoothstep(.65, .95, wet))\n#define NEAR mix(1., .26, smoothstep(.65, .95, wet))'}\n` + p.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tWear, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LOW}${LAND}${PAVE}${GROUND}${SNOW_GLSL}
+    p.fragmentShader = `#define TAPS ${this.level > 1 ? 5 : 3}\n${!lean && this.level > 2 ? '#define BEST\n' : ''}#define SHORE ${lean ? '.08\n#define PLAIN\n#define SOAK .25\n#define DEEP 1.\n#define NEAR 1.\n#define GLOSS .34' : '.02\n// In steady rain water covers all of the ramp, not only the hollows.\n#define SOAK mix(.25, .62, smoothstep(.65, .95, wet))\n#define GLOSS mix(.34, .78, smoothstep(.65, .95, wet))\n#define DEEP mix(1., .66, smoothstep(.65, .95, wet))\n#define NEAR mix(1., .26, smoothstep(.65, .95, wet))'}\n` + p.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tWear, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LOW}${LAND}${PAVE}${GROUND}${SNOW_GLSL}${this.level > 2 && !lean ? PEBBLES : ''}
       /** x: how much of the surface is water film, y: standing water, zw: slope of the surface. */ vec4 gWet = vec4(0.); float gRough = .95;
       /** By day the shade on bare ground is gray with a hint of blue: walls, clouds and the lit ramp round about throw light into it too. Snow keeps its blue shade, and so do sunset and dusk. */
       vec3 shaded(vec3 c) { return mix(c, vec3(dot(c, vec3(.3, .6, .1))) * vec3(1.02, 1., .99), snowK.x > .5 || lieV.y > .002 ? 0. : .6 * smoothstep(.10, .30, sunD.y)); }`)
@@ -134,6 +135,13 @@ export class Ground {
           bare = max(ln(slab, .011 * worn + .008 * mo.b + .05 * smoothstep(.60, .78, b.b * .4 + m.b * .7) * step(.4, s2.z), near_) - joint, 0.); float crack = 0.;
           if (s1.y > .80) { vec2 o = vec2(s1.z > .5 ? at.x : 6.1 - at.x, s2.x > .5 ? at.y : 6.1 - at.y); float far = o.x * (.7 + s2.y * .6) + o.y - (.5 + 1.3 * s2.z) + (b.b - .5) * 1.1 + (mo.g - .5) * .06; crack = ln(abs(far), .005, fm) * .9; tone = mix(tone, tone * .95, old * step(far, 0.)); }
           float hair = smoothstep(.93 - clamp(fm * 3., .02, .4), .97, mark) * step(.45, k.z) * (1. - clamp(fm * 4., 0., .8)); joint = max(joint, max(crack, hair) * .75); float own = .86 + .22 * s1.x; own = mix(own, .97, smoothstep(2., 9., fm)); tone = mix(tone, own * (.95 + .10 * wear), old); joint *= old; bare *= old; }
+        #ifdef BEST
+        // Underfoot every stone is there, broken and pressed into the binder, with the gaps between them dark. In concrete it is sand and pits.
+        vec2 lay = vec2(0.); float fine_ = 1. - smoothstep(.0035, .0115, sqrt(fw.x * fw.y)); if (fine_ > .01) { vec2 T = vec2(P.x * .8 + P.y * .6, P.y * .8 - P.x * .6); vec4 s = pebbles(T * mix(88., 210., old)), t = pebbles(T * mix(205., 420., old) + 31.7); bool big = s.z > .16 + .3 * (1. - f.a); vec4 o = big ? s : t * vec4(1., 1., .5, 1.);
+          float gap = smoothstep(.0, .42, o.z), odd = (o.w - .5) * (big ? 1. : .6); grain = mix(grain, grain * .35 + mix((gap - .74) * .55 + odd * .80, (gap - .8) * .16 + odd * .12, old), fine_); lay = o.xy * o.z * mix(.85, .16, old) * fine_; }
+        // Joints and cracks are cut into the ground, sealant lies on top of it.
+        { vec2 a = dFdx(P), b = dFdy(P); float up = dark * .0035 - joint * .010 - bare * .003, k = a.x * b.y - a.y * b.x; lay += clamp((vec2(b.y, -a.y) * dFdx(up) + vec2(-b.x, a.x) * dFdy(up)) / (abs(k) < 1e-9 ? 1e-9 : k), -.9, .9) * (1. - smoothstep(.006, .03, fm)); }
+        #endif
         // Tone: stones, blotches, then marks left by use. Each kind has its own places, so the ramp is not dirty all over.
         // Asphalt that has lain in the sun for years is a warm light grey, not blue: the binder has worn off the stones.
         c *= mix(vec3(1.30, 1.25, 1.17), vec3(1.), old); c *= tone * (1. + grain * mix(.82, .55, old));
@@ -148,6 +156,9 @@ export class Ground {
         float lawn = smoothstep(1.07, 1.20, pic.g / max(max(pic.r, pic.b), .002) + (mo.r - .5) * .08) * step(.004, pic.a) * (1. - strip); if (lawn > 0.) { land = mix(land, landColour(mix(vec3(.058, .080, .026), vec3(.112, .118, .046), clamp(b.b * .7 + (m.b - .5) * .9 + (mo.r - .5) * .5, 0., 1.)), 0., b.b) * (.78 + .88 * f.b), lawn); pave *= 1. - lawn; }
         gRough = mix(.93, .88, old) - .12 * rub - .10 * smoothstep(.1, .8, oil) - .10 * dark; gRough = mix(.96, gRough, pave);
         f.rg = vec2(f.r * .951 - f.g * .309, f.g * .951 + f.r * .309) - vec2(.321, .630); vec2 slope = f.rg * mix(1.05, .45, old) + (m.rg - .5) * mix(.16, .10, old); slope = mix((f.rg * (1. - .75 * gTurf.x) + (m.rg - .5) * .6) * 1.2, slope, pave); slope *= 1. - .75 * dark;
+        #ifdef BEST
+        slope = slope * (1. - .6 * fine_ * pave) + lay * pave;
+        #endif
         float film = 0., pool = 0.;
         if (wet > .004) { // One height for the whole surface decides where water goes: long hollows and joints hold it, stones and sealant stand proud.
         float hollow = clamp((b.b - .5) * 1.9 + .5 + (wear - .5) * .55 + (m.a - .45) * .10 + .16 * old * smoothstep(.30, .02, slab), 0., 1.), dry = 1. - hollow;

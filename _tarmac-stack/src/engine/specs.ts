@@ -64,6 +64,7 @@ export interface TugSpec {
   /** How quickly speed and pull build, as a share of the burgundy tug's. 1 when left out. */ response?: number;
   /** How its driver works the pedals. The tugs' way (`PEDALS` in vehicles.ts) for all that is left out. */ pedals?: Partial<Pedals>;
   /** Set for a machine that bends in the middle to steer, as a wheel loader does: metres from the middle to the pivot. The front axle and all ahead of it swing round it. */ hinge?: number;
+  /** Its wheels lock and spin on snow and ice, and it can slide. The tow tugs do. */ slides?: boolean;
 }
 /** Three tugs of the same shape, in every size. */
 export type TugStyle = 'burgundy' | 'green' | 'white';
@@ -340,22 +341,22 @@ export const TUGS: Record<string, TugSpec> = {
   /** Open-top four-wheel-drive tractor with concrete in the body, front-wheel steering. Pull is the 5,000 lbf published for this class (Textron MA50); size and mass are estimates. */
   open5: {
     id: 'open5', name: 'Open 4WD tug, 5 t', chassis: 2600, ballast: 2400, length: 3.0, width: 1.55, height: 1.25, wheelbase: 1.95, track: 1.25, wheelR: 0.33,
-    maxForce: 22240, power: 45000, maxSpeed: 6.7, brakeForce: 26000, maxSteer: 43.6, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.45,
+    maxForce: 22240, power: 45000, maxSpeed: 6.7, brakeForce: 26000, maxSteer: 43.6, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.45, slides: true,
   },
   /** Middle size for large business jets and regional turboprops (estimate). */
   open8: {
     id: 'open8', name: 'Open 4WD tug, 8 t', chassis: 4200, ballast: 3800, length: 3.6, width: 1.8, height: 1.35, wheelbase: 2.35, track: 1.46, wheelR: 0.37,
-    maxForce: 62000, power: 70000, maxSpeed: 6.7, brakeForce: 52000, maxSteer: 43.8, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.52,
+    maxForce: 62000, power: 70000, maxSpeed: 6.7, brakeForce: 52000, maxSteer: 43.8, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.52, slides: true,
   },
   /** The same idea for narrowbody airliners; 120 kN matches the published TLD TMX-150 drawbar pull. */
   open15: {
     id: 'open15', name: 'Open 4WD tug, 15 t', chassis: 8000, ballast: 7000, length: 4.8, width: 2.2, height: 1.45, wheelbase: 3.05, track: 1.8, wheelR: 0.45,
-    maxForce: 120000, power: 95000, maxSpeed: 6.5, brakeForce: 110000, maxSteer: 43.9, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.62,
+    maxForce: 120000, power: 95000, maxSpeed: 6.5, brakeForce: 110000, maxSteer: 43.9, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.62, slides: true,
   },
   /** 45 t, 7.18 x 2.98 x 1.65 m and 330 kN published. */
   tmx450: {
     id: 'tmx450', name: 'TLD TMX-450', chassis: 37000, ballast: 8000, length: 7.18, width: 2.98, height: 1.65, wheelbase: 4.4, track: 2.35, wheelR: 0.55,
-    maxForce: 330000, power: 190000, maxSpeed: 6.5, brakeForce: 320000, maxSteer: 42.2, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.72,
+    maxForce: 330000, power: 190000, maxSpeed: 6.5, brakeForce: 320000, maxSteer: 42.2, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.72, slides: true,
   },
 };
 /** The green tug against the burgundy one, after how the real pair drove: a bit more power, and a bit jerkier as it comes on. The sizes of the steps are game choices. */

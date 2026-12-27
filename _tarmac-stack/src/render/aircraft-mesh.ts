@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { quality } from './gfx/quality.ts';
 import { chockPair } from './chocks.ts';
 import { buildEncore, type OwnModel } from './encore.ts';
 import { addExhausts } from './exhausts.ts';
@@ -24,14 +25,14 @@ export interface Coat {
 }
 /** Paint on the body: colours only. Glass, doors and windows are shapes of their own. */
 function livery(s: AircraftSpec, look: Look, skin: Skin, coat?: Coat) {
-  const W = 2048, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, col = W / s.length;
+  const W = 2048, H = 512, c = document.createElement('canvas'), g = c.getContext('2d')!, col = W / s.length, /* The best quality asks for sharper edges on stripes and rivets. */ kx = quality.settings.best ? 2 : 1, ky = kx * kx; c.width = W * kx; c.height = H * ky; g.scale(kx, ky);
   g.fillStyle = look.base; g.fillRect(0, 0, W, H);
   // Column by column. Angles run up the canvas from the right side at 0, over the top at H/4, to the keel at 3H/4.
   const row = (a: number) => (a / (2 * Math.PI)) * H, strip = (x: number, a0: number, a1: number, fill: string) => { g.fillStyle = fill; for (const k of [-1, 0, 1]) g.fillRect(x, row(a0) + k * H, 1.5, row(a1) - row(a0)); };
   const belly = look.bellyLine ?? { y: s.fuselage.centreY - s.fuselage.height * 0.36, from: s.length * 0.05, full: s.length * 0.16 };
   const stripes = look.stripes ?? [{ color: look.stripe, from: s.length * 0.07, to: s.length * 0.95, y: [s.fuselage.centreY - s.fuselage.height * 0.13, s.fuselage.centreY + s.fuselage.height * 0.12], h: [0.03 * s.fuselage.height, 0.05 * s.fuselage.height], ease: 2.4 }];
-  coat?.body(g, d => d * col, row, H); for (let x = 0; x < W; x++) {
-    const d = (x + 0.5) / col, r = skin.at(d), side = (y0: number, y1: number, fill: string) => { const a = ringAngle(r, y0), b = ringAngle(r, y1); if (b > a) { strip(x, a, b, fill); strip(x, Math.PI - b, Math.PI - a, fill); } };
+  coat?.body(g, d => d * col, row, H); for (let x = 0; x < W; x += 1 / kx) {
+    const d = (x + 0.5 / kx) / col, r = skin.at(d), side = (y0: number, y1: number, fill: string) => { const a = ringAngle(r, y0), b = ringAngle(r, y1); if (b > a) { strip(x, a, b, fill); strip(x, Math.PI - b, Math.PI - a, fill); } };
     if (!coat && d > belly.from && d < (belly.to ?? s.length)) { const t = Math.min(1, (d - belly.from) / (belly.full - belly.from)), low = r.y - r.ry, y = low + (belly.y - low) * Math.sqrt(1 - (1 - t) ** 2); if (y > low) { const a = ringAngle(r, y); strip(x, -Math.PI - a, a, look.belly); } }
     if (!coat) for (const q of stripes) if (d >= q.from && d <= q.to) { const t = (d - q.from) / (q.to - q.from), y = q.y[0] + (q.y[1] - q.y[0]) * t ** (q.ease ?? 1), h = (q.h[0] + (q.h[1] - q.h[0]) * t) / 2 * (q.from > 0.25 ? Math.min(1, (d - q.from) / 0.7) ** 0.7 : 1); /* It starts as a point. */ side(y - h, y + h, q.color); }
     if (look.glare && d >= look.glare.from && d <= look.glare.to) { const a = skin.angle([d, look.glare.w / 2, 'top']); strip(x, a, Math.PI - a, look.glare.color ?? '#23262a'); }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PANEL, RAIL, RAILS, bayOf, trackOf, type Door } from '../engine/index.ts';
+import { wall } from './gfx/close.ts';
 import { FRAME, MIRROR } from './gfx/frame.ts';
 import { DUSK } from './billings.ts';
 import { Soup, type Cell } from './soup.ts';
@@ -34,7 +35,7 @@ export class DoorLook {
     const { x, z, w, h } = this.door.spec, n = (v: number) => v.toFixed(3), m = new THREE.MeshStandardMaterial({ map: this.p.map, vertexColors: true, roughness: 0.75, envMapIntensity: 0.35 });
     m.onBeforeCompile = p => { Object.assign(p.uniforms, FRAME, { dusk: DUSK }); p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 doorP, doorN;').replace('#include <begin_vertex>', '#include <begin_vertex>\ndoorP = (modelMatrix * vec4(position, 1.)).xyz; doorN = mat3(modelMatrix) * normal;');
       p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 doorP, doorN; uniform float dusk;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ vec3 q = normalize(doorN); float out_ = max(doorP.z - ${n(z)}, 0.), in_ = max(-q.z, 0.) * exp(-out_ * .5) + max(-q.y, 0.) * exp(-out_ * .16) * .8; in_ *= step(abs(doorP.x - ${n(x)}), ${n(w / 2 + 0.1)}) * smoothstep(-.2, 1.4, doorP.y) * (.72 + .28 * smoothstep(0., ${n(h)}, doorP.y)); reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .93, .80) * in_ * mix(.72, .66, dusk); }`); };
-    m.customProgramCacheKey = () => `door${x}${z}${w}${h}`; return m;
+    m.customProgramCacheKey = () => `door${x}${z}${w}${h}`; return wall(m, true);
   }
   /** The girder over the opening goes when the camera looks through it at the work: close by it would lie right across the picture. */
   clear(cam: THREE.Vector3, target: THREE.Vector3) { const { z, h, w, x } = this.door.spec, d = cam.z - target.z, u = d > 0.1 ? (cam.z - z) / d : -1, y = cam.y + (target.y - cam.y) * u; this.head.visible = !(cam.z > z - 0.5 && cam.z < z + 16 && Math.abs(cam.x - x) < w && (u < 0 || u > 1 ? Math.abs(cam.y - h) < 2.5 : Math.abs(y - h) < 0.6 + 0.35 * (cam.z - z))); }

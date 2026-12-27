@@ -1,22 +1,25 @@
 /**
- * How much the game draws. Three levels, picked by the game itself unless the player chooses one in the menu.
- * Other modules only need `onQuality`: it calls back at once and again on every change, with 0 (low), 1 (medium) or 2 (high).
+ * How much the game draws. Three levels, picked by the game itself unless the player chooses one in the menu, and a fourth that only the
+ * player can choose: it draws the finest surfaces and may cost half the frames.
+ * Other modules only need `onQuality`: it calls back at once and again on every change, with 0 (low), 1 (medium), 2 (high) or 3 (best).
  */
-export type Level = 0 | 1 | 2;
+export type Level = 0 | 1 | 2 | 3;
 export interface Settings {
   /** Most canvas pixels per screen pixel. */ pixels: number; /** Side of the shadow picture. */ shadow: number; /** Size of the mirrored picture for wet ground and glossy floors, as a share of the canvas; 0 is off. */ mirror: number;
-  /** Draw to a bright-range picture first, for glow. */ post: boolean; /** Corner shading worked out from depth. */ corners: boolean; /** Fine surface relief on ground and paint. */ relief: boolean; /** Ground lit in one go, with the sky from a small picture instead of a mirror. */ lean: boolean;
+  /** Draw to a bright-range picture first, for glow. */ post: boolean; /** Corner shading worked out from depth. */ corners: boolean; /** Fine surface relief on ground and paint. */ relief: boolean; /** Ground lit in one go, with the sky from a small picture instead of a mirror. */ lean: boolean; /** The finest surfaces, close to the eye: grain, chips, crumbs, broken edges. */ best: boolean;
 }
 export const isPhone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
 const table = (phone: boolean): Record<Level, Settings> => phone ? {
   // Low and Medium differ in pixels alone, so moving between them builds no shaders. High is only for who asks for it in the menu.
-  0: { pixels: 1.5, shadow: 1024, mirror: 0, post: false, corners: false, relief: false, lean: true },
-  1: { pixels: 2, shadow: 1024, mirror: 0, post: false, corners: false, relief: false, lean: true },
-  2: { pixels: 2, shadow: 2048, mirror: 0.3, post: false, corners: false, relief: true, lean: false },
+  0: { pixels: 1.5, shadow: 1024, mirror: 0, post: false, corners: false, relief: false, lean: true, best: false },
+  1: { pixels: 2, shadow: 1024, mirror: 0, post: false, corners: false, relief: false, lean: true, best: false },
+  2: { pixels: 2, shadow: 2048, mirror: 0.3, post: false, corners: false, relief: true, lean: false, best: false },
+  3: { pixels: 2.5, shadow: 4096, mirror: 0.3, post: false, corners: false, relief: true, lean: false, best: true },
 } : {
-  0: { pixels: 1.25, shadow: 1024, mirror: 0, post: false, corners: false, relief: false, lean: true },
-  1: { pixels: 1.5, shadow: 2048, mirror: 0.3, post: false, corners: false, relief: true, lean: false },
-  2: { pixels: 2, shadow: 4096, mirror: 0.5, post: true, corners: true, relief: true, lean: false },
+  0: { pixels: 1.25, shadow: 1024, mirror: 0, post: false, corners: false, relief: false, lean: true, best: false },
+  1: { pixels: 1.5, shadow: 2048, mirror: 0.3, post: false, corners: false, relief: true, lean: false, best: false },
+  2: { pixels: 2, shadow: 4096, mirror: 0.5, post: true, corners: true, relief: true, lean: false, best: false },
+  3: { pixels: 2, shadow: 4096, mirror: 0.5, post: true, corners: true, relief: true, lean: false, best: true },
 };
 /** What a phone may move between by itself: pixels per screen pixel. An iPhone held 60 frames a second at the second highest in all weathers, so it starts there. */
 const STEPS = [1, 1.25, 1.5, 1.75, 2], FIRST = 3, KEEP = 'tarmac-pixels';
@@ -28,7 +31,7 @@ export class Quality {
   get settings(): Settings { const s = this.sets[this.level]; if (this.phone && this.pick === null) return { ...s, pixels: STEPS[this.step] }; return { ...s, pixels: Math.max(1, s.pixels * this.scale) }; }
   on(f: Heard) { this.heard.add(f); f(this.level, this.settings); return () => { this.heard.delete(f); }; }
   /** The player's choice, or null to let the game decide. */
-  choose(l: Level | null) { this.pick = l; this.ceiling = 2; this.scale = 1; this.clear(); if (l !== null) this.level = l; else if (this.phone) this.level = this.step === STEPS.length - 1 ? 1 : 0; this.tell(); }
+  choose(l: Level | null) { this.pick = l; this.ceiling = 2; this.scale = 1; this.clear(); if (l !== null) this.level = l; else if (this.phone) this.level = this.step === STEPS.length - 1 ? 1 : 0; else if (this.level > 2) this.level = 2; this.tell(); }
   private tell() { for (const f of this.heard) f(this.level, this.settings); }
 
   // Picking by itself. Frame times are gathered in windows of 90 frames. A slow window lowers the pixels, then the level. If nothing

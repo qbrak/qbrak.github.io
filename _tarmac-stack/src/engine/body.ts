@@ -40,6 +40,12 @@ export interface Tyre {
   steer: number; drive: number; brake: number;
   /** Fore and aft give in the standing tyre, in metres. It holds a parked vehicle exactly where it stopped. */ stick: number; /** The same sideways, on a slope. */ bite: number; /** Extra drag to get rolling on a slope, as a share of the rolling drag. */ start: number;
   /** Outputs, for gauges and effects. */ load: number; slip: number; lateral: number;
+  /** Set on a wheel that can lock and spin on a slippery surface. Left out, a tyre there only holds less. */ grip?: Grip;
+}
+/** A wheel that has a speed of its own once it slides. */
+export interface Grip {
+  /** Speed of its tread, m/s: 0 is locked, faster than the ground is spinning. */ tread: number; /** Its tread slides over the ground. */ loose: boolean; /** How fast it slides, m/s. */ slid: number;
+  /** The engine turns it no faster than this, m/s. */ most: number; /** Share of the grip that this tyre has. */ share: number;
 }
 /**
  * Extra drag at rest. A tug has gears and a converter to turn over. An aircraft's wheels turn freely: a Q400 at Aberdeen started by itself on a slope of just
@@ -78,6 +84,20 @@ export function windTyre(b: BodyState, t: Tyre, dt: number) {
   // Standing across a slope it does not creep sideways either. Rolling, that lets go within a centimetre.
   if (b.pull) t.bite = clamp((t.bite + (v.z * f.x - v.x * f.z) * dt) * Math.max(0, 1 - Math.abs(vf) * dt / 0.01), -0.004, 0.004);
 }
+/** Less friction than this, and a wheel that slides locks or spins. */ export const SLICK = 0.45;
+/** Weight of a turning wheel, with what turns along, as a share of the load on it (estimate). */ const TURNS = 0.05;
+/** Sliding slower than this the snow gives way instead of rubbing, m/s. */ const SOFT = 0.3;
+/**
+ * A wheel whose tread slides. The ground holds it with all it has, but only against the way it slides: locked, it slows the vehicle and does not steer it,
+ * and spinning it does neither. So letting go of the pedal is what brings the steering back.
+ */
+function slideTyre(b: BodyState, t: Tyre, g: Grip, p: V3, f: V3, s: V3, vf: number, vs: number, cap: number, drag: number, dt: number) {
+  const k = cap / Math.max(SOFT, Math.hypot(vf - g.tread, vs)), m = t.load / 9.81 * TURNS + k, push = t.drive * g.tread > 0 && Math.abs(g.tread) >= g.most ? 0 : t.drive;
+  // Solved together with the grip, or it would shake: a wheel is light for what the ground does to it.
+  const free = (g.tread * (m - k) + k * vf + push * dt) / m, stop = drag * dt / m; g.tread = Math.abs(free) <= stop ? 0 : free - Math.sign(free) * stop;
+  const fore = -k * (vf - g.tread), lat = -Math.min(k, 0.4 / b.invMassAt(p, s)) * vs; g.slid = Math.hypot(vf - g.tread, vs); t.stick = t.bite = 0; t.slip = 1; t.lateral = lat / dt;
+  b.impulse(add(scale(f, fore), scale(s, lat)), p);
+}
 /**
  * One tyre on flat ground: slip-angle side force, rolling drag with extra
  * breakaway drag at rest, brakes and drive, all limited by a friction circle. `slide` is what is left of the grip once it slips.
@@ -94,7 +114,12 @@ export function solveTyre(b: BodyState, t: Tyre, mu: number, rolling: number, dt
   const give = drag * dt / (mf * HOLD); t.stick = clamp(t.stick, -give, give);
   let fore = t.drive * dt + clamp(-(vf + t.stick * HOLD) * mf, -drag * dt, drag * dt);
   let lat = side;
-  const cap = mu * N * dt, mag = Math.hypot(fore, lat);
+  const q = t.grip, slick = !!q && mu < SLICK, cap = mu * N * dt * (slick ? q.share : 1), mag = Math.hypot(fore, lat);
+  if (q) {
+    // It holds again once its tread goes along with the ground and nobody asks for more than there is.
+    if (slick && (mag > cap || q.loose && Math.abs(vf - q.tread) > 0.15)) { if (!q.loose) { q.loose = true; q.tread = vf; } slideTyre(b, t, q, p, f, s, vf, vs, cap * slide, rolling * N + t.brake, dt); return; }
+    q.loose = false; q.tread = vf; q.slid = 0;
+  }
   if (mag > cap) { const k = cap * slide / mag; fore *= k; lat *= k; }
   t.slip = mag / cap; t.lateral = lat / dt;
   b.impulse(add(scale(f, fore), scale(s, lat)), p);

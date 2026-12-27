@@ -128,7 +128,7 @@ function clipBoard(p: [number, number][], from: number, to: number) { for (const
 /** What the scene needs from any vehicle the player drives. */
 export type Rig = Pick<TugMesh, 'root' | 'dash' | 'driver' | 'seat' | 'lean' | 'shake' | 't' | 'pinOut' | 'wear' | 'place' | 'update' | 'hood' | 'hubs'> & { readonly wheels: { m: THREE.Object3D; r: number }[] };
 export class TugMesh {
-  root = new THREE.Group(); readonly wheels: { m: THREE.Group; front: number; r: number }[] = []; private pins = new Map<number, THREE.Object3D>(); private roll = 0; /** The engine is shaking itself: 0 to 1. */ shake = 0;
+  root = new THREE.Group(); readonly wheels: { m: THREE.Group; front: number; r: number }[] = []; private pins = new Map<number, THREE.Object3D>(); private roll = [0, 0]; /** The engine is shaking itself: 0 to 1. */ shake = 0;
   readonly dash = new Dash(); readonly driver: DriverMesh; readonly seat: THREE.Vector3; /** Near edge of the hood, ahead of the seat. */ readonly hood: number; readonly lean: THREE.Vector3;
   constructor(readonly t: Tug) {
     const s = t.spec, white = s.style === 'white', k = new Kit(), body = liner(s.style), o = tugLayout(s), { deck, gap, back, front, hull, slot, arch } = o, X = s.length / 2, Z = s.width / 2, wb = s.wheelbase / 2, low = 0.25, lip = Math.min(0.32, s.hitchHeight - 0.12), skin = 0.08, floor = o.seat.y - 0.3;
@@ -248,7 +248,7 @@ export class TugMesh {
   pinOut(end: number) { for (const [e, p] of this.pins) p.visible = e !== end; }
   place() { const b = this.t.body; this.root.position.set(b.pos.x, b.pos.y, b.pos.z); this.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); this.root.updateMatrixWorld(); }
   update(dt: number, time: number) {
-    this.place(); if (this.shake) { this.root.rotateX(Math.sin(time * 61) * 0.007 * this.shake); this.root.rotateZ(Math.sin(time * 47) * 0.004 * this.shake); /* About the height of the hitch, or the rings would rub through each other. */ const h = this.t.spec.hitchHeight, q = this.t.body.world(v3(0, h, 0)), p = this.root.localToWorld(V(0, h, 0)); this.root.position.add(V(q.x - p.x, q.y - p.y, q.z - p.z)); this.root.updateMatrixWorld(); } this.roll -= this.t.forwardSpeed * dt;
-    for (const w of this.wheels) { w.m.rotation.y = this.t.wheels[w.front].steer; w.m.children[0].rotation.z = this.roll / w.r; } const c = this.driver.scene; c.steer = this.t.steerAngle; c.drive = this.t.throttle; c.brake = this.t.brake; c.speed = this.t.forwardSpeed; this.driver.lever = this.t.lever; this.driver.update(dt);
+    this.place(); if (this.shake) { this.root.rotateX(Math.sin(time * 61) * 0.007 * this.shake); this.root.rotateZ(Math.sin(time * 47) * 0.004 * this.shake); /* About the height of the hitch, or the rings would rub through each other. */ const h = this.t.spec.hitchHeight, q = this.t.body.world(v3(0, h, 0)), p = this.root.localToWorld(V(0, h, 0)); this.root.position.add(V(q.x - p.x, q.y - p.y, q.z - p.z)); this.root.updateMatrixWorld(); } /* Locked wheels stand still while the tug slides, and spinning ones run ahead of it. */ const treads = this.t.treads; this.roll[0] -= treads[0] * dt; this.roll[1] -= treads[1] * dt;
+    for (const w of this.wheels) { w.m.rotation.y = this.t.wheels[w.front].steer; w.m.children[0].rotation.z = this.roll[w.front >> 1] / w.r; } const c = this.driver.scene; c.steer = this.t.steerAngle; c.drive = this.t.throttle; c.brake = this.t.brake; c.speed = this.t.forwardSpeed; this.driver.lever = this.t.lever; this.driver.update(dt);
   }
 }

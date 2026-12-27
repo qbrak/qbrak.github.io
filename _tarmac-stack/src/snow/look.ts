@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AIR } from '../render/air.ts';
 import { Crumbs } from './crumbs.ts';
+import { close } from '../render/gfx/close.ts';
+import { FINE_GLEAM, FINE_GRAIN, FINE_SHADE, fineTrack } from './fine.ts';
 import { CELL, FINE, TILE, type SnowLayer } from './layer.ts';
 
 /**
@@ -11,8 +13,8 @@ import { CELL, FINE, TILE, type SnowLayer } from './layer.ts';
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
 export const SNOW = {
   /** Loose metres, packed metres, ice, and how much of the loose snow has been pushed about. */ tSnow: { value: null as THREE.Texture | null }, /** Tyre marks. */ tMarks: { value: null as THREE.Texture | null },
-  /** What a job wants: red is ground to clear, green is where snow may be piled. */ tNeed: { value: null as THREE.Texture | null },
-  /** Where the pictures begin, x and z, and 1/width, 1/depth. They wrap round: the layer moves across the ground, a point of the ground keeps its place in them. */ snowR: { value: new THREE.Vector4(0, 0, 1, 1) }, /** 1 with a layer, else 0; snow around the layer, 0 to 1, or below 0 where the painted snow of the weather goes on; strength of the job's colours; metres that fell since the job began, which the colours leave out. */ snowK: { value: new THREE.Vector4() }, /** x0, z0, width and depth of what the layer covers now. */ snowW: { value: new THREE.Vector4(0, 0, 1, 1) }, /** What full sun leaves of the white of the snow. Without it, snow in the sun is brighter than the picture can show, and all its shape is lost. */ snowC: { value: new THREE.Vector3(1, 1, 1) }, /** Which way the light comes from over the ground, x and z, for the relief of level snow, and how strong that is. */ snowS: { value: new THREE.Vector3(-0.8, 0.6, 1) }, /** See `comb`. */ tComb: { value: null as THREE.Texture | null }, /** Height of the ground under it, a value every 2 m. */ tLie: { value: null as THREE.Texture | null },
+  /** What a job wants: red is ground to clear, green is where snow may be piled. Stakes show those two. Blue is ground that needs another go, and only that is drawn, in red. */ tNeed: { value: null as THREE.Texture | null },
+  /** Where the pictures begin, x and z, and 1/width, 1/depth. They wrap round: the layer moves across the ground, a point of the ground keeps its place in them. */ snowR: { value: new THREE.Vector4(0, 0, 1, 1) }, /** 1 with a layer, else 0; snow around the layer, 0 to 1, or below 0 where the painted snow of the weather goes on; strength of the red on ground that needs another go; free. */ snowK: { value: new THREE.Vector4() }, /** x0, z0, width and depth of what the layer covers now. */ snowW: { value: new THREE.Vector4(0, 0, 1, 1) }, /** What full sun leaves of the white of the snow. Without it, snow in the sun is brighter than the picture can show, and all its shape is lost. */ snowC: { value: new THREE.Vector3(1, 1, 1) }, /** Which way the light comes from over the ground, x and z, for the relief of level snow, and how strong that is. */ snowS: { value: new THREE.Vector3(-0.8, 0.6, 1) }, /** See `comb`. */ tComb: { value: null as THREE.Texture | null }, /** Height of the ground under it, a value every 2 m. */ tLie: { value: null as THREE.Texture | null },
 };
 /** The slopes of snow that the wind has combed, as a picture that repeats: along the wind in red, across it in green. Worked out once, so that a phone only has to look it up. */
 function comb() {
@@ -69,7 +71,7 @@ export class SnowLook {
     this.marks = new THREE.DataTexture(s.marks as Uint8Array<ArrayBuffer>, s.nx * FINE, s.nz * FINE, THREE.RedFormat); this.marks.magFilter = this.marks.minFilter = THREE.LinearFilter; this.marks.wrapS = this.marks.wrapT = THREE.RepeatWrapping; this.marks.unpackAlignment = 1; this.trod = new Uint8Array(s.tx * s.tz); this.high = new Float32Array(s.tx * s.tz); this.low = new Float32Array(s.tx * s.tz);
     for (let t = 0; t < s.stale.length; t++) { this.pack(t); this.feel(t); } s.stale.fill(0); this.tex.needsUpdate = this.marks.needsUpdate = true;
     SNOW.tSnow.value = this.tex; SNOW.tMarks.value = this.marks; SNOW.tNeed.value ??= blank(); SNOW.snowR.value.set(s.x0 - s.ox * TILE * CELL, s.z0 - s.oz * TILE * CELL, 1 / s.width, 1 / s.depth); SNOW.snowK.value.x = 1; this.settle();
-    const stuff = (torn: boolean) => { const m = new THREE.MeshLambertMaterial({ color: '#fff', polygonOffset: true, /* No share for the slope: it would lift the rims of the pieces, which run down steeply, through their neighbours and draw lines like joints. */ polygonOffsetFactor: 0, polygonOffsetUnits: -12 }); m.userData.bare = true; this.hook(m, detail, up, torn); return m; }; this.mat = stuff(false); this.torn = stuff(true);
+    const stuff = (torn: boolean) => { const m = new THREE.MeshLambertMaterial({ color: '#fff', polygonOffset: true, /* No share for the slope: it would lift the rims of the pieces, which run down steeply, through their neighbours and draw lines like joints. */ polygonOffsetFactor: 0, polygonOffsetUnits: -12 }); m.userData.bare = true; this.hook(m, detail, up, torn); return close(m); }; this.mat = stuff(false); this.torn = stuff(true);
     for (const mat of [this.mat, this.torn]) for (const step of [0.25, 0.5, 1, 2, 4]) { const g = piece(step), /* Where it lies, and whether anybody has been there. */ at = new THREE.InstancedBufferAttribute(new Float32Array(s.tx * s.tz * 3), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('at', at); g.instanceCount = 0; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = 0.5; /* After the cab and the aircraft, which cover much of it, and before the ground under it. */ mesh.name = 'snow'; mesh.userData.moves = true; this.root.add(mesh); this.kinds.push({ mesh, at, n: 0 }); }
     { const g = piece(2), at = new THREE.InstancedBufferAttribute(new Float32Array(s.tx * s.tz * 2), 2).setUsage(THREE.DynamicDrawUsage), mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })), dark = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); g.setAttribute('at', at); g.instanceCount = 0;
       /* A little lower than the snow itself, or it would shade itself in stripes. */ dark.customProgramCacheKey = () => 'snow shadow'; dark.onBeforeCompile = p => { Object.assign(p.uniforms, SNOW); p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 at; uniform sampler2D tSnow, tLie; uniform vec4 snowR, snowW;').replace('#include <begin_vertex>', `vec2 W = at + position.xz * ${CELL}; vec2 T = snowW.zw / 2. + 2.; vec3 transformed = vec3(W.x, textureLod(tLie, ((W - snowW.xy) / 2. + .5) / T, 0.).r + textureLod(tSnow, (W - snowR.xy) * snowR.zw, 0.).r - .08, W.y);`); };
@@ -139,7 +141,13 @@ export class SnowLook {
         vec3 objectNormal = normalize(vec3(-tilt.x, 1., -tilt.y));`)
         .replace('#include <begin_vertex>', `vec2 sk = at.z < .5 ? vec2(0.) : sunk(W) * smoothstep(17., 9., distance(W, cameraPosition.xz)) * fade; float h = S.r * fade * (1. - .82 * sk.x) + min(.06, S.r * .6) * sk.y; h = max(h + bump, h * .5); vec2 T = snowW.zw / 2. + 2.; float lie = textureLod(tLie, ((W - snowW.xy) / 2. + .5) / T, 0.).r; vec3 transformed = vec3(W.x, lie + h + .006 - position.y * .16, W.y); sW = transformed; vS = (W - snowR.xy) * snowR.zw;`);
       p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D tSnow, tMarks, tDet, tNeed; uniform vec4 snowK, snowR; uniform vec3 snowC, snowS; uniform float upLight; varying vec3 sW, vUp, vB; varying vec2 vS; varying vec4 vN; varying float vT; float gleam = 0.; vec2 lean_ = vec2(0.); float rut(float m) { return max(0., m * 1.5625 - .5625); } float bump(float m) { return min(m * 5., max(0., (.36 - m) * 6.25)); } /** Height of what tyres and boots left there, metres above the level snow. */ float track(vec2 q) { float m = textureLod(tMarks, q, 0.).r, up = 1. - rut(m); up *= up; /* The floor is packed nearly level, with only a faint tread. */ return bump(m) * min(.055, vN.z * .6) - (1. - up * up) * min(vN.z * 1.2, vN.z * .9 + .02); }
+        uniform sampler2D tSnow, tMarks, tDet, tNeed; uniform vec4 snowK, snowR; uniform vec3 snowC, snowS; uniform float upLight; varying vec3 sW, vUp, vB; varying vec2 vS; varying vec4 vN; varying float vT; float gleam = 0.; vec2 lean_ = vec2(0.); float rut(float m) { return max(0., m * 1.5625 - .5625); } float bump(float m) { return min(m * 5., max(0., (.36 - m) * 6.25)); } /** Height of what tyres and boots left there, metres above the level snow. */ 
+#ifdef BEST
+${fineTrack(this.s.nx, this.s.nz)}
+#else
+float track(vec2 q) { float m = textureLod(tMarks, q, 0.).r, up = 1. - rut(m); up *= up; /* The floor is packed nearly level, with only a faint tread. */ return bump(m) * min(.055, vN.z * .6) - (1. - up * up) * min(vN.z * 1.2, vN.z * .9 + .02); }
+#endif
+
         ${EDGE}
         ${CRUST}
         float speck(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.); }
@@ -152,20 +160,37 @@ export class SnowLook {
         vec2 P = sW.xz; { vec2 s = abs(lean_); if (max(s.x, s.y) > .45 && pushed > .05) { P += sW.y * .8 * (s.x > s.y ? vec2(sign(lean_.x), 0.) : vec2(0., sign(lean_.y))); n2 = vec2(texture2D(tDet, P.yx / 1.9).b, texture2D(tDet, P / 1.3 + .4).b); } }
         // Tyre marks have sharp edges, finer than the snow itself.
         // Beside them lies what was thrown out: ridges and lumps. Seen from high up it is still there, measured over the width of a pixel.
-        float wide_ = length(fwidth(sW.xz)) * .7, clear_ = smoothstep(.22, .09, wide_) * vN.z, thrown = 0.; if (vT > .5 && clear_ > 0.) { vec2 d = snowR_ / ${FINE}.; vec2 L_ = snowS.xy * snowR.zw; float m = textureLod(tMarks, vS, 0.).r, o1 = textureLod(tMarks, vS + d * vec2(3., 0.), 0.).r + textureLod(tMarks, vS - d * vec2(3., 0.), 0.).r + textureLod(tMarks, vS + d * vec2(0., 3.), 0.).r + textureLod(tMarks, vS - d * vec2(0., 3.), 0.).r + textureLod(tMarks, vS + L_ * .16, 0.).r; if (m + o1 > .004) { float w = max(1., wide_ / ${CELL / FINE}), h = track(vS); mark = rut(m); thrown = bump(m); clear_ = min(1., clear_ / max(vN.z, .01));
+        float wide_ = length(fwidth(sW.xz)) * .7, clear_ = smoothstep(.22, .09, wide_) * vN.z, thrown = 0.; if (vT > .5 && clear_ > 0.) { vec2 d = snowR_ / ${FINE}.; vec2 L_ = snowS.xy * snowR.zw; float m = textureLod(tMarks, vS, 0.).r, o1 = textureLod(tMarks, vS + d * vec2(3., 0.), 0.).r + textureLod(tMarks, vS - d * vec2(3., 0.), 0.).r + textureLod(tMarks, vS + d * vec2(0., 3.), 0.).r + textureLod(tMarks, vS - d * vec2(0., 3.), 0.).r + textureLod(tMarks, vS + L_ * .16, 0.).r; if (m + o1 > .004) {
+          #ifdef BEST
+          nibble = smoothstep(20., 11., far); float w = max(.22, 1.3 * wide_ / ${CELL / FINE}), h = track(vS);
+          #else
+          float w = max(1., wide_ / ${CELL / FINE}), h = track(vS);
+          #endif
+           mark = rut(m); thrown = bump(m); clear_ = min(1., clear_ / max(vN.z, .01));
           float a = track(vS + vec2(d.x, 0.) * w), b = track(vS + vec2(0., d.y) * w); g = clamp(vec2(a - h, b - h) / (${CELL / FINE} * w), -1.5, 1.5) * vN.z / max(vN.z, .02) * clear_; mark *= clear_; thrown *= clear_;
           { /* What lies lower than its surroundings gets less of the sky: the foot of a wall is darkest, a crest is bright. */ float all = 0.; for (int i = 0; i < 4; i++) all += track(vS + d * max(2.2, w) * /* Uneven, or the edge would show again as a ring. */ (far < 9. ? .72 + .56 * speck(floor(sW.xz * 80.) + float(i)) : 1.) * vec2(float(i % 2) * 2. - 1., float(i / 2) * 2. - 1.)); edge = clamp((h - all * .25) * 13., -.8, .16) * clear_; }
           #if NUM_DIR_LIGHTS > 0
-          if (far < 34.) { /* Walls, ridges and lumps throw their shadows. */ vec3 L = (vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz; float up = max(L.y, .12) / max(length(L.xz), .05); vec2 to = normalize(L.xz + 1e-5); for (int i = 0; i < 4; i++) { /* Grains blur the edges of the shadow. */ float s = (i == 0 ? .04 : i == 1 ? .09 : i == 2 ? .16 : .27) * (.72 + .56 * mix(.5, speck(floor(sW.xz * 90.)), smoothstep(7., 3., far))); sunk = max(sunk, smoothstep(-.002, .026, track(vS + to * s * snowR.zw) - h - s * up)); } /* Under clouds only a trace of it. */ sunk *= clear_ * smoothstep(34., 24., far) * mix(.2, 1., (1. - snowS.z) / .45); }
+          
+#ifdef BEST
+${FINE_SHADE}
+#else
+if (far < 34.) { /* Walls, ridges and lumps throw their shadows. */ vec3 L = (vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz; float up = max(L.y, .12) / max(length(L.xz), .05); vec2 to = normalize(L.xz + 1e-5); for (int i = 0; i < 4; i++) { /* Grains blur the edges of the shadow. */ float s = (i == 0 ? .04 : i == 1 ? .09 : i == 2 ? .16 : .27) * (.72 + .56 * mix(.5, speck(floor(sW.xz * 90.)), smoothstep(7., 3., far))); sunk = max(sunk, smoothstep(-.002, .026, track(vS + to * s * snowR.zw) - h - s * up)); } /* Under clouds only a trace of it. */ sunk *= clear_ * smoothstep(34., 24., far) * mix(.2, 1., (1. - snowS.z) / .45); }
+#endif
           #endif
         } }
         // Pushed snow is lumpy, fallen snow is combed by the wind.
         g -= (n1.bb - .5) * vec2(.32, .20) * (1. - pushed) * vB.z + (n2 - .5) * mix(.22, 1.1, pushed) * (.3 + .7 * near);
         vec3 c = mix(vec3(1.02, 1.05, 1.09), vec3(.97, 1.0, 1.04), pushed) * snowC; c *= .95 + .10 * n1.b; c = combed(c, crust(sW.xz, far) * (1. - pushed) * (1. - mark)); { float k = max(pushed, .7 * smoothstep(.15, .6, thrown)) * smoothstep(26., 12., far) * (1. - mark); if (k > .01) { vec2 p = P + (n2 - .5) * .10; vec3 a = clods(p * 4.6 + n2 * 1.3), b = far < 9. ? clods(p * 19. + 5.) : vec3(0., 0., 1.); float some = smoothstep(.40, .56, n1.b * .4 + n2.x * .6); g += (a.xy * 1.3 * some + b.xy * .8 * (.4 + .6 * n2.y)) * k; c *= 1. - k * (.11 * (1. - a.z) * some + .07 * (1. - b.z)); } }
+        #ifdef BEST
+        ${FINE_GRAIN}
+        #endif
         c = mix(c, mix(vec3(.84, .90, .98), vec3(.66, .75, .88), smoothstep(.05, .14, wide_)) * snowC, mark * .6); c *= 1. - vec3(.50, .42, .30) * sunk; c *= 1. + vec3(.68, .62, .52) * edge; { /* Under clouds the light still comes more from one side. */ float s = dot(g, -snowS.xy) * (mark + thrown); c = combed(c, clamp(s * .55, -1., 1.) * snowS.z); } c *= mix(vec3(1.), vec3(.93, .92, .90), pushed * n2.x);
-        c *= mix(1., .82, pushed * smoothstep(.5, 1.6, length(lean_))); /* Hollows get less of the sky, crests more. */ c *= 1. - .55 * hollow * vec3(1.12, 1., .84); if (snowK.z > .0) { vec4 need = texture2D(tNeed, clamp(vS, 0., 1.)) * step(0., min(min(vS.x, vS.y), min(1. - vS.x, 1. - vS.y))); need.rg *= vec2(smoothstep(snowK.w + .02, snowK.w + .06, vN.z), 1.); float line = smoothstep(.5, .35, abs(fract((sW.x + sW.z) * .33) - .5)); c = mix(c, c * vec3(.42, .70, 1.16), need.r * snowK.z * .46 * (1. - .7 * smoothstep(.15, .8, vN.w))); c = mix(c, vec3(.10, .38, .95), smoothstep(.12, .4, need.r) * smoothstep(.88, .6, need.r) * snowK.z * .75 * smoothstep(.5, .1, vN.w)); c = mix(c, c * vec3(.62, 1.05, .66), need.g * snowK.z * (.10 + .34 * line) * (1. - .6 * pushed) * (1. - .8 * smoothstep(.35, .8, vN.z))); c = mix(c, c * vec3(1.18, .55, .42), need.b * snowK.z * .7); }
+        c *= mix(1., .82, pushed * smoothstep(.5, 1.6, length(lean_))); /* Hollows get less of the sky, crests more. */ c *= 1. - .55 * hollow * vec3(1.12, 1., .84); if (snowK.z > .0) { vec4 need = texture2D(tNeed, clamp(vS, 0., 1.)) * step(0., min(min(vS.x, vS.y), min(1. - vS.x, 1. - vS.y))); c = mix(c, c * vec3(1.18, .55, .42), need.b * snowK.z * .7); }
         /* Crystals that catch the sun: round points about as wide as a pixel at any distance. Each lights up from its own few directions, so they come and go as the eye moves. */
         if (near > 0.) { float z = exp2(floor(log2(max(far, 1.5) * .02))); vec2 p = sW.xz / z, i = floor(p); float s = speck(i + 7.); if (s > .86) { vec2 o = p - i - .2 - .6 * vec2(speck(i + 31.), speck(i + 57.)); vec3 v = normalize(cameraPosition - sW); float turn = sin(dot(v, vec3(speck(i + 3.), speck(i + 11.), speck(i + 19.)) - .5) * 90. + s * 400.); gleam = smoothstep(.16, .05, length(o)) * smoothstep(.72, .98, turn) * near * (1. - .8 * pushed) * (1. - mark); } }
+        #ifdef BEST
+        ${FINE_GLEAM}
+        #endif
          diffuseColor.rgb = c;`.replaceAll('snowR_', `vec2(${(1 / this.s.nx).toFixed(8)}, ${(1 / this.s.nz).toFixed(8)})`))
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(normalize(vec3(-lean_.x, 1., -lean_.y)) - vec3(g.x, 0., g.y), 0.)).xyz);')
       .replace('#include <lights_fragment_maps>', 'irradiance += vUp * upLight * PI * (.64 + .36 * inversesqrt(1. + dot(lean_ + g, lean_ + g)));')

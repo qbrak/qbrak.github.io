@@ -9,8 +9,10 @@ import { within, type Site } from './blower.ts';
 import { Digger, BLADE, LOADER, SnowRamp } from './digger.ts';
 import type { SnowJob } from './jobs.ts';
 import { CELL, DENSITY, footing, SnowLayer } from './layer.ts';
+import { JobSheet } from './job-sheet.ts';
 import { LoaderMesh } from './loader.ts';
 import { SNOW, type SnowLook } from './look.ts';
+import { layout, Stakes } from './stakes.ts';
 import { faceWest } from '../game/tie-spots.ts';
 import { roofed } from '../walk/place.ts';
 import { PlaneSnow } from './planes.ts';
@@ -43,7 +45,7 @@ export class SnowGame {
     this.planes?.undraw(); this.planes = null; this.powder = null; this.fallen = 0; this.speeds.clear(); this.world = w; this.plowing = false; this.layer = this.ramp = this.digger = this.idle = null; this.map?.dispose(); this.map = null; const J = this.job = L.snow ?? null;
     if (!J) { if (this.before) { this.weather.load(this.before); this.before = null; } return; }
     this.before ??= this.weather.save(); const a = this.weather.air; a.day = 20; a.hour = J.hour; this.weather.jump(J.sky); this.weather.auto = false; /* It snows for as long as the job says so. */ a.snowLand = Math.max(a.snowLand, 0.9); a.snowRamp = 0; a.wet = a.ice = 0; this.rate = 1 / Math.max(0.05, a.snow); this.planes = new PlaneSnow(w.aircraft, (J.onPlanes ?? 0) * 100);
-    this.seconds = this.clean = this.against = this.shout = this.full = 0; this.reached = false; this.told.clear(); this.vain.length = 0; const A = J.area, W = Math.max(A.w, WIDE), D = Math.max(A.d, WIDE), s = this.layer = new SnowLayer(A.x - W / 2, A.z - D / 2, W, D); s.fill(J.mix); for (const [m, p] of J.patches ?? []) s.fill(m, p); for (const q of J.tracks ?? []) this.drove(s, q); this.survey(s, J);
+    this.seconds = this.clean = this.against = this.shout = this.full = 0; this.reached = false; this.told.clear(); this.vain.length = 0; const A = J.area, W = Math.max(A.w, WIDE), D = Math.max(A.d, WIDE), s = this.layer = JobSheet.over(A.x - W / 2, A.z - D / 2, W, D); s.fill(J.mix); for (const [m, p] of J.patches ?? []) s.fill(m, p); for (const q of J.tracks ?? []) this.drove(s, q); this.survey(s, J);
     if (w.hooked) w.unhook(); for (const q of w.aircraft) q.parkingBrake = true; const t = w.tug; this.tow = t.spec; const m = new TugMesh(t); m.place(); m.driver.root.visible = false; this.idle = m.root; w.addObstacle({ name: WAITING, x: t.body.pos.x, z: t.body.pos.z, yaw: t.body.yaw, w: t.spec.length, d: t.spec.width, h: t.spec.height, unseen: true });
     this.zoned = L.zone; this.site = L.site; this.wall(w);
     this.id = L.id; this.site = L.site; this.from = this.tipped = 0; this.low = false; this.won = ''; this.rest = null; this.blown = null; this.hauled = this.brushed = this.touching = this.look_ = 0; this.warned = 0; this.span = []; this.snagged = '';
@@ -116,14 +118,18 @@ export class SnowGame {
     if (was) { this.digger!.down = was.down; this.digger!.lift = was.lift; } /* The bar stays on the nose wheel. */ if (on) w.bars.get(on)!.stowed = false; this.stuck = false; this.held = this.tried = 0; this.low = false; this.from = this.clean; this.lane = null; for (let i = 0; i < 30; i++) w.step(); w.drainEvents(); this.post(w); this.count();
   }
   private wall(w: TowWorld) { /* Nobody drives under the roof of the building behind the job. */ if (faceWest(this.site)) return; const z = this.zoned!, face = Math.min(0, z.z - z.d / 2 + 5) - 9; w.addObstacle({ name: WALL, x: 0, z: face - 0.5, w: 130, d: 1, h: 4, unseen: true }); }
+  /** The stakes round the ground to clear and round the ground for the piles. */ private stakes: Stakes | null = null;
   private zoned: { z: number; d: number } | null = null; private wheels: WheelSnow | null = null;
   /** After `scene.load`: the snow, and what stands around in it. */
   show(scene: TowScene) {
     { /* The big plow is not at the gate while it is out working. */ const m = scene.airport.getObjectByName('plow-big'); if (m) m.visible = !this.job; /* So are the painted spots, under the snow. */ const o = scene.airport.getObjectByName('spots'); if (o) o.visible = !this.job; if (this.job && !this.plowing) scene.clearArrow(); }
     if (!this.job || !this.layer) { scene.setSnow(null); return; } if (this.idle) scene.prop(this.idle);
+    this.stakes = null; if (this.plowing) { const J = this.job, A = this.weather.air, s = this.stakes = new Stakes(layout(J.clear, J.pile, this.posts), Math.atan2(-A.windZ, A.windX)); this.poke(1); scene.prop(s.root); }
     this.planes!.undraw(); for (const id of this.planes!.ids) scene.coat(id, this.planes!); this.powder = new Powder(); scene.prop(this.powder.mesh);
     if (!this.layer.cover) { const o = scene.airport.position, X = o.x, Z = o.z; this.layer.shelter((x, z) => roofed(x - X, z - Z)); } if (!scene.snow || scene.snow.s !== this.layer) scene.setSnow(this.layer, 1); this.look = scene.snow; this.wheels = new WheelSnow(this.world.tug, scene.tug.hubs, this.layer, scene.snow!.crumbs); SNOW.tNeed.value = this.map; SNOW.snowK.value.z = 1; if (this.plowing) { scene.clearMarks(); const g = new THREE.BufferGeometry(), n = STEPS + 1; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6 * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 6 * 4 }, (_, k) => k % 4 < 3 ? 1 : ([1, 1, 0.05, 0.05, 1, 1][(k >> 2) % 6]) * (1 - ((k / 24) | 0) / STEPS)), 4)); const idx: number[] = []; for (let i = 0; i < STEPS; i++) for (const q of [0, 2, 4]) { const a = i * 6 + q, b = a + 6; idx.push(a, b, a + 1, a + 1, b, b + 1); } g.setIndex(idx); const m = this.guide = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffd84a', vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 3; m.userData.moves = true; scene.prop(m); const w = this.road = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ff7a14', depthWrite: false, side: THREE.DoubleSide, fog: false })); w.frustumCulled = false; w.renderOrder = 3; w.userData.moves = true; this.pave(); scene.prop(w); this.point(); } else this.guide = this.road = null;
   }
+  /** The stakes stand out of the snow, and bend under the plow. */
+  private poke(dt: number) { const t = this.world.tug, p = t.body; this.stakes?.update(dt, { at: { x: p.pos.x, z: p.pos.z, yaw: p.yaw }, ahead: BLADE.reach + BLADE.plate, astern: LOADER.length / 2, half: BLADE.wide / 2 + 0.1, speed: t.forwardSpeed }, (x, z) => this.layer!.depthAt(x, z)); }
   /** Paint the strip that the blade would take from here: two lines and a faint fill, on top of the snow. */
   private point() {
     const d = this.digger, m = this.guide; if (!d || !m) return; const e = d.here, p = m.geometry.attributes.position as THREE.BufferAttribute, a = this.world.tug.steerAngle, bend = 2 * Math.tan(a / 2) / LOADER.wheelbase, L = this.layer!; let x = e.x, z = e.z, yaw = e.yaw; const W = e.half, across = [-W - 0.08, -W + 0.08, -W, W, W - 0.08, W + 0.08];
@@ -136,13 +142,13 @@ export class SnowGame {
     if (Math.abs(turn) < 0.02 && Math.abs(v) > 0.3) { const q = Math.PI / 2, off = t.body.yaw - Math.round(t.body.yaw / q) * q; if (Math.abs(off) < 0.3) turn = clamp(-off * way * 2.2, -0.6, 0.6); }
     drive(t, dt, { drive: go, steer: clamp(turn * Math.sqrt(Math.abs(turn)), -lock, lock), brake: foot }, { strength: strength * (go < 0 ? this.ramp!.under === 'ice' ? 1.2 : 2.2 : 1.6 * (1 - SLOWS * this.toil)), hands: Math.abs(turn) < Math.abs(t.steer) ? 3 : 1.2 });
   }
-  /** Work out once which cells have to be cleared, and print the map that tints them. */
+  /** Work out once which cells have to be cleared, and print the map of them: red is to be cleared, green is for piles, blue is ice, drawn red. */
   private survey(s: SnowLayer, J: SnowJob) {
     const d = new Uint8Array(s.nx * s.nz * 4), c: number[] = [], near: number[] = [], within = (x: number, z: number, b: { x: number; z: number; w: number; d: number }) => Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2, parked = this.world.aircraft.slice(1).map(a => a.pose), { i0, i1, j0, j1 } = this.plot;
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) { const k = j * s.nx + i, x = s.x0 + (i + 0.5) / s.nx * s.width, z = s.z0 + (j + 0.5) / s.nz * s.depth; if (J.clear.some(b => within(x, z, b))) { c.push(k); d[k * 4] = 255; } else if (J.pile.some(b => within(x, z, b))) d[k * 4 + 1] = 255; if (parked.some(p => Math.hypot(x - p.x, z - p.z) < 4.5)) near.push(k); }
     const t = this.map = new THREE.DataTexture(d, s.nx, s.nz); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.cells = Uint32Array.from(c); this.near = Uint32Array.from(near); this.nearAt = this.heaped();
   }
-  /** Blue and green again, for another go with the plow. */ private tint() { const J = this.job!, s = this.layer!, d = this.map!.image.data as Uint8Array; this.homeward(); const { i0, i1, j0, j1 } = this.plot; for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) { const p = { x: s.x0 + (i + 0.5) * CELL, z: s.z0 + (j + 0.5) * CELL }, o = (j * s.nx + i) * 4, c = J.clear.some(b => within(p, b)); d[o] = c ? 255 : 0; d[o + 1] = !c && J.pile.some(b => within(p, b)) ? 255 : 0; d[o + 2] = 0; } this.map!.needsUpdate = true; }
+  /** The map as it was at the start, for another go with the plow. */ private tint() { const J = this.job!, s = this.layer!, d = this.map!.image.data as Uint8Array; this.homeward(); const { i0, i1, j0, j1 } = this.plot; for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) { const p = { x: s.x0 + (i + 0.5) * CELL, z: s.z0 + (j + 0.5) * CELL }, o = (j * s.nx + i) * 4, c = J.clear.some(b => within(p, b)); d[o] = c ? 255 : 0; d[o + 1] = !c && J.pile.some(b => within(p, b)) ? 255 : 0; d[o + 2] = 0; } this.map!.needsUpdate = true; }
   private heaped() { let v = 0; if (!this.layer!.home) return this.nearAt; for (const k of this.near) v += this.layer!.heap[k]; return v / 16; }
   /** Bare or iced ground counts in full, packed snow for half, loose snow not at all. */
   /** Enough is clear: the crew shovels what the plow left across the way to the box, so no ridge traps the tug there. */
@@ -152,7 +158,7 @@ export class SnowGame {
     const from = W ? W.z + W.d / 2 + 9 : west ? S.p.x : S.p.z, to = west ? q.x : q.z, way = Math.sign(to - from) || 1, end = to + way * (west ? q.w : q.d) / 2, line = W ? W.x : west ? S.p.z : S.p.x, { i0, i1, j0, j1 } = this.plot;
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
       const x = s.x0 + (i + 0.5) * CELL, z = s.z0 + (j + 0.5) * CELL, a = west ? x : z, k = j * s.nx + i, h = s.powder[k] + s.heap[k]; if (h < 0.1 || Math.abs((west ? z : x) - line) > half || (a - from) * way < 3 || (a - end) * way > 0) continue;
-      m3 += h * CELL * CELL; const off = (west ? z : x) - line, at = line + (off < 0 ? -1 : 1) * (half + 1.5), m = (s.powder[k] - 0.03) * DENSITY.powder / DENSITY.heap + s.heap[k]; s.powder[k] = 0.03; s.heap[k] = 0; if (m > 0) aside.push(west ? x : at, west ? at : z, m * CELL * CELL);
+      m3 += h * CELL * CELL; const off = (west ? z : x) - line, at = line + (off < 0 ? -1 : 1) * (half + 1.5), m = s.skim(k, 0.03); if (m > 0) aside.push(west ? x : at, west ? at : z, m);
     }
     /* It goes to the sides of the way. */ for (let i = 0; i < aside.length; i += 3) s.add(aside[i], aside[i + 1], 1.1, aside[i + 2]); if (m3) s.stale.fill(3); this.helped = m3 > 0.3;
   }
@@ -204,10 +210,10 @@ export class SnowGame {
   /** Once the goal was reached a little may fall back in: driving about spills some, and nobody should lose the way they cleared over that. */ private reached = false;
   get enough() { return !!this.job && (this.clean >= this.job.goal || this.reached && this.clean >= this.job.goal - 0.1) && (!this.job.wall || this.plowing || !this.blown || this.blown.share >= this.job.wall.goal); }
   /** Once a frame, after the world has moved. */
-  step(dt: number) { if (!this.job) return; this.sky(dt); { const p = this.world.tug.body.pos; this.layer!.follow(p.x, p.z); } if (this.plowing) { this.seconds += dt; this.digger!.step(dt); /* Somebody who got stuck sees from the plow what held the tug. */ if (this.rescues && !this.job.bare) this.redden(dt); else this.flag(dt); this.strain(dt); this.point(); this.upright(dt); } else if (this.job.wall && !this.world.aircraft[0].parkingBrake) { this.hauled += dt; if (this.world.hooked) this.wings(dt); } this.ramp!.step(dt); if (!this.plowing) { const t = this.world.tug; if (Math.abs(t.throttle) > 0.1) { if (this.drew !== Math.sign(t.throttle)) this.held = 0; this.drew = Math.sign(t.throttle); } this.bog(dt); if (!this.job.wall) this.redden(dt); } if (this.wheels && this.powder) this.wheels.step(dt, this.powder); }
+  step(dt: number) { if (!this.job) return; this.sky(dt); { const p = this.world.tug.body.pos; this.layer!.follow(p.x, p.z); } if (this.plowing) { this.seconds += dt; this.digger!.step(dt); /* Somebody who got stuck sees from the plow what held the tug. */ if (this.rescues && !this.job.bare) this.redden(dt); else this.flag(dt); this.strain(dt); this.point(); this.poke(dt); this.upright(dt); } else if (this.job.wall && !this.world.aircraft[0].parkingBrake) { this.hauled += dt; if (this.world.hooked) this.wings(dt); } this.ramp!.step(dt); if (!this.plowing) { const t = this.world.tug; if (Math.abs(t.throttle) > 0.1) { if (this.drew !== Math.sign(t.throttle)) this.held = 0; this.drew = Math.sign(t.throttle); } this.bog(dt); if (!this.job.wall) this.redden(dt); } if (this.wheels && this.powder) this.wheels.step(dt, this.powder); }
   /** Weather and loose snow, whoever is working. Once a frame, also while the blower runs. */
   sky(dt: number) {
-    const J = this.job; if (!J) return; SNOW.snowK.value.w = this.fallen; const air = this.weather.air, P = this.planes!; if (J.fall && air.snow > 0.01) { const m = J.fall * air.snow * this.rate * dt / 60; this.owed += m; if (this.owed > 8e-6) { this.layer!.fall(this.owed); this.fallen += this.owed; if (this.ramp) this.ramp.fresh = this.fallen; P.fall(this.owed * 100); this.owed = 0; } } P.step(); if (this.ramp) this.ramp.crumbs = this.look?.crumbs ?? null; if (this.powder) { this.dust(dt, this.powder); this.powder.update(dt); if (this.look) { const D = this.digger; if (this.plowing && D?.working && dt > 0) this.look.crumbs.shove(dt, D.here, this.world.tug.forwardSpeed, D.full, this.layer!); this.look.crumbs.update(dt, this.layer!); } }
+    const J = this.job; if (!J) return; const air = this.weather.air, P = this.planes!; if (J.fall && air.snow > 0.01) { const m = J.fall * air.snow * this.rate * dt / 60; this.owed += m; if (this.owed > 8e-6) { this.layer!.fall(this.owed); this.fallen += this.owed; if (this.ramp) this.ramp.fresh = this.fallen; P.fall(this.owed * 100); this.owed = 0; } } P.step(); if (this.ramp) this.ramp.crumbs = this.look?.crumbs ?? null; if (this.powder) { this.dust(dt, this.powder); this.powder.update(dt); if (this.look) { const D = this.digger; if (this.plowing && D?.working && dt > 0) this.look.crumbs.shove(dt, D.here, this.world.tug.forwardSpeed, D.full, this.layer!); this.look.crumbs.update(dt, this.layer!); } }
   }
   /** Loose snow that machines and jolts throw into the air. */
   private dust(dt: number, d: Powder) {
@@ -238,7 +244,7 @@ export class SnowGame {
   private upright(dt: number) { const b = this.world.tug.body, q = b.rot, up = 1 - 2 * (q.x * q.x + q.z * q.z); this.tipped = up < 0.6 ? this.tipped + dt : 0; if (this.tipped < 1.2) return; this.tipped = 0; b.rb.setRotation({ x: 0, y: Math.sin(b.yaw / 2), z: 0, w: Math.cos(b.yaw / 2) }, true); b.rb.setTranslation({ x: b.pos.x, y: 0.1, z: b.pos.z }, true); b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); this.ramp!.lift(); this.told.delete('tipped'); this.fell = true; }
   /** The plow drives off to the side, and the snow blower gets its marks on the ground. */
   blowing(): Site {
-    const J = this.job!, W = J.wall!, s = this.layer!, d = this.map!.image.data as Uint8Array, a = this.world.aircraft[0], t = this.world.obstacles.find(o => o.name === WAITING)!; this.count(); this.aside(); this.ramp!.lift(); this.rest = null; if (this.guide) this.guide.visible = false; if (this.road) this.road.visible = false;
+    const J = this.job!, W = J.wall!, s = this.layer!, d = this.map!.image.data as Uint8Array, a = this.world.aircraft[0], t = this.world.obstacles.find(o => o.name === WAITING)!; this.count(); this.aside(); this.ramp!.lift(); this.rest = null; if (this.guide) this.guide.visible = false; if (this.road) this.road.visible = false; if (this.stakes) this.stakes.root.visible = false;
     for (let j = 0; j < s.nz; j++) for (let i = 0; i < s.nx; i++) { const p = { x: s.x0 + (i + 0.5) * CELL, z: s.z0 + (j + 0.5) * CELL }, k = (j * s.nx + i) * 4; d[k] = within(p, W.gap) ? 255 : 0; d[k + 1] = W.dump.some(b => within(p, b)) ? 255 : 0; } this.map!.needsUpdate = true;
     return { gap: W.gap, goal: W.goal, dump: W.dump, keep: J.clear, yard: W.yard, truck: W.truck, solid: [{ x: t.x, z: t.z, r: 1.8 }, { x: a.pose.x, z: a.pose.z, r: a.spec.span / 2, plane: true }, { x: J.park.x, z: J.park.z, r: 4 }] };
   }
@@ -261,7 +267,7 @@ export class SnowGame {
     const L = this.layer; if (!L) return; if (at) L.follow(at.x, at.z); this.steps.tread(L, dt, feet, wheels, this.powder, this.look?.crumbs); if (dt > 0 && this.powder) { this.powder.update(dt); this.look?.crumbs.update(dt, L); }
   }
   private tinted = true;
-  /** From straight above the zones are far off and flat, so there their colours are stronger. */ fromAbove(on: boolean) { if (this.tinted && this.plowing) SNOW.snowK.value.z = on ? 1.45 : 1; }
+  /** From straight above stakes are thin and red ground is far off, so there both are stronger. */ fromAbove(on: boolean) { this.stakes?.fromAbove(on); if (this.tinted && this.plowing) SNOW.snowK.value.z = on ? 1.45 : 1; }
   /** On foot the snow is just snow, without the colours of the job. */ afoot(on: boolean) { this.tinted = !on; SNOW.snowK.value.z = on ? 0 : 1; if (this.guide) this.guide.visible = !on; if (this.road) this.road.visible = !on && !!this.lane; }
   /** Loose snow at a point, metres. */ deepAt(x: number, z: number) { return this.layer?.depthAt(x, z) ?? 0; }
   /** What the ground is like under the wheels, in words, or nothing on bare ground. */
@@ -279,9 +285,9 @@ export class SnowGame {
       if (d.down && !this.piled && !full && across) return 'You are across the orange lane. Back up and turn round to it.';
       if (!d.down && p.back > 4) return 'The blade is up. Back up to where the orange lane starts.'; if (off && (!d.down || p.back < 2 || d.full < 0.3 && p.back < l.to - l.from - 6)) return way.steer ? `Steer ${way.steer > 0 ? 'left' : 'right'}, towards the orange lane.` : 'Good. Hold the wheel straight, into the orange lane.';
       if (!off && d.down && !full && p.back < l.to - l.from - 6 && way.steer && Math.abs(way.turned) > 0.16) return `You are in the lane. Steer ${way.steer > 0 ? 'left' : 'right'} to straighten out.`;
-      if (d.down && Math.abs(p.side) > BLADE.wide && !green && !this.zone(here.x, here.z)) return `This snow may stay. Back up, then steer ${p.side > 0 ? 'left' : 'right'} into the orange lane.`; } if (!d.down) return 'Tap Blade down and push the blue snow away.';
-    if (this.piled || d.full > 0.25 && green === 2 && begun || full && l && p.back > l.to - l.from) { this.piled = true; return 'A good pile. Leave it here, back off and take the next strip.'; } if (full) return 'The blade is full. Push it over to the green.';
-    if (d.working) { L.read(here.x, here.z, this.foot); if (this.foot.pack > BARE && Math.abs(t.forwardSpeed) > 2.2 && gear > 1) this.slow(); if (this.slower) return 'Packed snow. Tap the gear button for first gear, to scrape it off.'; if (this.job!.bare && this.foot.ice > 0.5 && this.foot.depth < THIN) return 'Ice. Stay in first gear, and go over it again.'; } return 'Push the blue snow over to the green.';
+      if (d.down && Math.abs(p.side) > BLADE.wide && !green && !this.zone(here.x, here.z)) return `This snow may stay. Back up, then steer ${p.side > 0 ? 'left' : 'right'} into the orange lane.`; } if (!d.down) return 'Tap Blade down and clear the snow between the orange stakes.';
+    if (this.piled || d.full > 0.25 && green === 2 && begun || full && l && p.back > l.to - l.from) { this.piled = true; return 'A good pile. Leave it here, back off and take the next strip.'; } if (full) return 'The blade is full. Push it over to the green flags.';
+    if (d.working) { L.read(here.x, here.z, this.foot); if (this.foot.pack > BARE && Math.abs(t.forwardSpeed) > 2.2 && gear > 1) this.slow(); if (this.slower) return 'Packed snow. Tap the gear button for first gear, to scrape it off.'; if (this.job!.bare && this.foot.ice > 0.5 && this.foot.depth < THIN) return 'Ice. Stay in first gear, and go over it again.'; } return 'Push the snow over to the green flags.';
   }
   /** The pile on the blade is where it belongs. Stays so until the plow backs off, so that the words do not flicker. */ private piled = false; /** Outside the lane, and a full blade: both with some play, for the same reason. */ private outside = false; private brim = false;
   /** The work asks for first gear. Stays so for a moment, long enough to tap the button. */ slower = false; private slowTill = 0; private slow() { this.slower = true; this.slowTill = this.seconds + 2.5; }
