@@ -15,7 +15,8 @@ export class RampSound {
       const band = (f: number, q: number) => { const b = c.createBiquadFilter(), g = gain(0, this.out); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; b.connect(g); src(b); return g; }; this.squealG = band(1150, 9); this.rumbleG = band(140, 0.8);
     } catch { this.c = null; }
   }
-  /** Everything off at once: muted, in the menu, or the page is hidden. */ hush(on: boolean) { this.quiet = on; if (!this.c) return; const t = this.c.currentTime; this.out.gain.cancelScheduledValues(t); this.out.gain.setTargetAtTime(on ? 0 : 1, t, 0.05); }
+  /** The page is hidden, or back: nothing goes on roaring behind a locked screen. */ sleep(on: boolean) { if (this.c) void (on ? this.c.suspend() : this.c.resume()).catch(() => {}); }
+  /** Everything off at once: muted, or in the menu. */ hush(on: boolean) { this.quiet = on; if (!this.c) return; const t = this.c.currentTime; this.out.gain.cancelScheduledValues(t); this.out.gain.setTargetAtTime(on ? 0 : 1, t, 0.05); }
   /** `rev` 0 stopped, 0.35 idle, 1 brisk. `size` is the aircraft's length, `v` its speed. `ear` listens towards `look`. */
   engine(size: number, rev: number, at: Spot, v: number, ear: Spot, look: Spot, dt: number) {
     if (!this.c || this.c.state !== 'running') return; const r = this.ramp; r.listen(ear, look.x, look.z, dt); if (!this.wind && r.has('wind')) { r.flat('wind', r.far, 0.8); this.wind = true; }

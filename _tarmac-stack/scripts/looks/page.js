@@ -59,7 +59,7 @@
         }
         /* The box of a line is taller than its letters. */ const over = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > least && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > Math.min(a.y1 - a.y0, b.y1 - b.y0) * 0.35;
         for (const [i, a] of words.entries()) for (const b of words.slice(i + 1)) if (a.e !== b.e && !a.e.contains(b.e) && !b.e.contains(a.e) && over(a, b)) out.push(`on top of each other: ${name(a.e)} and ${name(b.e)}`);
-        free.remove(); /* With a card up, what lies under it is meant to be covered. */ const card = [...document.querySelectorAll('#opening, #job, #meet, #result, #about, #erase, #sheet')].filter(on).at(-1);
+        free.remove(); /* With a card up, what lies under it is meant to be covered. */ const card = [...document.querySelectorAll('#opening, #job, #meet, #result, #about, #erase, #sheet, #board')].filter(on).at(-1);
         for (const e of (card ?? document.body).querySelectorAll('button, input, select, .pad')) { if (!on(e) || e.disabled) continue; const r = e.getBoundingClientRect(), v = r.width > 1 && seen(e, r); if (!v) continue; if (!v.scrolls && (r.left < -least || r.top < -least || r.right > W + least || r.bottom > H + least)) out.push(`off the screen: ${name(e)}`); else { const x = (v.x0 + v.x1) / 2, y = (v.y0 + v.y1) / 2; if (!top(e, x, y, true) && !e.closest('label')) out.push(`covered: ${name(e)}`); } }
       } finally { free.remove(); } return [...new Set(out)];
     },

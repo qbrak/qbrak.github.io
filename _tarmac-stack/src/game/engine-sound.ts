@@ -1,4 +1,4 @@
-import { clamp, type TugSpec, type TugStyle } from '../engine/index.ts';
+import { clamp, Gearbox, type TugSpec, type TugStyle } from '../engine/index.ts';
 import type { EngineState } from './engine-life.ts';
 
 /** How one tug's engine turns and sounds. A four-stroke fires each cylinder once in two turns, so the note is rpm / 60 * cylinders / 2. */
@@ -11,6 +11,8 @@ export interface EngineSound {
   /** Wander of the idle speed, as a share. */ hunt: number;
   /** Resonances of the exhaust, in Hz. They stay put while the engine speed moves. */ pipe: [number, number];
   /** Loudness of the exhaust, 1 is normal. */ loud: number;
+  /** An automatic gearbox: where each gear ends, m/s. Without it the engine only follows the pedal. */ gears?: readonly number[];
+  /** Air brakes: they let go with a hiss. */ air?: boolean; /** How much its brakes are heard, 1 when left out. */ squeal?: number; /** Quick enough to hear the road. */ road?: boolean;
 }
 /**
  * The three tugs share one engine: the 2.5 litre petrol four that real ramp tugs of this kind carry, with an automatic gearbox.
@@ -24,17 +26,18 @@ export const ENGINES: Record<TugStyle, EngineSound> = {
 /** The airliner tractor has a large diesel (estimate). */
 const DIESEL: EngineSound = { cylinders: 6, idle: 600, governed: 2000, sag: 0.10, up: 0.30, down: 0.35, lump: 0.3, hunt: 0.008, pipe: [75, 180], loud: 1.2 };
 /** The trucks have a middling diesel, the belt loader and the bag tug a small one that clatters (estimates). */
-const TRUCK: EngineSound = { cylinders: 6, idle: 700, governed: 2400, sag: 0.10, up: 0.24, down: 0.36, lump: 0.22, hunt: 0.008, pipe: [88, 205], loud: 1.1 }, SMALL: EngineSound = { cylinders: 4, idle: 850, governed: 2600, sag: 0.13, up: 0.18, down: 0.28, lump: 0.34, hunt: 0.012, pipe: [125, 300], loud: 0.9 };
-const OWN: Record<string, EngineSound> = { tmx450: DIESEL, loader: DIESEL, jet: TRUCK, avgas: TRUCK, cater: TRUCK, beltloader: SMALL, bagtug: SMALL };
+const TRUCK: EngineSound = { cylinders: 6, idle: 700, governed: 2400, sag: 0.10, up: 0.24, down: 0.36, lump: 0.22, hunt: 0.008, pipe: [88, 205], loud: 1.1, gears: [1.8, 3.4, 6], air: true, squeal: 0.6 }, SMALL: EngineSound = { cylinders: 4, idle: 850, governed: 2600, sag: 0.13, up: 0.18, down: 0.28, lump: 0.34, hunt: 0.012, pipe: [125, 300], loud: 0.9, gears: [2.2, 6], squeal: 0.7 }, /** The snow loader: the large diesel with an automatic box. */ LOADER: EngineSound = { ...DIESEL, gears: [2.4, 5, 10], squeal: 0.6 };
+const OWN: Record<string, EngineSound> = { tmx450: DIESEL, loader: LOADER, jet: TRUCK, avgas: TRUCK, cater: TRUCK, beltloader: SMALL, bagtug: SMALL };
 export const engineOf = (s: TugSpec): EngineSound => OWN[s.id] ?? ENGINES[s.style ?? 'burgundy'];
 /** Power strokes per second. */
 export const firing = (e: EngineSound, rpm: number) => rpm / 60 * e.cylinders / 2;
 
 /** The engine speed that is heard. The tug works out the revs, and this adds each engine's own idle, sag and state of health. */
 export class Revs {
-  rpm = 0; load = 0; private first = true; private clock = 0;
-  /** `share` is 0 at idle and 1 at the governor, `load` 0 to 1. */
-  step(e: EngineSound, dt: number, state: EngineState, share: number, load: number) {
+  rpm = 0; load = 0; private first = true; private clock = 0; private box: Gearbox | null = null;
+  /** `share` is 0 at idle and 1 at the governor, `load` 0 to 1, `v` how fast it goes, m/s, for an engine with a gearbox. */
+  step(e: EngineSound, dt: number, state: EngineState, share: number, load: number, v = 0) {
+    if (e.gears) { if (this.box?.tops !== e.gears) this.box = new Gearbox(e.gears); this.box.step(dt, v); /* Pulling, it climbs through each gear. Between two of them it lets go. */ const pulls = this.box.changing ? 0.55 : 1; load *= pulls === 1 ? 1 : 0.15; share *= pulls * (0.5 + 0.5 * this.box.turns(v)); }
     this.load += (clamp(load, 0, 1) - this.load) * Math.min(1, dt / 0.15);
     let goal = Math.max(e.idle * 0.92, (e.idle + (e.governed - e.idle) * clamp(share, 0, 1)) * (1 - e.sag * this.load));
     if (this.first) { this.rpm = e.idle; this.first = false; } this.clock += dt;

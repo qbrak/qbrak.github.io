@@ -377,7 +377,7 @@ export class TowScene {
     const t = w.tug.body, a = focus?.hooked ? focus.aircraft : null, k = snap ? 1 : 1 - Math.exp(-dt * 4), o = this.orbit, hooked = !!a;
     let c = V(t.pos.x, 1, t.pos.z), dist = this.plowing ? 17 : 11 + this.far, el = this.plowing ? 0.62 : 0.4 + this.steep, az = t.yaw + Math.PI;
     if (a) { const s = a.spec, f = heading(a.body.yaw); c = V(t.pos.x * 0.55 + (a.body.pos.x + f.x * s.wheelbase * 0.4) * 0.45, 1, t.pos.z * 0.55 + (a.body.pos.z + f.z * s.wheelbase * 0.4) * 0.45); dist = 6 + Math.max(s.length, s.span) * 0.95; el = focus!.end === -1 ? 0.72 : 0.56; if (s.cart) { dist += 2.5; el = 0.42; } }
-    if (this.view === 'top') { el = 1.5; az = Math.PI * 1.5 + Math.PI; dist = a ? 12 + Math.max(a.spec.length, a.spec.span) * 1.35 : 34; if (this.camera.aspect < 1) dist *= 1.25; }
+    if (this.view === 'top') { el = 1.5; az = Math.PI * 1.5 + Math.PI; dist = a ? 12 + Math.max(a.spec.length, a.spec.span) * 1.35 : this.plowing ? 44 : 34; if (this.camera.aspect < 1) dist *= 1.25; }
     // On a phone the controls take much of the screen: stand further back when little is left, so nothing slides under a button.
     const free = this.gaze ?? (this.portrait || this.admire || this.visit ? null : this.free), S = this.size; if (free) dist *= Math.max(1, 0.38 * S.h / Math.max(60, Math.min(free.w, free.h)));
     if (this.view === 'top' && this.spot) {

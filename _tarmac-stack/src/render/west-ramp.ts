@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { car, SIZE, type Kind } from './car-park.ts';
+import { bodyAt, drawCar, SIZE, type Kind } from './cars.ts';
 import { EAST_CARS } from './east-side.ts';
 import { fenceBay, LINK } from './fence.ts';
 import { fuelTruck } from './fuel-truck.ts';
@@ -46,7 +46,7 @@ export function westLines(strip: (p: P2[], w: number, colour: string) => void) {
 // ---- What stands there -----------------------------------------------------------------------------------------------------------
 
 type Shape = 'dome' | 'crate' | 'pair' | 'cart' | 'pallet' | 'deck' | 'truck' | 'trailer' | 'tug' | Kind;
-interface Thing { shape: Shape; x: number; z: number; /** 0 points west. */ yaw: number; paint: string; /** Drawn with fewer faces. */ far?: boolean }
+interface Thing { shape: Shape; x: number; z: number; /** 0 points west. */ yaw: number; paint: string }
 const NORTH = -Math.PI / 2, WHITE = '#e9ebea', METAL = '#b4bbc0', GREY = '#7f868b', DARK = '#1b1d1f';
 /** Length, width and height. */
 const BULK: Record<Exclude<Shape, Kind>, [number, number, number]> = { dome: [3.1, 3.2, 2.45], crate: [3, 2.2, 2.3], pair: [1.6, 3.3, 1.6], cart: [1.6, 2, 1.25], pallet: [2.4, 3.2, 0.2], deck: [7.4, 25.6, 0.5], truck: [9.6, 2.5, 3.6], trailer: [8.8, 2.5, 3.7], tug: [2.9, 1.5, 1.6] };
@@ -68,8 +68,8 @@ const CAR = ['#e9ebea', '#a9afb2', '#1d2023', '#222c40', '#4b5158', '#8f1f2b', '
 /** Cars of the school's people beside its hangar. */
 const school: Thing[] = ([[183, -12.6, 'suv', '#e9ebea', 0.2], [176, -11.4, 'suv', '#33414a', 0.3], [183.2, -8.8, 'sedan', '#dfe2e1', 0.25], [176.6, -7.8, 'sedan', '#e9ebea', 0.3], [183.6, -5.2, 'suv', '#e6e8e6', 0.1], [167.4, 2, 'pickup', '#1f2a38', 0], [167.2, 6, 'sedan', '#2b4a63', 0.05], [166.8, 10.6, 'suv', '#27405a', 0], [167, 15, 'pickup', '#96222e', 0.06]] as [number, number, Kind, string, number][]).map(([x, z, shape, paint, yaw]) => ({ shape, x, z, yaw, paint }));
 /** The freight people's cars, and five double rows at the terminal, with gaps. */
-const lots: Thing[] = [...[[90.4, -58.6], [88, -72], [87.8, -78.6]].map(([x, z], i) => ({ x, z, i })), ...[254.5, 265.6, 271.4, 283.4, 289.2, 301.8].flatMap((x, c) => Array.from({ length: 34 }, (_, k) => ({ x, z: 26 - k * 2.85, i: c * 34 + k })).filter(({ i }) => (i * 7919 + (i >> 2) * 104729) % 97 > 44))].map(({ x, z, i }) => ({ shape: KINDS[(i * 13 + (i >> 1)) % 5], x: x + (i * 37 % 11 - 5) * 0.05, z, yaw: (i % 3 ? 0 : Math.PI) + (i * 17 % 7 - 3) * 0.012, paint: CAR[(i * 31 + (i >> 2)) % 10], far: true }));
-const THINGS = [...freight, ...school, ...lots, /* The cars at the other end of the ramp are drawn the same way. */ ...[...PUBLIC_CARS, ...EAST_CARS].map(({ kind, ...c }): Thing => ({ shape: kind, ...c, far: true }))];
+const lots: Thing[] = [...[[90.4, -58.6], [88, -72], [87.8, -78.6]].map(([x, z], i) => ({ x, z, i })), ...[254.5, 265.6, 271.4, 283.4, 289.2, 301.8].flatMap((x, c) => Array.from({ length: 34 }, (_, k) => ({ x, z: 26 - k * 2.85, i: c * 34 + k })).filter(({ i }) => (i * 7919 + (i >> 2) * 104729) % 97 > 44))].map(({ x, z, i }) => ({ shape: KINDS[(i * 13 + (i >> 1)) % 5], x: x + (i * 37 % 11 - 5) * 0.05, z, yaw: (i % 3 ? 0 : Math.PI) + (i * 17 % 7 - 3) * 0.012, paint: CAR[(i * 31 + (i >> 2)) % 10] }));
+const THINGS = [...freight, ...school, ...lots, /* The cars at the other end of the ramp are drawn the same way. */ ...[...PUBLIC_CARS, ...EAST_CARS].map(({ kind, ...c }): Thing => ({ shape: kind, ...c }))];
 /** Tall lamps on the edge of the asphalt. */ const POLES: P2[] = [[248.4, -56], [248.4, -8], [196, -14], [159, 36]];
 /** Clipped trees between the freight building and the hangar. */ const TREES: P2[] = [[156.3, -24.5], [156.4, -28.2], [156.3, -31.9]];
 /** The school's own small fuel truck, by the fence behind its hangar. */ const TANKER = { x: 184.5, z: -86.4, yaw: Math.PI, l: 8.2, w: 2.4 };
@@ -98,15 +98,8 @@ class Part {
   slab(p: P2[], w: number, c: string, ends = c) { const h = w / 2; for (let i = 0; i < p.length; i++) { const [a, b] = p[i], [u, v] = p[(i + 1) % p.length]; this.quad([a, b, h], [a, b, -h], [u, v, -h], [u, v, h], c); } for (let i = 1; i < p.length - 1; i += 2) { const o = p[0], q = p[i], r = p[i + 1], t = p[Math.min(i + 2, p.length - 1)]; this.quad([...o, h], [...q, h], [...r, h], [...t, h], ends); this.quad([...t, -h], [...r, -h], [...q, -h], [...o, -h], ends); } }
   wheels(xs: number[], r: number, half: number, n = 8) { for (const x of xs) for (const e of [-1, 1]) { const z = e * (half - 0.13); this.s.add(new THREE.CylinderGeometry(r, r, 0.26, n).rotateX(Math.PI / 2).translate(x, r, z), this.m, '#17191a'); } }
 }
-/** A car as seen from across a car park. */
-function farCar(q: Part, kind: Kind, paint: string) {
-  const [l, w] = SIZE[kind], a = l / 2, b = w / 2, high = kind === 'sedan' ? 0.92 : 1.08, roof = kind === 'sedan' ? 1.42 : kind === 'suv' ? 1.74 : 1.82, [f, r] = kind === 'pickup' ? [1.4, -0.95] : kind === 'suv' ? [1.1, -2.25] : [1.05, -1.75];
-  q.prism([[-a, a, 0.3, -b, b], [-a, a, 0.72, -b, b], [-a + 0.08, a - 0.14, high, -b + 0.06, b - 0.06]], paint); q.prism([[r, f, high, -b + 0.12, b - 0.12], [r + 0.22, f - 0.65, roof - 0.07, -b + 0.27, b - 0.27]], '#1d242a', 'yY'); q.box(r + 0.2, roof - 0.07, -b + 0.25, f - 0.62, roof, b - 0.25, paint, '');
-  if (kind === 'pickup') q.quad([-a + 0.2, high + 0.012, b - 0.22], [r - 0.08, high + 0.012, b - 0.22], [r - 0.08, high + 0.012, -b + 0.22], [-a + 0.2, high + 0.012, -b + 0.22], '#2b2e30');
-  for (const x of [a * 0.6, -a * 0.6]) for (const e of [-1, 1]) q.box(x - 0.34, 0, e > 0 ? b - 0.2 : -b - 0.012, x + 0.34, 0.66, e > 0 ? b + 0.012 : -b + 0.2, '#17191a', 'yY'); for (const e of [-1, 1]) q.quad([-a - 0.012, 0.62, e * (b - 0.2) - 0.14], [-a - 0.012, 0.62, e * (b - 0.2) + 0.14], [-a - 0.012, 0.76, e * (b - 0.2) + 0.14], [-a - 0.012, 0.76, e * (b - 0.2) - 0.14], '#8e1c1a');
-}
 function draw(s: Soup, m: THREE.Matrix4, t: Thing) {
-  const q = new Part(s, m), c = t.paint; if (t.shape in SIZE) { if (t.far) farCar(q, t.shape as Kind, c); else car(s, m, t.shape as Kind, c); return; } const [l, w, h] = BULK[t.shape as Exclude<Shape, Kind>], a = l / 2, b = w / 2;
+  const q = new Part(s, m), c = t.paint; if (t.shape in SIZE) { drawCar(s, m, bodyAt(t.shape as Kind, t.x, t.z), c, 0); return; } const [l, w, h] = BULK[t.shape as Exclude<Shape, Kind>], a = l / 2, b = w / 2;
   const dolly = () => { q.box(-a + 0.06, 0.34, -b + 0.06, a - 0.06, 0.46, b - 0.06, '#4b5054', ''); for (const x of [-a + 0.5, a - 0.5]) for (const e of [-1, 1]) q.box(x - 0.2, 0, e * (b - 0.4) - 0.09, x + 0.2, 0.34, e * (b - 0.4) + 0.09, DARK, 'yY'); };
   if (t.shape === 'dome') { // Follows the inside of a freighter: straight below, round above. Shut with a grey door on one side.
     dolly(); const top = Array.from({ length: 7 }, (_, i): P2 => { const r = i / 6 * Math.PI; return [Math.cos(r) * a * 0.97, 1.35 + Math.sin(r) * (h - 1.35)]; }); q.slab([[-a * 0.97, 0.5], [a * 0.97, 0.5], ...top], w - 0.1, c, '#9aa2a8');
@@ -146,7 +139,7 @@ export function westFence(s: Soup, ground: Ground) {
 
 /** Everything in one soup, with the shade under it in `under` and `alpha`. What one can walk up to is apart, in groups: `near` in full, and `far` with few faces for when the camera is further than `d` from the middle. */
 export function westRamp(ground: Ground, under: Soup, alpha: number[]) {
-  const s = new Soup(), groups = [{ x: 115, z: -20, d: 100, near: new Soup(), far: new Soup() }, { x: 258, z: -20, d: 85, near: new Soup(), far: new Soup() }, /* The public car parks. */ { x: 145, z: -95, d: 85, near: new Soup(), far: new Soup() }, /* East of the ramp, and round the hangar behind that. */ { x: -112, z: -95, d: 75, near: new Soup(), far: new Soup() }, { x: -209, z: -135, d: 65, near: new Soup(), far: new Soup() }], full: Partial<Record<Shape, typeof boxTruck>> = { truck: boxTruck, trailer: semiTrailer, tug: cartTug }; for (const t of THINGS) { const [l, w] = sizeOf(t.shape), m = lying(ground, t.x, t.z, t.yaw, l, w), fine = full[t.shape] ?? (t.far && t.x < 268 ? (q: Soup, at: THREE.Matrix4, c: string) => car(q, at, t.shape as Kind, c) : undefined), g = groups[t.x > 249 ? 1 : t.x < -160 ? 4 : t.x < 0 ? 3 : t.z < -50 ? 2 : 0]; if (fine) fine(g.near, m, t.paint); draw(fine ? g.far : s, m, t); if (t.shape !== 'pallet' && t.x < 268) underShade(under, alpha, l - 0.1, w - 0.1, m, 0.5); }
+  const s = new Soup(), groups = [{ x: 115, z: -20, d: 100, near: new Soup(), panes: new Soup(), far: new Soup() }, { x: 258, z: -20, d: 85, near: new Soup(), panes: new Soup(), far: new Soup() }, /* The public car parks. */ { x: 145, z: -95, d: 85, near: new Soup(), panes: new Soup(), far: new Soup() }, /* East of the ramp, and round the hangar behind that. */ { x: -112, z: -95, d: 75, near: new Soup(), panes: new Soup(), far: new Soup() }, { x: -209, z: -135, d: 65, near: new Soup(), panes: new Soup(), far: new Soup() }], full: Partial<Record<Shape, typeof boxTruck>> = { truck: boxTruck, trailer: semiTrailer, tug: cartTug }; for (const t of THINGS) { const [l, w] = sizeOf(t.shape), m = lying(ground, t.x, t.z, t.yaw, l, w), g = groups[t.x > 249 ? 1 : t.x < -160 ? 4 : t.x < 0 ? 3 : t.z < -50 ? 2 : 0], fine = full[t.shape] ?? (t.shape in SIZE && t.x < 268 ? (q: Soup, at: THREE.Matrix4, c: string) => drawCar(q, at, bodyAt(t.shape as Kind, t.x, t.z), c, 1, g.panes) : undefined); if (fine) fine(g.near, m, t.paint); draw(fine ? g.far : s, m, t); if (t.shape !== 'pallet' && t.x < 268) underShade(under, alpha, l - 0.1, w - 0.1, m, 0.5); }
   publicThings(s, ground); fuelTruck(s, lying(ground, TANKER.x, TANKER.z, TANKER.yaw, 7, 2)); underShade(under, alpha, 8, 2.2, lying(ground, TANKER.x, TANKER.z, TANKER.yaw, 7, 2), 0.5);
   const at = (x: number, z: number, up: number) => new THREE.Matrix4().makeTranslation(x, ground(x, z) + up, z);
   for (const [x, z] of POLES) { s.add(new THREE.CylinderGeometry(0.3, 0.3, 0.8, 8), at(x, z, 0.4), '#b9b5aa'); s.add(new THREE.CylinderGeometry(0.08, 0.14, 11, 6), at(x, z, 6.2), '#8b9195'); for (const e of [-0.7, 0.7]) s.add(new THREE.BoxGeometry(0.4, 0.14, 0.8), at(x, z + e, 11.7), '#4a4f53'); }

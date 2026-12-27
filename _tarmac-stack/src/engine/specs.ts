@@ -47,6 +47,8 @@ export interface Pedals {
   /** Pressing on, and lifting off. */ press: number; lift: number; /** The brake coming on. */ brake: number;
   /** With the lever pulled against the way it rolls faster than `rolls`, m/s, it brakes itself this hard, 0 to 1. */ against: number; rolls: number;
   /** Gathering speed at full pedal, m/s², the same in every gear. Left out, the gear decides. */ pickUp?: number;
+  /** Most of the brake that a boot puts on, 0 to 1, and the speed, m/s, below which it eases off again so that the machine comes to rest without a jolt. Left out, all of it to the end. */ most?: number; soft?: number;
+  /** How hard the driver lets it go round a bend, m/s²: the faster it goes, the less the wheel is turned. Left out, it is turned as far as asked. */ side?: number;
 }
 export interface TugSpec {
   id: string; name: string;

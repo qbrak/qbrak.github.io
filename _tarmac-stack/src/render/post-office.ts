@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Car, Kind } from './car-park.ts';
+import type { Car } from './car-park.ts';
+import type { Kind } from './cars.ts';
 import { bar } from './fence.ts';
 import type { Soup } from './soup.ts';
 

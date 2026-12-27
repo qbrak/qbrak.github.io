@@ -58,6 +58,9 @@ it.each(['burgundy', 'white', 'green'] as const)('what the line crew leaves stan
   const names = () => { const n = new Set<string>(); y.root.traverse(o => n.add(o.name)); return n; }; for (const n of ['spare tug', 'fuel truck out', 'step ladder']) expect(names()).toContain(n);
   clean(y.root, NEAR); /* Once one of the tugs is driven off, each has a mesh of its own. */ y.loosen(); expect(names()).toContain('spare tug'); clean(y.root, NEAR); y.clear();
 }, LONG);
+it.each(['sedan', 'saloon', 'hatch', 'crossover', 'wagon', 'suv', 'boxy', 'van', 'crew', 'trail', 'work', 'capped'] as const)('parked car: %s', async name => {
+  const { drawCar } = await import('../src/render/cars.ts'), { Soup } = await import('../src/render/soup.ts'); for (const [look, gap] of [[0, FAR], [1, FAR], [2, NEAR]] as const) { const s = new Soup(); drawCar(s, new THREE.Matrix4(), name, '#8f1f2b', look, undefined, '#e9ebea'); clean(painted(s.geometry()), gap); }
+}, LONG);
 it('the pickup, the golf cart that is driven, and the cars at the fence', async () => {
   const { wagon } = await import('../src/render/wagon.ts'), { golfCart } = await import('../src/render/golf-cart.ts'), { Life } = await import('../src/walk/life.ts'); clean(wagon().root, NEAR); clean(golfCart(true), NEAR); clean(new Life().root, NEAR);
 }, LONG);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Car, Kind } from './car-park.ts';
+import type { Car } from './car-park.ts';
+import type { Kind } from './cars.ts';
 import { underShade } from './slab.ts';
 import type { Cell, Soup } from './soup.ts';
 

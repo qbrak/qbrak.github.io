@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AIRCRAFT, collisionParts, heading } from '../engine/index.ts';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { standing } from '../render/car-park.ts';
+import { bodyAt, drawCar, paneMesh, polish } from '../render/cars.ts';
 import { Soup } from '../render/soup.ts';
 import { GATE, LOT, SEAT, dice, ground, settle, type Block, type P } from './place.ts';
 
@@ -14,26 +16,11 @@ function rocks() {
     const c = new Float32Array(p.count * 3), base = new THREE.Color(col), t = new THREE.Color(); for (let i = 0; i < p.count; i++) { t.copy(base).multiplyScalar(0.86 + 0.2 * Math.sin(p.getY(i) * 34 + p.getX(i) * 0.8) * 0.5 + (r() - 0.5) * 0.1); c.set([t.r, t.g, t.b], i * 3); } q.setAttribute('color', new THREE.BufferAttribute(c, 3)); const m = new THREE.Mesh(q, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true })); m.position.set(x, ground(x, z) + h / 2 - sink, z); m.rotation.y = yaw; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
   slab(SEAT.x, SEAT.z - 0.35, 2.5, 0.62, 1.15, 0.12, '#cfae7e'); slab(SEAT.x - 2.3, SEAT.z - 0.9, 1.7, 0.42, 1.2, -0.3, '#c4a072'); slab(SEAT.x + 2.6, SEAT.z + 0.2, 1.5, 0.36, 1, 0.5, '#d3b588', 0.1); slab(SEAT.x + 4.6, SEAT.z - 1.6, 1.1, 0.3, 0.9, 1, '#bd9868'); slab(SEAT.x - 4.6, SEAT.z - 1.2, 1.9, 0.75, 1.3, 0.8, '#c9a878'); return g;
 }
-/** A plain pickup or car, no maker in mind. Faces +X, wheels on y = 0. */
-function vehicle(paint: string, kind: 'pickup' | 'car', low = paint) {
-  const g = new THREE.Group(), body = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.32, metalness: 0.35 }), sill = new THREE.MeshStandardMaterial({ color: low, roughness: 0.4, metalness: 0.3 }), glass = new THREE.MeshStandardMaterial({ color: '#1b242b', roughness: 0.08, metalness: 0.4 }), black = mat('#1a1b1d', 0.9), chrome = new THREE.MeshStandardMaterial({ color: '#cfd3d6', roughness: 0.25, metalness: 0.9 });
-  const side = (pts: number[][], w: number, m: THREE.Material, bevel = 0.05) => { const s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1]))), q = new THREE.ExtrudeGeometry(s, { depth: w - 2 * bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 }); q.translate(0, 0, -w / 2 + bevel); const o = new THREE.Mesh(q, m); o.castShadow = o.receiveShadow = true; g.add(o); return o; }, box = (x: number, y: number, z: number, l: number, h: number, w: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(l, h, w), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-  const p = kind === 'pickup', L = p ? 2.75 : 2.3, f = p ? 1.75 : 1.42, b = p ? -1.62 : -1.35, R = p ? 0.4 : 0.33, W = p ? 1.92 : 1.8, belt = p ? 1.08 : 0.88, arch = (x: number) => Array.from({ length: 9 }, (_, i) => { const a = Math.PI * i / 8; return [x - Math.cos(a) * (R + 0.08), R + Math.sin(a) * (R + 0.08)]; });
-  side([[-L + 0.05, 0.5], [b - R - 0.08, 0.42], ...arch(b), [b + R + 0.08, 0.36], [f - R - 0.08, 0.36], ...arch(f), [f + R + 0.08, 0.42], [L - 0.05, 0.5], [L - 0.02, p ? 0.78 : 0.66], [-L + 0.02, p ? 0.78 : 0.66]], W - 0.024, sill, 0.04); /* A little narrower than the body, which it overlaps: in one plane the two would flicker. */
-  side(p ? [[-L + 0.03, 0.74], [L - 0.03, 0.74], [L - 0.05, 1], [L - 0.35, belt], [0.9, belt + 0.03], [-0.62, belt + 0.03], [-0.62, 0.86], [-L + 0.03, 0.86]] : [[-L + 0.03, 0.62], [L - 0.03, 0.62], [L - 0.08, 0.72], [0.95, belt], [-1.6, belt + 0.05], [-L + 0.04, belt]], W, body);
-  const cab = p ? [[0.92, belt], [0.28, 1.72], [-0.5, 1.75], [-0.62, belt]] : [[0.95, belt], [0.2, 1.36], [-0.75, 1.38], [-1.72, belt + 0.02]]; side(cab, W - 0.24, glass, 0.06); side([[cab[1][0] + 0.03, cab[1][1] - 0.02], [cab[1][0] - 0.05, cab[1][1] + 0.05], [cab[2][0] + 0.05, cab[2][1] + 0.05], [cab[2][0] - 0.03, cab[2][1] - 0.03]], W - 0.228, body, 0.05); for (const z of [-1, 1]) for (const [a, c] of p ? [[cab[0], cab[1]], [cab[3], cab[2]]] : [[cab[0], cab[1]], [cab[3], cab[2]], [[-0.2, belt], [-0.22, 1.36]]]) { const d = V(c[0] - a[0], c[1] - a[1], 0), o = box((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, z * (W / 2 - 0.13), 0.07, d.length(), 0.05, body); o.rotation.z = Math.atan2(d.y, d.x) - Math.PI / 2; }
-  if (p) { for (const z of [-1, 1]) box(-1.68, 0.98, z * (W / 2 - 0.05), 2.08, 0.26, 0.09, body); box(-L + 0.06, 0.96, 0, 0.08, 0.3, W - 0.05, body); box(-1.68, 0.82, 0, 2.05, 0.05, W - 0.2, black); } box(L, 0.52, 0, 0.12, 0.17, W * 0.97, chrome); box(-L, 0.52, 0, 0.12, 0.16, W * 0.97, chrome); box(L - 0.01, 0.8, 0, 0.04, 0.17, W * 0.5, black);
-  for (const z of [-1, 1]) { box(L - 0.02, 0.81, z * W * 0.37, 0.05, 0.16, 0.3, new THREE.MeshStandardMaterial({ color: '#f3f0e2', roughness: 0.15 })); box(-L + 0.0, p ? 0.92 : 0.78, z * W * 0.44, 0.05, p ? 0.24 : 0.14, 0.14, new THREE.MeshStandardMaterial({ color: '#a81e18', roughness: 0.25 })); box(0.72, belt + 0.12, z * (W / 2 + 0.08), 0.1, 0.16, 0.2, black); box(0.02, belt - 0.12, z * (W / 2 + 0.005), 0.15, 0.03, 0.03, chrome); for (const x of [b, f]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.24, 26), black), h = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.58, R * 0.58, 0.25, 18), chrome); for (const o of [t, h]) { o.rotation.x = Math.PI / 2; o.position.set(x, R, z * (W / 2 - 0.13)); o.castShadow = true; g.add(o); } } } return g;
+/** The line crew's own cars, nose to the fence, for somebody who walks between them. */
+function crewCars() {
+  const s = new Soup(), panes = new Soup(); for (const [i, c] of LOT.entries()) { const kind = i === 3 ? 'sedan' : 'pickup'; drawCar(s, standing(ground, { ...c, kind }), i ? bodyAt(kind, c.x, c.z) : 'work', c.paint, 2, panes, c.low); }
+  const m = polish(new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true }))); m.castShadow = m.receiveShadow = true; m.add(paneMesh(panes)); return m;
 }
-/** The same still things with one mesh for each finish, colours in the corners: the cars alone were some 200 draw calls. */
-function joined(g: THREE.Group) {
-  const by = new Map<string, { soup: Soup; m: THREE.MeshStandardMaterial }>(), out = new THREE.Group(); g.updateMatrixWorld(true);
-  g.traverse(o => { const q = o as THREE.Mesh; if (!q.isMesh) return; const m = q.material as THREE.MeshStandardMaterial, k = `${m.roughness} ${m.metalness}`; let e = by.get(k); if (!e) by.set(k, e = { soup: new Soup(), m: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: m.roughness, metalness: m.metalness }) }); e.soup.add(q.geometry, q.matrixWorld, m.color); });
-  g.traverse(o => { const q = o as THREE.Mesh; if (q.isMesh) { q.geometry.dispose(); (q.material as THREE.Material).dispose(); } });
-  for (const { soup, m } of by.values()) { const q = new THREE.Mesh(soup.geometry(), m); q.castShadow = q.receiveShadow = true; out.add(q); } return out;
-}
-/** The line crew's own cars, nose to the fence. */
-function lot() { const g = new THREE.Group(); LOT.forEach((c, i) => { const v = vehicle(c.paint, i === 3 ? 'car' : 'pickup', c.low), f = heading(c.yaw), y0 = ground(c.x - f.x * 1.6, c.z - f.z * 1.6), y1 = ground(c.x + f.x * 1.6, c.z + f.z * 1.6); v.position.set(c.x, (y0 + y1) / 2, c.z); v.rotation.order = 'YXZ'; v.rotation.set(0, c.yaw, Math.atan2(y1 - y0, 3.2)); g.add(v); }); return joined(g); }
 class Rabbit {
   readonly root = new THREE.Group(); at: P; private yaw = 1; private run = 0; private t = 0; private ears: THREE.Object3D[] = []; private goal: P | null = null; private body = new THREE.Group();
   constructor(at: P) { this.at = { ...at }; const f = mat('#a08d72'), l = mat('#cdbfa6'), d = mat('#2a2320'), b = this.body, ball = (x: number, y: number, z: number, sx: number, sy: number, sz: number, m: THREE.Material) => { const q = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), m); q.position.set(x, y, z); q.scale.set(sx, sy, sz); q.castShadow = true; b.add(q); return q; };
@@ -64,7 +51,7 @@ class Departure {
 }
 export class Life {
   readonly root = new THREE.Group(); /** How far the small gate stands open, 0 to 1. It opens for whoever walks up, and stays so. */ gate = 0; private opened = false; onGate: () => void = () => {}; private rabbit: Rabbit; readonly departure = new Departure();
-  constructor() { this.rabbit = new Rabbit({ x: -44, z: -127 }); this.root.add(rocks(), lot(), this.rabbit.root, this.departure.root); }
+  constructor() { this.rabbit = new Rabbit({ x: -44, z: -127 }); this.root.add(rocks(), crewCars(), this.rabbit.root, this.departure.root); }
   update(dt: number, you: P, blocks: Block[]) { if (!this.opened && Math.hypot(you.x - GATE.x, you.z - GATE.z) < 3.4) { this.opened = true; this.onGate(); } if (this.opened) this.gate = Math.min(1, this.gate + dt / 1.1); this.rabbit.update(dt, you, blocks); return this.departure.update(dt, you); }
   dispose() { this.root.traverse(o => { const m = o as THREE.Mesh; if (m.geometry) { m.geometry.dispose(); const q = m.material as THREE.MeshStandardMaterial; q.map?.dispose(); q.dispose(); } }); }
 }

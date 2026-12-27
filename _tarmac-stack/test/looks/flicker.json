@@ -6,7 +6,7 @@
  },
  "hookup-over-the-rings": {
   "creep": 0,
-  "shade": 115,
+  "shade": 110,
   "swap": 0
  },
  "hookup-white-tug-in-the-sun": {
@@ -60,17 +60,17 @@
   "swap": 0
  },
  "plow-after-a-long-push": {
-  "creep": 44,
+  "creep": 39,
   "shade": 0,
   "swap": 0
  },
  "plow-in-full-sun": {
-  "creep": 91,
-  "shade": 28,
+  "creep": 85,
+  "shade": 31,
   "swap": 0
  },
  "plow-blizzard": {
-  "creep": 10,
+  "creep": 13,
   "shade": 0,
   "swap": 0
  },
@@ -80,7 +80,7 @@
   "swap": 0
  },
  "ramp-by-day": {
-  "creep": 13,
+  "creep": 14,
   "shade": 0,
   "swap": 43
  },
@@ -100,7 +100,7 @@
   "swap": 0
  },
  "on-foot-by-the-shack": {
-  "creep": 12,
+  "creep": 13,
   "shade": 1,
   "swap": 0
  },
@@ -117,6 +117,11 @@
  "turnaround-737": {
   "creep": 60,
   "shade": 0,
+  "swap": 0
+ },
+ "people-close-up": {
+  "creep": 0,
+  "shade": 90,
   "swap": 0
  }
 }

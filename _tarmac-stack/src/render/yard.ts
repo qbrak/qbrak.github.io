@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { car } from './car-park.ts';
+import type { Car } from './car-park.ts';
 import type { Soup } from './soup.ts';
 
 /**
@@ -30,11 +30,6 @@ type Put = (g: THREE.BufferGeometry, x: number, y: number, z: number, color: str
 const putter = (s: Soup, m: THREE.Matrix4): Put => (g, x, y, z, color, tip = 0) => s.add(g, new THREE.Matrix4().makeRotationZ(tip).setPosition(x, y, z).premultiply(m), color);
 const box = (l: number, h: number, w: number) => new THREE.BoxGeometry(l, h, w), wheel = (r: number, w: number) => new THREE.CylinderGeometry(r, r, w, 12).rotateX(Math.PI / 2), TYRE = '#17181a', GLASS = '#20282e';
 
-export function pickup(s: Soup, m: THREE.Matrix4, paint: string) {
-  const at = putter(s, m); at(box(5.7, 0.5, 1.95), 0, 0.72, 0, paint); at(box(1.5, 0.3, 1.9), 2, 1.1, 0, paint); at(box(1.9, 0.62, 1.7), 0.35, 1.45, 0, GLASS); at(box(1.75, 0.07, 1.62), 0.3, 1.79, 0, paint);
-  for (const e of [-0.9, 0.9]) { at(box(2, 0.42, 0.12), -1.75, 1.16, e, paint); at(box(0.06, 0.3, 0.2), -2.86, 0.95, e * 0.95, '#a3221c'); at(box(0.05, 0.18, 0.36), 2.86, 0.92, e * 0.8, '#e6e6de'); for (const x of [-1.75, 1.85]) at(wheel(0.4, 0.28), x, 0.4, e, TYRE); }
-  at(box(0.1, 0.42, 1.8), -2.78, 1.16, 0, paint); at(box(0.05, 0.24, 1), 2.86, 0.9, 0, '#2a2d30'); for (const x of [-2.92, 2.9]) at(box(0.14, 0.16, 1.9), x, 0.55, 0, '#b9bcbd'); at(box(1.95, 0.03, 1.66), -1.75, 0.985, 0, '#33373a');
-}
 /** An old truck with a long nose, carrying a round tank, a boxy tank, or a boom with a basket. */
 function truck(s: Soup, m: THREE.Matrix4, kind: Vehicle, paint: string) {
   const at = putter(s, m); at(box(6.8, 0.26, 1), 0, 0.82, 0, '#2b2e31'); at(box(1.5, 0.75, 1.8), 2.75, 1.3, 0, paint); at(box(0.06, 0.42, 1.3), 3.52, 1.3, 0, '#6d7274'); for (const e of [-0.78, 0.78]) at(box(0.06, 0.2, 0.22), 3.52, 1.3, e, '#efeee4'); at(box(0.16, 0.24, 2.1), 3.62, 0.78, 0, '#d9dbd9');
@@ -51,12 +46,14 @@ export function plow(s: Soup, m: THREE.Matrix4, p: (typeof PLOWS)[number]) {
   const f = 3.05; at(box(0.12, p.high - 0.12, p.blade), f, p.high / 2 + 0.12, 0, p.paint); at(box(0.14, 0.14, p.blade), f + 0.02, 0.09, 0, dark); at(box(0.3, 0.14, p.blade), f + 0.1, p.high + 0.02, 0, p.paint); for (const e of [-0.28, 0.28]) at(box(0.14, p.high - 0.1, 0.16), f - 0.12, p.high / 2, e * p.blade, dark); if (p.blade > 5) for (const e of [-0.5, 0.5]) at(box(1.15, p.high - 0.1, 0.1), f + 0.55, p.high / 2 + 0.06, e * p.blade, p.paint);
 }
 
+/** The pickups of the row, and two by the road. */
+export const YARD_CARS: Car[] = [...YARD.flatMap(({ kind, ...v }) => (kind === 'pickup' ? [{ ...v, kind }] : [])), { x: -159, z: -174, yaw: -0.18, kind: 'pickup', paint: '#e8e9e6' }, { x: -151, z: -172.4, yaw: -0.18, kind: 'pickup', paint: '#26292c' }];
 /** Put the whole row on the ground, whose height `ground` gives, and hand back the plows to be drawn on their own. */
 export function yard(s: Soup, ground: (x: number, z: number) => number, soup: () => Soup) {
   const M = (x: number, z: number, yaw = 0) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, ground(x, z), z), rod = (x: number, z: number, h: number, r: number, c: string, up = 0) => s.add(new THREE.CylinderGeometry(r * 0.75, r, h, 7), M(x, z).multiply(new THREE.Matrix4().makeTranslation(0, up + h / 2, 0)), c);
-  for (const v of YARD) v.kind === 'pickup' ? car(s, M(v.x, v.z, v.yaw), 'pickup', v.paint) : truck(s, M(v.x, v.z, v.yaw), v.kind, v.paint);
-  // Outside the fence, by the road: a white cargo trailer and two parked cars.
-  { const at = putter(s, M(-136, -169.6, -0.18)); at(box(4.8, 2.1, 2.1), 0, 1.6, 0, '#eeefed'); at(box(1.4, 0.1, 0.1), 3, 0.55, 0, '#55595b'); for (const e of [-1, 1]) for (const x of [-0.8, 0]) at(wheel(0.34, 0.2), x, 0.34, e, TYRE); } pickup(s, M(-159, -174, -0.18), '#e8e9e6'); pickup(s, M(-151, -172.4, -0.18), '#26292c');
+  for (const v of YARD) if (v.kind !== 'pickup') truck(s, M(v.x, v.z, v.yaw), v.kind, v.paint);
+  // Outside the fence, by the road: a white cargo trailer.
+  { const at = putter(s, M(-136, -169.6, -0.18)); at(box(4.8, 2.1, 2.1), 0, 1.6, 0, '#eeefed'); at(box(1.4, 0.1, 0.1), 3, 0.55, 0, '#55595b'); for (const e of [-1, 1]) for (const x of [-0.8, 0]) at(wheel(0.34, 0.2), x, 0.34, e, TYRE); }
   // Power poles with a crossarm; the short one is a stub. Then the road lamps, each arm reaching over the road.
   for (const [x, z, h] of POSTS) { rod(x, z, h, 0.17, '#8b7358'); if (h < 9) continue; const at = putter(s, M(x, z, 1.75)); at(box(0.12, 0.14, 2.3), 0, h - 0.5, 0, '#7d6850'); for (const e of [-1, 0, 1]) at(box(0.09, 0.2, 0.09), 0, h - 0.33, e, '#cfd3d2'); if (x > -70) at(new THREE.CylinderGeometry(0.24, 0.24, 0.8, 8), 0.4, h - 1.9, 0, '#c3c8c9'); }
   for (const [x, z] of ROAD_LAMPS) { rod(x, z, 10, 0.12, '#6f6a5f'); const at = putter(s, M(x, z)); at(box(2.4, 0.08, 0.08), -1.15, 10.1, 0, '#6f6a5f', -0.1); at(box(0.7, 0.13, 0.28), -2.5, 10.24, 0, '#9ba1a3'); }

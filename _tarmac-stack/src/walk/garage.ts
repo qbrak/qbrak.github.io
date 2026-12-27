@@ -18,7 +18,7 @@ import { doorstep, gap, outline, park, RIDES, stance, stand, tugSpec, wrap, type
 import { takeWheel } from './tug-drive.ts';
 
 /** A picture for driving: turning wheels, lamps, and the driver at the wheel. */
-interface Rig { root: THREE.Object3D; wheels: { m: THREE.Object3D; r: number; front: boolean }[]; driver: DriverMesh; lamps: Lamps; /** What its engine sounds like, or null for an electric one. */ engine: EngineSound | null; /** Speeds at which its gearbox changes up, m/s. */ gears?: number[]; /** What leans on the springs. The wheels and the shade on the ground do not. */ body?: THREE.Group; dash?: { update(dt: number, r: DashReading & { speed: number }): void } }
+interface Rig { root: THREE.Object3D; wheels: { m: THREE.Object3D; r: number; front: boolean }[]; driver: DriverMesh; lamps: Lamps; /** What its engine sounds like, or null for an electric one. */ engine: EngineSound | null; /** What leans on the springs. The wheels and the shade on the ground do not. */ body?: THREE.Group; dash?: { update(dt: number, r: DashReading & { speed: number }): void } }
 export interface Shot { eye: THREE.Vector3; yaw: number; pitch: number; roll: number }
 /** What the walker asks for while driving. `yaw` and `pitch` are how far a finger turns the head. */
 export interface Hands extends Ask { yaw: number; pitch: number; looking: boolean }
@@ -36,15 +36,14 @@ function cartRig(): Rig {
   const wheels = root.userData.wheels as { m: THREE.Object3D; r: number }[], body = new THREE.Group(), shell = new THREE.Mesh(root.geometry, root.material), all = new THREE.Group(); shell.castShadow = shell.receiveShadow = true; all.name = root.name; body.add(shell); for (const o of [...root.children]) (wheels.some(w => w.m === o) ? all : body).add(o); all.add(body);
   return { root: all, body, wheels: wheels.map((w, i) => ({ ...w, front: i > 1 })), driver, lamps: { x: 1.36, y: 0.566, z: 0.33, backX: -1.36, backY: 0.55, backZ: 0.47 }, engine: null };
 }
-/** An old flat four with an uneven beat. The numbers are estimates. */ const BOXER: EngineSound = { cylinders: 4, idle: 760, governed: 3600, sag: 0.08, up: 0.16, down: 0.4, lump: 0.5, hunt: 0.01, pipe: [82, 195], loud: 0.75 };
+/** An old flat four with an uneven beat. The numbers are estimates. */ const BOXER: EngineSound = { cylinders: 4, idle: 760, governed: 3600, sag: 0.08, up: 0.16, down: 0.4, lump: 0.5, hunt: 0.01, pipe: [82, 195], loud: 0.75, squeal: 0.3, road: true };
 function wagonRig(): Rig {
-  const { root, wheels, helm, eye } = wagon(true), driver = new DriverMesh(), c = driver.cockpit, at = helm.parent!.matrix.elements; /* He sits low, with his legs ahead of him, and holds the car's own wheel. */ const p = driver.root.position.set(eye.x - 0.07, eye.y - 0.71, at[14]); c.bare(); c.reach(at[12] - p.x, at[13] - p.y, 1.15); c.floor = 0.36 - p.y; helm.visible = false; root.add(driver.root);
+  const { root, wheels, helm, eye } = wagon(true), driver = new DriverMesh(), c = driver.cockpit, at = helm.parent!.matrix.elements; /* He sits low, with his legs ahead of him, and holds the car's own wheel. */ const p = driver.root.position.set(eye.x - 0.07, eye.y - 0.71, at[14]); c.bare(); c.reach(at[12] - p.x, at[13] - p.y, 1.15); c.floor = 0.36 - p.y; /* The driver's hands turn it. */ c.wear(helm); root.add(driver.root);
   const dash = new Clocks(); /* Just in front of the dials that are part of the body, which are only a picture. */ dash.root.position.set(eye.x + 0.667, 0.905, eye.z); dash.root.rotation.y = -Math.PI / 2; root.add(dash.root);
   const body = new THREE.Group(); for (const o of [...root.children]) if (o.name !== 'wagon shade' && !wheels.some(w => w.m === o)) body.add(o); root.add(body);
-  return { root, wheels, driver, body, dash, lamps: { x: WAGON.l / 2 - 0.1, y: 0.78, z: 0.58, backX: 0.07 - WAGON.l / 2, backY: 0.975, backZ: 0.75 }, engine: BOXER, gears: [0, 5, 10, 16.8] };
+  return { root, wheels, driver, body, dash, lamps: { x: WAGON.l / 2 - 0.1, y: 0.78, z: 0.58, backX: 0.07 - WAGON.l / 2, backY: 0.975, backZ: 0.75 }, engine: BOXER };
 }
 const rigOf = (r: Ride): Rig => (r.style ? tugRig(r.style) : r.id === 'wagon' ? wagonRig() : cartRig());
-/** How far up its range the engine is at this speed, 0 to 1. */ const pull = (g: Rig, v: number, top: number) => { if (!g.gears) return 0.72 * v / top; const i = Math.max(1, g.gears.findIndex(q => v < q)), a = g.gears[i - 1], b = g.gears[i]; return (i > 1 ? 0.24 : 0) + (i > 1 ? 0.26 : 0.5) * (v - a) / (b - a); };
 
 /** Getting into what stands about, driving it, and getting out again. It is there for one walk. */
 export class Garage {
@@ -86,7 +85,7 @@ export class Garage {
     this.rolled += d.v * dt; for (const w of g.wheels) { w.m.rotation.y = w.front ? d.steer : 0; w.m.children[0].rotation.z = -this.rolled / w.r; }
     const c = g.driver.scene; c.steer = d.steer; c.drive = h.go * d.foot; c.brake = d.braking; c.speed = d.v; g.driver.lever = d.lever ?? (d.v < -0.05 || h.go < 0 && d.v < 0.05 ? 'R' : 3); g.driver.update(dt);
     // The engine, or the hum of the motor, some twenty times a second.
-    if ((this.tick += dt) > 0.045) { const e = g.engine ?? ELECTRIC, w = d.engine, share = w?.share ?? Math.min(1, pull(g, Math.abs(d.v), d.top) + 0.28 * d.foot), rpm = g.engine ? this.revs.step(e, this.tick, 'running', share, w?.load ?? d.foot * (1 - 0.6 * Math.abs(d.v) / d.top)) : 0; this.rpm = rpm; this.tick = 0; this.sound.bed(e, rpm, this.revs.load, d.v, d.braking, true); }
+    if ((this.tick += dt) > 0.045) { const e = g.engine ?? ELECTRIC, w = d.engine, share = w?.share ?? 0, rpm = g.engine ? this.revs.step(e, this.tick, 'running', share, w?.load ?? 0) : 0; this.rpm = rpm; this.tick = 0; this.sound.bed(e, rpm, this.revs.load, d.v, d.braking, true); }
     g.dash?.update(dt, { rpm: this.rpm, speed: d.v, heat: 0.45, warn: false });
     // Looking: a finger turns the head, and under way it comes round to the front again.
     const l = this.look; l.yaw = clamp(l.yaw + h.yaw, -2.7, 2.7); l.pitch = clamp(l.pitch + h.pitch, -1, 0.5); if (h.looking || h.yaw || h.pitch) l.since = 0; else l.since += dt; if (l.since > 1.4 && Math.abs(d.v) > 0.6) { l.yaw -= l.yaw * k(2.2); l.pitch += (this.down - l.pitch) * k(2.2); }
@@ -106,4 +105,4 @@ export class Garage {
   /** The walk is over: the still pictures take over again. `home` says whether one has to go back to where it is kept. Returns the names of those. */
   end(needed: (r: Ride) => boolean) { this.stop(); const close: string[] = []; for (const r of this.went) { if (RIDES.get(r.id) !== r) continue; park(r, r.at); if (needed(r)) close.push(r.kind.name); if (r.mesh) r.mesh.visible = true; } for (const g of this.rigs.values()) { g.driver.dispose(); g.root.removeFromParent(); g.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) m.geometry.dispose(); }); } this.rigs.clear(); this.went.clear(); return close; }
 }
-/** The golf cart has no engine to hear: only its tyres, and the hum that `Quiet` makes. */ const ELECTRIC: EngineSound = { cylinders: 4, idle: 800, governed: 2500, sag: 0, up: 0.2, down: 0.3, lump: 0, hunt: 0, pipe: [100, 240], loud: 0 };
+/** The golf cart has no engine to hear: only its tyres, and the hum that `Quiet` makes. */ const ELECTRIC: EngineSound = { cylinders: 4, idle: 800, governed: 2500, sag: 0, up: 0.2, down: 0.3, lump: 0, hunt: 0, pipe: [100, 240], loud: 0, squeal: 0.4 };

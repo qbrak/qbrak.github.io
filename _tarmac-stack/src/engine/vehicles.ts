@@ -182,8 +182,9 @@ export interface Orders {
  */
 export function drive(t: Tug, dt: number, ask: Feet, { strength = 1, towing = false, limit = t.spec.maxSpeed, wheel = false, check = 0, hands = 1.5 }: Orders = {}) {
   const p = t.spec.pedals ? { ...PEDALS, ...t.spec.pedals } : PEDALS, ease = (v: number, to: number, r: number) => v + clamp(to - v, -r * dt, r * dt), go = ask.drive, v = t.forwardSpeed, against = go * v < 0 && Math.abs(v) > p.rolls, own = Math.max(check, against ? p.against : 0);
-  t.throttle = ease(t.throttle * go < 0 ? 0 : t.throttle, go, Math.abs(go) > Math.abs(t.throttle) ? p.press : p.lift); t.steer = wheel ? ask.steer : ease(t.steer, ask.steer, hands);
+  t.throttle = ease(t.throttle * go < 0 ? 0 : t.throttle, go, Math.abs(go) > Math.abs(t.throttle) ? p.press : p.lift); const lock = p.side ? Math.min(1, Math.atan(p.side * t.spec.wheelbase / Math.max(0.5, v * v)) / rad(t.spec.maxSteer)) : 1; t.steer = wheel ? ask.steer : ease(t.steer, clamp(ask.steer, -lock, lock), hands);
   t.pace = strength; t.pickUp = p.pickUp ?? PICK_UP * strength * haste(t.gear, v, towing); t.speedLimit = limit;
   // With the lever pulled against the way it rolls the machine brakes itself, more gently than with the pedal.
-  t.brake = ask.brake || own ? Math.min(ask.brake ? towing ? 0.7 : 1 : own, t.brake + dt * (ask.brake && towing ? 0.6 : towing ? 1.2 : p.brake)) : 0;
+  const boot = (p.most ?? 1) * (p.soft && /* Once it stands, the boot holds it. */ Math.abs(v) > 0.05 ? Math.min(1, 0.3 + 0.7 * Math.abs(v) / p.soft) : 1);
+  t.brake = ask.brake || own ? Math.min(ask.brake ? towing ? 0.7 : Math.max(boot, own) : own, t.brake + dt * (ask.brake && towing ? 0.6 : towing ? 1.2 : p.brake)) : 0;
 }
