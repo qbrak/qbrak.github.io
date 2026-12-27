@@ -2,6 +2,7 @@ import type { Air } from '../render/air.ts';
 import { WeatherSound } from './weather-sound.ts';
 import { EngineVoice, type EngineSound } from './engine-sound.ts';
 
+/** A second of plain noise. */ const hush = (c: AudioContext) => { const b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
 /**
  * Small synthesised sounds; no audio files. Starts on the first touch or key press.
  *
@@ -42,7 +43,7 @@ export class Sound {
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.connect(c.destination); this.out = gain(this.level, lim);
     this.motor = new EngineVoice(c, this.out);
     const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const hiss = c.createBufferSource(); hiss.buffer = noise; hiss.loop = true; this.tyres = gain(0, this.out); this.brakes = gain(0, this.out); hiss.connect(filter('bandpass', 520, 0.6, this.tyres)); hiss.connect(filter('bandpass', 2600, 5, this.brakes)); this.edge = gain(0, this.out); hiss.connect(filter('bandpass', 1350, 1.6, this.edge)); this.snow = gain(0, this.out); hiss.connect(filter('lowpass', 420, 0.7, this.snow)); hiss.start();
+    const hiss = c.createBufferSource(); hiss.buffer = noise; hiss.loop = true; this.tyres = gain(0, this.out); this.brakes = gain(0, this.out); hiss.connect(this.road = filter('bandpass', 520, 0.6, this.tyres)); hiss.connect(filter('bandpass', 2600, 5, this.brakes)); this.edge = gain(0, this.out); hiss.connect(filter('bandpass', 1350, 1.6, this.edge)); this.snow = gain(0, this.out); hiss.connect(filter('lowpass', 420, 0.7, this.snow)); hiss.start();
     this.outside = new WeatherSound(c, this.out!);
   }
   private outside: WeatherSound | null = null;
@@ -53,10 +54,17 @@ export class Sound {
   bed(engine: EngineSound, rpm: number, load: number, speed: number, brake: number, run: boolean) {
     if (!this.c) return; const t = this.c.currentTime, v = Math.abs(speed), set = (g: AudioParam, x: number, k = 0.12) => g.setTargetAtTime(x, t, k);
     this.motor!.set(engine, rpm, load, run);
-    set(this.tyres.gain, run ? Math.min(0.12, v * 0.045) : 0); set(this.brakes.gain, run && v > 0.08 ? Math.min(0.2, brake * 0.3) * Math.min(1, v * 1.2) : 0, 0.06);
+    // Past the pace of a tug the road gets louder and brighter, in something that goes that fast.
+    const fast = (engine.road ? 1 : 0) * Math.min(1, Math.max(0, v - 3) / 13); if (this.road) set(this.road.frequency, 520 + 520 * fast);
+    set(this.tyres.gain, run ? Math.min(0.12, v * 0.045) + 0.13 * fast : 0); set(this.brakes.gain, run && v > 0.08 ? Math.min(0.2, brake * 0.3) * Math.min(1, v * 1.2) * (engine.squeal ?? 1) : 0, 0.06);
+    // Air brakes: what was held is let go.
+    if (engine.air && run && rpm > 0) { if (brake > 0.2) this.held = Math.max(this.held, brake); else if (this.held && brake < 0.03) { this.sigh(this.held); this.held = 0; } } else this.held = 0;
   }
+  private road: BiquadFilterNode | null = null; private held = 0;
+  /** Air out of the brakes of a truck, `k` for how hard they were on, 0 to 1. */ private sigh(k: number) { const c = this.c; if (!c || !this.live) return; const n = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime, len = 0.25 + 0.3 * k; n.buffer = this.air ??= hush(c); b.type = 'highpass'; b.frequency.setValueAtTime(3200, t); b.frequency.exponentialRampToValueAtTime(1500, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05 + 0.09 * k, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0004, t + len); n.connect(b).connect(g).connect(this.out!); n.start(t); n.stop(t + len); }
+  private air: AudioBuffer | null = null;
   /** Snow under the wheels and against the blade: `scrape` is the bare edge on hard ground, `full` the heap that is pushed, both 0 to 1. */
-  plow(speed: number, scrape: number, full: number) { if (!this.c) return; const t = this.c.currentTime, v = Math.min(1, Math.abs(speed) / 4); this.edge.gain.setTargetAtTime(scrape * 0.09, t, 0.08); this.snow.gain.setTargetAtTime(v * (0.05 + 0.3 * full), t, 0.15); }
+  plow(speed: number, scrape: number, full: number) { if (!this.c) return; const t = this.c.currentTime, v = Math.min(1, Math.abs(speed) / 4); this.edge.gain.setTargetAtTime(scrape * 0.09, t, 0.08); /* A heap breaks and rolls as it is pushed, so its rumble is never even. */ this.snow.gain.setTargetAtTime(Math.sqrt(v) * (0.05 + 0.34 * full * (0.7 + 0.6 * Math.random())), t, 0.08); }
   private hit(freq: number, len: number, vol: number, type: OscillatorType = 'triangle') { if (!this.c || !this.live) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len); o.connect(g).connect(this.out!); o.start(t); o.stop(t + len); }
   clunk(v: number) { const k = Math.min(1, v * 2.5); this.hit(190, 0.12, 0.08 + 0.3 * k, 'square'); this.hit(1250, 0.2, 0.05 + 0.1 * k); }
   private rang = { t: -9, v: 0 }; private grit: AudioBuffer | null = null;

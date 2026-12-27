@@ -1,5 +1,5 @@
 import type { Object3D } from 'three';
-import { heading, styledTug, TUGS, type Gear, type Lever, type TugSpec, type Pose, type TowWorld, type TugStyle } from '../engine/index.ts';
+import { Gearbox, heading, styledTug, TUGS, type Gear, type Lever, type TugSpec, type Pose, type TowWorld, type TugStyle } from '../engine/index.ts';
 import { stood } from '../render/billings.ts';
 import { CART, CART_AXLES } from '../render/golf-cart.ts';
 import { WAGON } from '../render/wagon.ts';
@@ -18,12 +18,14 @@ export interface Light extends Kind {
   /** Most the front wheels turn, radians, and how fast, radians a second. */ lock: number; turn: number;
   /** Top speed ahead and back, m/s. */ top: number; back: number; /** Gathering speed, rolling out with the pedal up, and braking, m/s². */ push: number; drag: number; brake: number; /** Hardest it goes round a corner, m/s². */ grip: number;
   /** Seconds from straight ahead to as far as the wheels may turn at that speed, or null for one that turns them at one pace. */ ease?: number;
+  /** How fast a boot brings the pedal and the brake down, shares of the way a second. */ press: number; bite: number; /** Below this speed, m/s, the brake eases off, so that it comes to rest without a jolt. */ soft: number;
+  /** Where each gear of an automatic box ends, m/s. Left out for a motor without one. */ shifts?: readonly number[];
 }
 export const light = (k: Kind): k is Light => !k.gears;
 /** Speeds are estimates: a fleet golf cart is held to about 13 mph. */
-export const CARTED: Light = { name: 'golf cart', l: CART.l, w: CART.w, h: 2.08, axles: CART_AXLES, track: 1.02, lock: 0.56, turn: 1.6, top: 5.8, back: 2.6, push: 1.7, drag: 1.5, brake: 4.2, grip: 3.2, ease: 0.3 };
+export const CARTED: Light = { name: 'golf cart', l: CART.l, w: CART.w, h: 2.08, axles: CART_AXLES, track: 1.02, lock: 0.56, turn: 1.6, top: 5.8, back: 2.6, push: 1.7, drag: 1.5, brake: 4.2, grip: 3.2, ease: 0.3, press: 2.2, bite: 5, soft: 0.8 };
 /** A light car with a two and a half litre engine: it pulls away and stops harder than anything else here, rolls on when the pedal is up, and holds the road. On the open ramp it does 36 mph. The numbers are estimates. */
-export const DRIVEN: Light = { name: 'Subaru', l: WAGON.l, w: WAGON.w, h: WAGON.h, axles: WAGON.axles, track: 1.51, lock: 0.6, turn: 2.6, top: 16, back: 4.8, push: 4.4, drag: 1.2, brake: 8.5, grip: 7, ease: 0.28 };
+export const DRIVEN: Light = { name: 'Subaru', l: WAGON.l, w: WAGON.w, h: WAGON.h, axles: WAGON.axles, track: 1.51, lock: 0.6, turn: 2.6, top: 16, back: 4.8, push: 4.4, drag: 1.2, brake: 8.5, grip: 7, ease: 0.28, press: 4, bite: 6, soft: 1.6, shifts: [5, 10, 16.8] };
 const T = TUGS.open5, TUG: Kind = { name: 'tug', l: T.length, w: T.width, h: 1.75, axles: [T.wheelbase / 2, -T.wheelbase / 2], track: T.track };
 export interface Ride { readonly id: string; readonly kind: Kind; /** For a tug, which of the three. */ readonly style?: TugStyle; /** Where it is kept, and where it stands now. */ readonly home: Pose; at: Pose; /** The still picture of it, to be moved along. */ mesh: Object3D | null }
 /** Everything there is to drive just now. The tugs come and go with the job. */
@@ -83,19 +85,25 @@ export interface AtWheel {
 }
 /** One of the light ones being driven. The rear wheels follow the front ones without slipping, and it does not go through anything solid: it stops, or slides along. */
 export class Drive implements AtWheel {
-  /** Speed ahead, m/s. */ v = 0; /** Angle of the front wheels, positive to the left. */ steer = 0; /** How hard the pedal is pressed, 0 to 1, and the brake. */ foot = 0; braking = 0; /** Speed at which it ran into something in the last step, m/s, and what that was. */ hit = 0; struck: Block | null = null; /** Somebody stands in the way. */ shy = false;
+  /** Speed ahead, m/s. */ v = 0; /** Angle of the front wheels, positive to the left. */ steer = 0; /** How hard the pedal is pressed, 0 to 1, and the brake. */ foot = 0; braking = 0; private boot = 0; /** Speed at which it ran into something in the last step, m/s, and what that was. */ hit = 0; struck: Block | null = null; /** Somebody stands in the way. */ shy = false;
   /** On snow it also slides sideways, m/s, positive to the left, and the tail comes round. */ slide = 0;
-  constructor(readonly kind: Light, readonly at: Pose) {}
+  private box: Gearbox | null;
+  constructor(readonly kind: Light, readonly at: Pose) { this.box = kind.shifts ? new Gearbox(kind.shifts) : null; }
+  /** How fast the engine turns, and how hard it works, 0 to 1. A motor without gears has nothing to tell. */
+  get engine() { const b = this.box, foot = b?.changing ? 0 : this.foot; return b ? { share: Math.min(1, (b.gear ? 0.06 : 0) + 0.46 * b.turns(this.v) + 0.3 * foot), load: foot * (1 - 0.6 * Math.abs(this.v) / this.kind.top) } : undefined; }
   /** Top speed the way it goes now. */ get top() { return this.kind.top; }
   step(dt: number, ask: Ask, solid: readonly Block[], people: readonly P[] = []) {
     const back = ask.go < 0, mu = ROAD.mu?.(this.at.x, this.at.z) ?? 1, slick = mu < SLICK, most_ = mu * 9.81, k = { ...this.kind }; if (slick) { k.push = Math.min(k.push, most_); k.brake = Math.min(k.brake, most_); k.grip = Math.min(k.grip, most_); } const want = ask.go * (back ? k.back : k.top); this.hit = 0; this.struck = null; dt = Math.min(dt, 0.1); if (dt <= 0) return;
     // Against the way it rolls the pedal is the brake. It stands before it goes the other way.
-    const against = want * this.v < 0 && Math.abs(this.v) > 0.05, brake = ask.brake || against, goal = brake ? 0 : want, rate = brake ? k.brake : Math.abs(goal) > Math.abs(this.v) ? k.push * (1 - 0.55 * Math.abs(this.v) / k.top) : k.drag; this.v += Math.max(-rate * dt, Math.min(rate * dt, goal - this.v));
-    this.foot = brake ? 0 : Math.abs(ask.go); this.braking = brake && Math.abs(this.v) > 0.05 ? 1 : ask.brake ? 0.6 : 0;
+    const against = want * this.v < 0 && Math.abs(this.v) > 0.05, brake = ask.brake || against, goal = brake ? 0 : want, press = brake ? 0 : Math.abs(ask.go), on = Math.abs(this.v) > 0.05;
+    // A boot on a pedal, not a switch. Off it comes at once.
+    this.foot = press > this.foot ? Math.min(press, this.foot + k.press * dt) : press; this.boot = brake ? Math.min(1, this.boot + k.bite * dt) : 0; this.box?.step(dt, this.v);
+    const pull = k.push * (1 - 0.55 * Math.abs(this.v) / k.top) * (press ? this.foot / press : 1) * (this.box?.changing ? 0.25 : 1), rate = brake ? k.brake * this.boot * Math.min(1, 0.3 + 0.7 * Math.abs(this.v) / k.soft) : Math.abs(goal) > Math.abs(this.v) ? pull : k.drag; this.v += Math.max(-rate * dt, Math.min(rate * dt, goal - this.v));
+    this.braking = brake && on ? this.boot : ask.brake ? 0.6 : 0;
     // For people it brakes by itself.
     const way = Math.sign(this.v || want), safe = room(k, this.at, way, this.v, k.brake, people); this.shy = Math.abs(this.v) > safe; if (this.shy) this.v = way * safe;
     // Fast, the wheel turns less: nobody rolls a golf cart here.
-    const base = k.axles[0] - k.axles[1], most = Math.min(k.lock, Math.atan((slick ? k.grip * 2.2 : k.grip) * base / Math.max(0.5, this.v * this.v))), to = Math.max(-1, Math.min(1, ask.turn)) * most, pace = Math.min(k.turn, k.ease ? most / k.ease : Infinity) * dt; this.steer += Math.max(-pace, Math.min(pace, to - this.steer)); this.steer = Math.max(-most, Math.min(most, this.steer));
+    const base = k.axles[0] - k.axles[1], most = Math.min(k.lock, Math.atan((slick ? k.grip * 2.2 : k.grip) * base / Math.max(0.5, this.v * this.v))), to = Math.max(-1, Math.min(1, ask.turn)) * most, pace = Math.min(k.turn, k.ease ? most / (k.ease * (1 + 0.6 * Math.abs(this.v) / k.top)) : Infinity) * dt; this.steer += Math.max(-pace, Math.min(pace, to - this.steer)); this.steer = Math.max(-most, Math.min(most, this.steer));
     const n = Math.max(1, Math.ceil(Math.abs(this.v) * dt / 0.06)), t = dt / n; for (let i = 0; i < n && Math.abs(this.v) > 1e-3; i++) { const yaw = this.at.yaw; this.move(t, base, solid); this.skid(t, wrap(this.at.yaw - yaw), slick ? k.grip : 0); }
   }
   /** The nose has turned, but on snow the car goes on the way it went, until the tyres have caught it: with the pedal down they take longer. */

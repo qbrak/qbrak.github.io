@@ -28,6 +28,7 @@ import { Signs } from './signs.ts';
 import { Walkers, type StopCall } from './walkers.ts';
 import { EngineLife, LAST_WORDS } from './engine-life.ts';
 import { Trouble } from './trouble.ts';
+import { Fingers } from './fingers.ts';
 import { Sound } from './sound.ts';
 import { Revs, engineOf } from './engine-sound.ts';
 import { Readout } from './readout.ts';
@@ -39,7 +40,7 @@ import { Foot } from '../walk/foot.ts';
 import { Opening, type Arrival } from './opening.ts';
 import { School } from '../training/school.ts';
 import type { BlowerCab } from '../snow/blower-cab.ts';
-import { RESCUE, SnowGame } from '../snow/dig.ts';
+import { RESCUE, SLOWS, SnowGame } from '../snow/dig.ts';
 import { footing } from '../snow/layer.ts';
 import { across, faceWest, tiesOf } from './tie-spots.ts';
 import { SNOWS } from '../snow/jobs.ts';
@@ -97,10 +98,10 @@ class Game {
     this.weather.air.hour = matchMedia('(pointer: coarse)').matches ? 9.5 : 16.85; /* First visit: a fine October afternoon with the sunset on its way. On a phone or tablet it is morning, with the whole day before the sunset. */ this.weather.step(0);
     try { const v = localStorage.getItem('tarmac-view'); this.pick = CAMS.find(c => c[1] === v)?.[1] ?? null; } catch { /* private mode */ }
     try { const t = localStorage.getItem('tarmac-tug'); if (t === 'green' || t === 'white') this.style = t; } catch { /* private mode */ }
-    this.scene = new TowScene($<HTMLCanvasElement>('view')); this.cast = new People(this.scene, this.sound, on => { this.paused = on; this.last = 0; document.body.classList.toggle('face', on); }); addEventListener('resize', () => this.fit()); this.fit(); this.bind(); this.fillMenu(); this.foot = new Foot(this, $('getup'), t => this.toast(t, 5));
+    this.scene = new TowScene($<HTMLCanvasElement>('view')); this.cast = new People(this.scene, this.sound, on => { this.paused = on; this.last = 0; document.body.classList.toggle('face', on); }); addEventListener('resize', () => { this.fit(); /* A phone that is being turned may still give the old size. */ setTimeout(() => this.fit(true), 400); }); this.fit(); this.bind(); this.fillMenu(); this.foot = new Foot(this, $('getup'), t => this.toast(t, 5));
   }
   /** The picture fills the window, unless the training computer has it. */
-  fit() { const b = this.school.box, w = b?.clientWidth || innerWidth, h = b?.clientHeight || innerHeight; this.scene.resize(w, h); }
+  private fitted = ''; fit(/** Only if that is something new. */ late = false) { const b = this.school.box, w = b?.clientWidth || innerWidth, h = b?.clientHeight || innerHeight; if (late && this.fitted === `${w} ${h}`) return; this.fitted = `${w} ${h}`; this.scene.resize(w, h); }
   /** The training computer in the line room: see src/training. */ readonly school = new School<Snap>(this);
   /** Sit down at it. */ train(walk: Walk, lesson?: string) { return this.school.open(walk, lesson); }
   /** On foot: see src/walk. */ readonly foot: Foot; /** The hangar's door, for the driver and the walker. */ readonly hangar = new HangarDoor(this.sound, $<HTMLButtonElement>('door'), (t, s, bad) => { if (bad) this.sound.shout(); this.toast(t, s, bad); });
@@ -136,7 +137,7 @@ class Game {
   /** The first view of the game, and the job that waits behind it. */
   readonly opening = new Opening({ game: this, weather: this.weather, play: () => this.toJob(), visit: a => this.visit(a), refresh: () => this.scene.refresh() }); private waiting = '';
   /** Open the game on the jet center, with job `id` behind Play. The picture is always that of the first job. */
-  async welcome(id: string) { this.brief = true; try { await this.start(OPENING.id); } finally { this.brief = false; } $('job').hidden = true; this.face(false); this.paused = true; this.waiting = id; const L = [...SHIFT, ...STACKS, ...LEVELS, ...SNOWS].find(l => l.id === id) ?? SHIFT[0]; this.opening.open(L === SHIFT[0] ? `First tow: the ${L.name}` : `${ORDERED.includes(L.id) ? `Job ${ORDERED.indexOf(L.id) + 1}` : 'Next'}: ${L.name.replace(MAKER, '')}`); void this.scene.rest(); }
+  async welcome(id: string) { this.brief = true; try { await this.start(OPENING.id); } finally { this.brief = false; } $('job').hidden = true; this.face(false); this.paused = true; this.waiting = id; const L = [...SHIFT, ...STACKS, ...LEVELS, ...SNOWS, TURN].find(l => l.id === id) ?? SHIFT[0]; this.opening.open(L === SHIFT[0] ? `First tow: the ${L.name}` : `${ORDERED.includes(L.id) ? `Job ${ORDERED.indexOf(L.id) + 1}` : 'Next'}: ${L.name.replace(MAKER, '')}`); void this.scene.rest(); }
   /** Only the first screen is being set up. */ private brief = false;
   /** Straight into the job. One that is planned or read about first still shows its card. */
   private async toJob() { const id = this.waiting; this.waiting = ''; this.opening.close(); this.along = ORDERED.includes(id); await this.start(id); if (!this.level.stack && !this.level.snow) { this.begin(); this.scene.cut(); } }
@@ -248,7 +249,7 @@ class Game {
     this.rolling(dt); if (this.paused) this.hangar.quiet(); else { const own = this.turn; if (!own?.away) this.input(dt); if (own && !this.done) own.before(dt, this.hands()); this.hangar.tick(dt, this.scene.camera.position); this.world.advance(dt); this.chase(); this.snow.step(dt); this.marks(dt); if (this.overview > 0) this.looking(dt); else if (!this.done) this.stats.time += dt; for (const e of this.world.drainEvents()) { this.event(e); own?.event(e); } }
     const own = this.turn; if (own && !this.paused) own.after(dt, ms / 1000);
     this.near = own?.away ? null : this.world.hooked ?? this.closest(); if (own && !this.done && own.view(this.paused ? 0 : dt, ms / 1000)) this.near = null; else { this.scene.setTies(this.level.zone.ties && !this.pinning ? this.movers.flatMap(a => tiesOf(this.level, a.spec.id, a.pose)!.at.map(q => ({ ...q, shown: this.towed.has(a.id) || this.world.hooked?.aircraft === a }))) : []); this.scene.update(dt, ms / 1000, this.near); if (own && !this.paused) own.look(dt); } this.cast.update(dt, this.playing, this.busyTurn, this.pad.drive !== 0 || this.pad.steer !== 0 || this.keys.size > 0); this.scene.insets = this.riding ? this.signs.draw(this.walkers.walkers, this.scene, this.playing && !this.pinning, this.voiceTop()) : own && !this.done ? own.windows : []; this.scene.render(); own?.hear(this.paused ? 0 : dt);
-    if (ms - this.hud > 45) { const gap = Math.min(0.2, (ms - this.hud) / 1000); this.hud = ms; this.gauges(); { const t = this.world.tug, e = engineOf(t.spec), D = this.snow.digger; if (D) this.sound.plow(this.paused ? 0 : t.forwardSpeed, D.scrape, D.full); else this.sound.plow(this.paused || !this.snow.under ? 0 : t.forwardSpeed, 0, 0); const v = Math.abs(t.forwardSpeed), run = !this.paused; this.revs.step(e, gap, this.life.state, run ? t.revShare : 0, run ? t.load : 0); this.sound.bed(e, this.revs.rpm, this.revs.load, v, t.brake, run); this.sound.weather(AIR, this.scene.indoors, run || this.sky.shown); } if (ms > this.toastAt) $('toast').classList.remove('on'); }
+    if (ms - this.hud > 45) { const gap = Math.min(0.2, (ms - this.hud) / 1000); this.hud = ms; this.gauges(); { const t = this.world.tug, e = engineOf(t.spec), D = this.snow.digger; if (D) this.sound.plow(this.paused ? 0 : t.forwardSpeed, D.scrape, D.full); else this.sound.plow(this.paused || !this.snow.under ? 0 : t.forwardSpeed, 0, 0); const v = Math.abs(t.forwardSpeed), run = !this.paused, toil = this.snow.toil; this.revs.step(e, gap, this.life.state, run ? t.revShare * (1 - SLOWS * toil) : 0, run ? Math.max(t.load, toil) : 0, v); this.sound.bed(e, this.revs.rpm, this.revs.load, v, t.brake, run); this.sound.weather(AIR, this.scene.indoors, run || this.sky.shown); } if (ms > this.toastAt) $('toast').classList.remove('on'); }
     this.showEngine(dt, ms / 1000); this.pointer(); if (ms - this.pathAt > 60) { this.pathAt = ms; this.path(); }
     this.followLever(); if (ms - this.slow > 160) { this.adviseGear(this.paused ? 0 : Math.min(0.5, (ms - this.slow) / 1000)); this.slow = ms; this.slowTick(); }
 
@@ -516,7 +517,7 @@ class Game {
     if (!h && this.precise && this.near && !this.left && !done) {
       if (this.sure) return this.school.again ?? 'The pin fits. Tap Drop pin.'; /* `ring` is told from where the tug's ring looks. The driver always looks over the front, so for the ring at the back it is the other way round. */ const r = this.near.closestRing, onward = (r.ahead > 0) === (r.end === 1), side = r.left * r.end > 0 ? 'left' : 'right', cm = (v: number) => r.off < 0.1 ? `${Math.round(Math.abs(v) * 1000)} mm` : Math.abs(v) < 0.995 ? `${Math.round(Math.abs(v) * 100)} cm` : `${Math.abs(v).toFixed(1)} m`;
       if (r.fits && !r.square) return 'You are coming in at an angle. Back up, and come in straight.'; if (r.fits && !r.still) return 'It fits. Stop there.';
-      const coach = !(this.strayed && this.school.again) && this.school.coach(); if (coach) return coach; if (r.off > 0.8 && r.off < 10 && r.ahead > 0 && Math.abs(r.left) > r.ahead * 0.4) return `Towbar ${cm(r.left)} to your ${side}, a long way over. ${r.end === 1 ? 'Back up' : 'Drive forward'} a little, then line up with it.`; if (r.off < 10) return `${this.snow.on ? onward ? 'Drive forward' : 'Drive back' : onward ? 'Forward' : 'Back'} ${cm(r.ahead)}. ${Math.abs(r.left) > (r.off < 0.1 ? 0.004 : 0.01) ? `Towbar ${cm(r.left)} to your ${side}.` : 'In line with the towbar.'}`;
+      const coach = !(this.strayed && this.school.again) && this.school.coach(); if (coach) return coach; if (r.off > 0.8 && r.off < 10 && r.ahead > 0 && Math.abs(r.left) > r.ahead * 0.4) return `Towbar ${cm(r.left)} to your ${side}, a long way over. ${r.end === 1 ? 'Back up' : 'Drive forward'} a little, then line up with it.`; if (r.off < 10) return `${this.snow.on ? onward ? 'Drive forward' : 'Drive back' : onward ? 'Forward' : 'Back'} ${cm(r.ahead)}. ${Math.abs(r.left) > (r.off < 0.1 ? 0.004 : 0.01) ? `Towbar ${cm(r.left)} to your ${side}.` : 'In line with the towbar.'}${r.off < 0.1 && this.lessons.on ? ' Drop pin has to turn white first.' : ''}`;
     }
     if (a && this.riding === a) {
       const s = this.rider.state, where = this.indoors ? 'hangar' : 'box'; if (s === 'called' || s === 'braking') return 'Lift off the lever.'; if (s === 'letting go') return 'Brakes coming off.';
@@ -666,7 +667,7 @@ class Game {
   private looking(dt: number) { this.overview -= dt; if (this.overview > 0 && !this.pad.drive && !this.pad.steer && !this.keys.size) return; this.overview = 0; this.scene.view = this.pick ?? 'chase'; this.dropToast(); this.hookRules(); this.slowTick(); }
   // The rules of the hookup, once. After that they are known.
   private hookRules() {
-    try { if (localStorage.getItem('tarmac-told')) return; localStorage.setItem('tarmac-told', '1'); } catch { /* private mode */ } this.toast('Creep up until the rings line up, then drop the pin. A touch costs 5 seconds.', 6);
+    try { if (localStorage.getItem('tarmac-told')) return; localStorage.setItem('tarmac-told', '1'); } catch { /* private mode */ } this.toast('Creep up until the rings line up. Drop the pin when its button turns white. A touch costs 5 seconds.', 6);
   }
   /** Show the result card. It takes no taps for a moment, so the tap that dropped the bar cannot also press a button on the card. */
   /** The finger that dropped the last bar may still be down when the card comes up under it. Only a press that began on the card counts, however long that finger stays. */
@@ -699,7 +700,7 @@ class Game {
   /** One step round to the left (1) or right (-1). */
   private turnHead(by: number) { const n = GLANCES.length; this.lookTo(GLANCES[(GLANCES.indexOf(this.scene.glance) + by + n) % n]); }
   /** Second half of a shift job: the pin is in, so the same aircraft now has to be moved. No card and no pause, play just goes on. */
-  private startMove() { trouble.step(`${this.level.name}: pin in, on to the move`); this.pinning = this.away = false; this.scene.view = this.pick ?? (this.level.parked && !this.people || this.scene.spotBehind /* It would lie behind the camera all the way. */ ? 'top' : 'chase'); this.scene.orbit = { az: 0, el: 0, zoom: 1 }; /* The card before the hookup told where it goes. This is the moment to say how. */ /* It covers the ground ahead, so it goes once the aircraft is rolling. */ const from = this.world.time; this.toast(`${this.pinned} ${this.riding && this.newCrew ? 'Watch the two wing walkers: arms crossed means stop.' : this.level.how}`, 8, false, false, () => this.world.time - from > 3 && (this.world.hooked?.aircraft.speed ?? 0) > 0.15); }
+  private startMove() { trouble.step(`${this.level.name}: pin in, on to the move`); this.pinning = this.away = false; this.scene.view = this.pick ?? (this.level.parked && !this.people || this.scene.spotBehind /* It would lie behind the camera all the way. */ ? 'top' : 'chase'); this.scene.orbit = { az: 0, el: 0, zoom: 1 }; /* The card before the hookup told where it goes. This is the moment to say how. */ /* It covers the ground ahead, so it goes once the aircraft is rolling. */ const from = this.world.time; this.toast(`${this.pinned} ${!this.riding && this.world.hooked?.aircraft.parkingBrake ? 'Release the brakes first. ' : ''}${this.riding && this.newCrew ? 'Watch the two wing walkers: arms crossed means stop.' : this.level.how}`, 8, false, false, () => this.world.time - from > 3 && (this.world.hooked?.aircraft.speed ?? 0) > 0.15); }
   private nextRound() {
     if (this.round < HOOKUPS.length - 1) { this.round++; void this.start('hookup', undefined, true); return; }
     this.ready = false; this.over(); const s = this.stats, clean = !s.bumps && !s.rams && !s.misses, t = Math.round(s.time); $('verdict').textContent = clean ? 'Not a scratch' : 'All hooked up';
@@ -793,10 +794,10 @@ class Game {
   /** Which gear would do better, and since when, in seconds of driving. */ private asking = 0; private better = 0;
   /** Rings the gear that suits the work: a higher one when the tug runs flat out with little to pull, a lower one when it strains and hardly moves. Never a higher one while pushing, which wants care. */
   private adviseGear(dt: number) {
-    const to = this.done || this.snow.plowing || this.turn && !this.turn.driving ? 0 : this.turn?.part?.close && this.world.tug.gear > 1 ? 1 : betterGear(this.world.tug, !!this.world.hooked && !this.turn?.away); this.asking = to && to === this.better ? this.asking + dt : 0; this.better = to;
+    const to = this.done ? 0 : this.snow.plowing ? this.snow.slower ? 1 : 0 : this.turn && !this.turn.driving ? 0 : this.turn?.part?.close && this.world.tug.gear > 1 ? 1 : betterGear(this.world.tug, !!this.world.hooked && !this.turn?.away); this.asking = to && to === this.better ? this.asking + dt : 0; this.better = to;
     $('gear').classList.toggle('now', this.wanted > 0);
   }
-  /** The gear to change to, once that has been so for a moment, or 0. */ private get wanted() { return this.asking > 1.5 ? this.better : 0; }
+  /** The gear to change to, once that has been so for a moment, or 0. */ private get wanted() { return this.asking > (this.snow.plowing ? 0 : 1.5) ? this.better : 0; }
   /** A tap goes to the gear that suits the work if another one would, and otherwise one up. */
   private nextGear() { this.setGear((this.wanted || this.world.tug.gear % 3 + 1) as Gear); }
   private showGear() { const t = this.world.tug, b = $('gear'), back = t.lever === 'R'; b.querySelector('b')!.textContent = String(t.gear); b.querySelector('small')!.textContent = back ? 'reverse' : 'gear'; b.setAttribute('aria-label', `Gear ${t.gear}${back ? ', in reverse now' : ''}. Tap for another gear.`); this.stood = t.lever; this.stoodIn = t.gear; }
@@ -881,7 +882,8 @@ class Game {
     const cv = $('view'), pts = new Map<number, { x: number; y: number }>(); cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.sound.wake(); };
     cv.onpointermove = e => { const p = pts.get(e.pointerId); if (!p) return; const o = this.scene.orbit, all = [...pts.values()], before = all.length > 1 ? Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y) : 0, dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; if (all.length > 1) { const d = Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y); o.zoom = clamp(o.zoom * before / Math.max(20, d), 0.3, 3); } else if (this.scene.view !== 'wing' /* It looks straight down on the rings: turned, it would end up inside the tug. */) { o.az += (this.scene.view === 'pov' ? dx : -dx) * 0.006; o.el = clamp(o.el + dy * 0.005, -1.4, 1.4); } }; cv.onpointerup = cv.onpointercancel = e => pts.delete(e.pointerId); cv.addEventListener('wheel', e => { e.preventDefault(); this.scene.orbit.zoom = clamp(this.scene.orbit.zoom * Math.exp(e.deltaY * 0.001), 0.3, 3); }, { passive: false });
     if (matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => $('keys').classList.add('gone'), 60e3);
-    document.addEventListener('visibilitychange', () => { this.last = 0; this.sound.sleep(document.hidden); });
+    const fingers = new Fingers(window); addEventListener('blur', () => fingers.lift());
+    document.addEventListener('visibilitychange', () => { this.last = 0; if (document.hidden) { fingers.lift(); this.keys.clear(); } this.sound.sleep(document.hidden); this.guest?.part.sound.sleep(document.hidden); });
     // An iPhone only lets sound start when a finger lifts or taps, not when it lands, and stops it after a phone call.
     for (const type of ['pointerup', 'touchend', 'click']) addEventListener(type, () => this.sound.wake(), { capture: true, passive: true });
     const vol = $<HTMLInputElement>('volume'), setVol = (v: number) => { this.sound.volume = v / 100; vol.value = String(v); $('volumev').textContent = v ? `${v}%` : 'Off'; };
@@ -903,15 +905,15 @@ const usable_ = (s?: Snap | null): boolean => !!s?.level && !!s.stats && !!TUGS[
 async function boot(d?: Snap) {
   try {
     trouble.step('page opened'); await loadDriver(); const g = new Game(); (window as unknown as { tow: unknown }).tow = { game: g, AIRCRAFT, TUGS, deg, quality };
-    const cv = $('view'); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); trouble.caught('The device took the graphics away', new Error('WebGL context lost'), { reload: true }); });
+    const cv = $('view'); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); trouble.lost(new Error('WebGL context lost')); });
     trouble.attach({
-      snapshot: () => { if (!g.playing && !g.carded) return null; const s = g.snapshot(); return usable(s) ? s : null; }, freeze: on => { g.frozen = on; if (on) g.hush(); },
+      snapshot: () => { if (!g.playing && !g.carded) return null; const s = g.snapshot(); return usable(s) ? s : null; }, job: () => g.playing || g.carded ? g.level.id : null, freeze: on => { g.frozen = on; if (on) g.hush(); },
       recover: (s, again) => { const own = g.school.abort(); g.foot.end(); return usable(s) && !again ? g.start(s.level, s) : g.start(own?.level ?? g.level.id); },
       extra: () => { const m = g.scene.renderer.info.memory; return `${g.level?.name ?? 'no job'}, ${g.scene.view} view, ${g.world?.aircraft.length ?? 0} aircraft, ${m.geometries} shapes, ${m.textures} textures`; },
     });
     // An update of the page hands its state over. Otherwise go back to where a recent visit stopped, unless that keeps failing.
-    const b = trouble.before, back = d ?? (b && (!trouble.fell || b.falls < 2) ? b.snap : null), ok = usable(back);
-    const first = () => (typeof PREVIEW !== 'undefined' ? PREVIEW === 'turn' ? TURN : SNOWS.find(l => l.id === PREVIEW) ?? SNOWS[0] : inOrder(ALL).find(l => !saved()[l.id]) ?? SHIFT[0]).id; if (typeof PREVIEW === 'undefined' && (!ok || back.card)) await g.welcome(ok ? back.level : first()); else if (ok) try { await g.start(back.level, back); } catch (e) { console.warn(e); trouble.forget(); await g.start(first()); } else await g.start(first()); hot?.snapshot?.(() => g.snapshot()); $('load').remove(); if (trouble.fell && !d) trouble.tellFall(); else if (ok && !d && !g.carded && !g.opening.active) g.toast('Carrying on where you were.', 4);
+    const b = trouble.before, well = !!b && (!trouble.fell || b.falls < 2), back = d ?? (well ? b!.snap : null), /* Snow and the turnaround begin anew, but still come first. */ open = well && [...ALL, TURN].some(l => l.id === b!.job) ? b!.job! : null, ok = usable(back);
+    const first = () => (typeof PREVIEW !== 'undefined' ? PREVIEW === 'turn' ? TURN : SNOWS.find(l => l.id === PREVIEW) ?? SNOWS[0] : inOrder(ALL).find(l => !saved()[l.id]) ?? SHIFT[0]).id; if (typeof PREVIEW === 'undefined' && (!ok || back.card)) await g.welcome(ok ? back.level : open ?? first()); else if (ok) try { await g.start(back.level, back); } catch (e) { console.warn(e); trouble.forget(); await g.start(first()); } else await g.start(first()); hot?.snapshot?.(() => g.snapshot()); $('load').remove(); if (trouble.fell && !d) trouble.tellFall(); else if (ok && !d && !g.carded && !g.opening.active) g.toast('Carrying on where you were.', 4);
     const loop = (t: number) => { if (!(window as unknown as { hold?: boolean }).hold) try { g.frame(t); } catch (e) { trouble.caught('The game hit an error', e, { broken: true }); } requestAnimationFrame(loop); }; requestAnimationFrame(loop);
   } catch (e) { $('load').textContent = 'The game could not start.'; trouble.caught('The game could not start', e, { reload: true }); }
 }

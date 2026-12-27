@@ -95,5 +95,5 @@ export const ENDS = {
 export type End = keyof typeof ENDS;
 /** Said at the end of one job in place of the lines above, when it leads into the next. */
 export const LEADS: Record<string, Partial<Record<End, Line[]>>> = {
-  'shift-g36': { clean: [l('lou', 'Good job! That is what a box is for. Now try to put it right over the tie-downs.', 'smile', 'thumb')], parked: [l('lou', 'Good job, it is in the box. Now try to put it right over the tie-downs.', 'smile', 'thumb')], crooked: [l('lou', 'Good job, it is in the box. A bit sideways. Next, try to put it right over the tie-downs, and straight.', 'smile', 'thumb')] },
+  'shift-g36': { clean: [l('lou', 'Good job! That is what a box is for. Next, the same airplane, with its wings and tail over the three rings in the ground.', 'smile', 'thumb')], parked: [l('lou', 'Good job, it is in the box. Next, the same airplane, with its wings and tail over the three rings in the ground.', 'smile', 'thumb')], crooked: [l('lou', 'Good job, it is in the box. A bit sideways. Next, put it over the three rings in the ground, and straight.', 'smile', 'thumb')] },
 };

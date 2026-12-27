@@ -50,5 +50,6 @@ export const SCENES = [
   { name: 'screen-menu-keys-desk', screen: 'desk', words: true, set: async () => { await looks.job('shift-c208'); looks.menu('keys'); } },
   { name: 'screen-result', screen: 'phone', words: true, set: async () => { await looks.job('shift-c208', { hooked: true }); window.tow.game.finish(); looks.run(4); } },
   { name: 'screen-result-small-phone', screen: 'small', words: true, set: async () => { await looks.job('shift-c208', { hooked: true }); window.tow.game.finish(); looks.run(4); } },
+  { name: 'screen-hangar-plan-small-phone', screen: 'small', words: true, set: async () => { await looks.job('stack-club'); document.getElementById('planit').click(); looks.run(4); } },
   { name: 'screen-on-foot', screen: 'phone', words: true, set: () => looks.foot({ x: -9.3, z: -11 }, 0) },
 ];

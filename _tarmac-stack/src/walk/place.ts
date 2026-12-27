@@ -1,7 +1,8 @@
 import { patchesAt, type Aircraft, type Obstacle, type Pose } from '../engine/index.ts';
 import { AIRFIELD, airfield, keepIn, CARTS, stood, CREW, CREW_Z, DUMPSTER, FENCE, FUEL, FUEL_Z, GATE, ground, PYLON, WALKS } from '../render/billings.ts';
 import { MAP } from '../render/billings-data.ts';
-import { CARS, PARK_LAMPS, SIZE } from '../render/car-park.ts';
+import { CARS, PARK_LAMPS } from '../render/car-park.ts';
+import { SIZE } from '../render/cars.ts';
 import { EAST_SOLIDS } from '../render/east-side.ts';
 import { TANKER } from '../render/fuel-truck.ts';
 import { BACK, onWalk, STEP, WALK } from '../render/stoop.ts';

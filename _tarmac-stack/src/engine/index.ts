@@ -2,6 +2,7 @@ export * from './math.ts';
 export * from './specs.ts';
 export * from './airframe.ts';
 export * from './vehicles.ts';
+export * from './gearbox.ts';
 export * from './towbar.ts';
 export * from './world.ts';
 export * from './zone.ts';
