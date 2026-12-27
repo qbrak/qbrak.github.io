@@ -1,6 +1,6 @@
 import type { TowWorld } from '../engine/world.ts';
 import type { Surface, TugSpec } from '../engine/specs.ts';
-import { footing, type Edge, type Kind, type SnowLayer, type Tread } from './layer.ts';
+import { COVERS, footing, type Edge, type Kind, type SnowLayer, type Tread } from './layer.ts';
 
 /** The big yellow snow plow: a wheel loader that bends in the middle, with a box blade on its arms. A made-up machine; all figures are estimates. */
 export const LOADER: TugSpec = {
@@ -27,7 +27,7 @@ export class SnowRamp {
   /** Seconds of a wheel spinning, and what most of the tug stands on, for sounds and hints. */ spin = 0; under: Kind = 'bare'; deep = 0; /** Metres of snow that fell since the job began. The tyres do not feel it, so that a slow driver never ends up with snow too deep for the tug. */ fresh = 0;
   /** `sheltered` says where no snow lies, as in a hangar. */
   constructor(readonly world: TowWorld, readonly layer: SnowLayer) {
-    const { foot, spot } = this; this.surface = { id: 'snow', name: 'Snow', mu: 0.4, rolling: 0.03, at: (x, z) => { layer.read(x, z, foot); /* Ramp tugs have hard tyres with little tread, and on ice they slide more than a car. The plow has chains. */ spot.mu = foot.mu * (world.tug.spec.id === LOADER.id ? 1 + 0.7 * foot.ice + 0.6 * Math.min(1, foot.pack / 0.006) * (1 - foot.ice) : (1 - 0.45 * foot.ice * (foot.depth > 0.03 ? 0.4 : 1)) * (1 - 0.2 * Math.min(1, foot.depth / 0.03))); spot.rolling = foot.rolling - 0.42 * Math.min(this.fresh, foot.depth); spot.slide = foot.ice > 0.4 ? 0.8 : foot.mu < 0.5 ? 0.9 : 1; return spot; } }; world.surface = this.surface;
+    const { foot, spot } = this; this.surface = { id: 'snow', name: 'Snow', mu: 0.4, rolling: 0.03, at: (x, z) => { layer.read(x, z, foot); /* Ramp tugs have hard tyres with little tread, and on ice they slide more than a car. The plow has chains. */ spot.mu = foot.mu * (world.tug.spec.id === LOADER.id ? 1 + 0.7 * foot.ice + 0.6 * Math.min(1, foot.pack / COVERS) * (1 - foot.ice) : (1 - 0.45 * foot.ice * (foot.depth > 0.03 ? 0.4 : 1)) * (1 - 0.2 * Math.min(1, foot.depth / 0.03))); spot.rolling = foot.rolling - 0.42 * Math.min(this.fresh, foot.depth); spot.slide = foot.ice > 0.4 ? 0.8 : foot.mu < 0.5 ? 0.9 : 1; return spot; } }; world.surface = this.surface;
   }
   /** Share of the tug's weight that lies on snow under its belly, 0 to 1. */ hang = 0; /** Snow above the gap at the end that leads, metres. */ private bow = 0; private soft = 0; /** Loose snow the leading end drives into, metres beyond `thin`. */ private fore = 0; /** Newtons of snow gathered ahead of the hull and under it, and which way it was shoved. */ jam = 0; private way = 0; private sledge = { x: 0, z: 0, on: false };
   /** The tug takes over from the plow: from now on the snow lifts it and holds it back. */

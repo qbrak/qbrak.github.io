@@ -4,7 +4,7 @@ import { SPARES } from '../src/render/people/yard.ts';
 import { block, curbs, free, hits, settle, survey, type Block } from '../src/walk/place.ts';
 import { Vector3 } from 'three';
 import { airfield, ground, keepIn } from '../src/render/billings.ts';
-import { Springs } from '../src/walk/springs.ts';
+import { Road, rough, Springs } from '../src/walk/springs.ts';
 import { WAGON, wagon } from '../src/render/wagon.ts';
 import { takeWheel, TugDrive } from '../src/walk/tug-drive.ts';
 import { blocks, CARTED, clash, doorstep, Drive, DRIVEN, gap, isHome, keepTug, outline, park, resume, RIDES, ROAD, soften, solidify, stance, stay, tidy, tugSpec, type Ask, type AtWheel, type Ride } from '../src/walk/rides.ts';
@@ -67,6 +67,10 @@ describe('where they stand', () => {
     const r = all().find(q => q.style)!, solid = world(r); for (let i = 0; i < 10; i++) { const d = new TugDrive(r.kind, { x: -20, z: 15, yaw: i * Math.PI / 5 }); for (let t = 0; t < 90; t += 1 / 20) { d.step(1 / 20, { go: t % 30 > 25 ? -1 : 1, turn: Math.sin(t * 0.23 + i) * 0.5, brake: false }, solid); if (t % 1 < 0.05) { const me = outline(d.kind, d.at); for (const b of solid) expect(clash(me, b)?.d ?? 0, `${i} ${t.toFixed(0)} in something at ${d.at.x.toFixed(0)} ${d.at.z.toFixed(0)}`).toBeLessThan(0.08); expect(Number.isFinite(d.v)).toBe(true); } } d.dispose(); }
   }, 60000);
   it('a tug goes past a door that has opened, and not through one that has shut', () => { const r = all().find(q => q.style)!, d = new TugDrive(r.kind, { x: 0, z: 40, yaw: 0 }), door = square(10, 40, 1); run(d, go, 8, [door]); expect(d.at.x).toBeLessThan(9); run(d, go, 8, []); expect(d.at.x).toBeGreaterThan(12); d.dispose(); });
+  it('rides the ramp in small bumps that grow with speed, and stands level', () => {
+    const most = (v: number) => { const r = new Road(); let up = 0, tip = 0; for (let i = 0; i < 1200; i++) { const x = i * v / 60; r.step(1 / 60, rough(x + 1, 0), rough(x - 1, 0), v, 2, 1); up = Math.max(up, Math.abs(r.up)); tip = Math.max(tip, Math.abs(r.tip)); } return { up, tip }; };
+    expect(most(0)).toEqual({ up: 0, tip: 0 }); const slow = most(1), fast = most(6); expect(fast.up).toBeGreaterThan(slow.up); expect(fast.up).toBeGreaterThan(0.001); expect(fast.up).toBeLessThan(0.013); expect(fast.tip).toBeLessThan(0.013);
+  });
   it('leans out of a bend, dips when it brakes, and comes to rest level', () => { const s = new Springs(); s.step(2, 6, 0); expect(s.roll).toBeGreaterThan(0.05); expect(s.roll).toBeLessThan(0.1); s.step(0.3, 0, -8); expect(s.pitch).toBeLessThan(-0.015); s.step(4, 0, 0); expect(Math.abs(s.roll) + Math.abs(s.pitch)).toBeLessThan(1e-3); });
   it('shows the wagon where it stands, on its four wheels', () => {
     const r = RIDES.get('wagon')!, { root, wheels } = wagon(); r.mesh = root; park(r, { x: -45, z: 0, yaw: 0.7 }); for (const w of wheels) { const p = w.m.getWorldPosition(new Vector3()); expect(p.y - w.r - ground(p.x, p.z)).toBeCloseTo(0, 1); } tidy(); expect(Math.hypot(root.position.x - WAGON.x, root.position.z - WAGON.z)).toBeLessThan(1e-6); r.mesh = null;

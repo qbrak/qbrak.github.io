@@ -8,7 +8,7 @@ import type { Kept, Weather } from '../render/weather.ts';
 import { within, type Site } from './blower.ts';
 import { Digger, BLADE, LOADER, SnowRamp } from './digger.ts';
 import type { SnowJob } from './jobs.ts';
-import { CELL, footing, SnowLayer } from './layer.ts';
+import { CELL, DENSITY, footing, SnowLayer } from './layer.ts';
 import { LoaderMesh } from './loader.ts';
 import { SNOW, type SnowLook } from './look.ts';
 import { faceWest } from '../game/tie-spots.ts';
@@ -61,7 +61,8 @@ export class SnowGame {
   private shovel(p: { x: number; z: number }) {
     const J = this.job!, S = this.start!.p, l = Math.hypot(p.x - S.x, p.z - S.z), c = (p.x - S.x) / l, n = (p.z - S.z) / l; if (J.wall || !(l > 0.1)) return; let far = 0; while (far < 12 && !J.clear.some(b => within({ x: p.x + c * far, z: p.z + n * far }, b))) far += 0.25; if (far >= 12) return;
     // Shovel by shovel, so that its edge is soft and never quite straight. A part of the snow lies beside it, low enough for the wheels.
-    const L = this.layer!, end = far + 0.4; for (let u = -2.2, i = 0; u <= end; u += 0.5, i++) { const a = Math.sin(i * 2.4 + p.x), b = Math.sin(i * 1.7 + p.z), o = a * 0.16; L.fill({ powder: 0.02, heap: 0 }, { x: p.x + c * u - n * o, z: p.z + n * u + c * o, w: 1.1, d: 3.5 + b * 0.35, yaw: Math.atan2(-n, c), soft: 0.8 }); for (const q of [-1, 1]) if (Math.sin(i * 3.1 + q) > -0.5) { const w = q * (2.45 + 0.25 * a * q); L.add(p.x + c * u - n * w, p.z + n * u + c * w, 0.62 + 0.15 * b, 0.05 + 0.025 * a); } }
+    const L = this.layer!, end = far + 0.4, before = L.volume, banks: number[] = []; for (let u = -2.2, i = 0; u <= end; u += 0.5, i++) { const a = Math.sin(i * 2.4 + p.x), b = Math.sin(i * 1.7 + p.z), o = a * 0.16; L.fill({ powder: 0.02, heap: 0 }, { x: p.x + c * u - n * o, z: p.z + n * u + c * o, w: 1.1, d: 3.5 + b * 0.35, yaw: Math.atan2(-n, c), soft: 0.8 }); for (const q of [-1, 1]) if (Math.sin(i * 3.1 + q) > -0.5) { const w = q * (2.95 + 0.3 * a * q), x = p.x + c * u - n * w, z = p.z + n * u + c * w; if (!J.clear.some(b => within({ x, z }, b))) banks.push(x, z, 0.95 + 0.15 * b, 1 + 0.4 * a); } }
+    /* All that was dug out lies beside it, thrown wide. */ let sum = 0; const dug = before - L.volume; for (let i = 3; i < banks.length; i += 4) sum += banks[i]; if (dug > 0) for (let i = 0; i < banks.length; i += 4) L.add(banks[i], banks[i + 1], banks[i + 2], dug * banks[i + 3] / sum);
   }
   private start: { p: { x: number; y: number; z: number }; q: { x: number; y: number; z: number; w: number }; steer: number } | null = null;
   /** The tug sits on its belly in deep snow and gets nowhere. */ stuck = false; private held = 0; private freed = 0; /** How often the plow had to pull it out. */ rescues = 0;
@@ -144,14 +145,14 @@ export class SnowGame {
   /** Bare or iced ground counts in full, packed snow for half, loose snow not at all. */
   /** Enough is clear: the crew shovels what the plow left across the way to the box, so no ridge traps the tug there. */
   private finish() {
-    const J = this.job!, s = this.layer!, q = J.clear[0], S = this.start; this.helped = false; if (J.wall || !S || !this.enough || !s.home) return; const west = faceWest(this.site), /* As wide as the main wheels of this aircraft, with room to steer. */ half = Math.max(1.7, ...this.world.aircraft[0].mains.map(m => Math.abs(m.at.z) + 0.7)); let m3 = 0;
+    const J = this.job!, s = this.layer!, q = J.clear[0], S = this.start; this.helped = false; if (J.wall || !S || !this.enough || !s.home) return; const west = faceWest(this.site), /* As wide as the main wheels of this aircraft, with room to steer. */ half = Math.max(1.7, ...this.world.aircraft[0].mains.map(m => Math.abs(m.at.z) + 0.7)), aside: number[] = []; let m3 = 0;
     /* From in front of the aircraft to the far side of the ground that was to be cleared, so the ridge along its edge goes too. */
     const from = west ? S.p.x : S.p.z, to = west ? q.x : q.z, way = Math.sign(to - from) || 1, end = to + way * (west ? q.w : q.d) / 2, line = west ? S.p.z : S.p.x, { i0, i1, j0, j1 } = this.plot;
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
       const x = s.x0 + (i + 0.5) * CELL, z = s.z0 + (j + 0.5) * CELL, a = west ? x : z, k = j * s.nx + i, h = s.powder[k] + s.heap[k]; if (h < 0.1 || Math.abs((west ? z : x) - line) > half || (a - from) * way < 3 || (a - end) * way > 0) continue;
-      m3 += h * CELL * CELL; s.powder[k] = 0.03; s.heap[k] = 0;
+      m3 += h * CELL * CELL; const off = (west ? z : x) - line, at = line + (off < 0 ? -1 : 1) * (half + 1.5), m = (s.powder[k] - 0.03) * DENSITY.powder / DENSITY.heap + s.heap[k]; s.powder[k] = 0.03; s.heap[k] = 0; if (m > 0) aside.push(west ? x : at, west ? at : z, m * CELL * CELL);
     }
-    if (m3) s.stale.fill(3); this.helped = m3 > 0.3;
+    /* It goes to the sides of the way. */ for (let i = 0; i < aside.length; i += 3) s.add(aside[i], aside[i + 1], 1.1, aside[i + 2]); if (m3) s.stale.fill(3); this.helped = m3 > 0.3;
   }
   private helped = false;
   /** The snow map back to where the job is, wherever the driver went. */ private homeward() { const A = this.job!.area; if (!this.layer!.home) this.layer!.follow(A.x, A.z); }

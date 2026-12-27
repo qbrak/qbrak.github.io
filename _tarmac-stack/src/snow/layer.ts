@@ -18,6 +18,7 @@ export const CELL = 0.25;
 /** Tiles for drawing and sliding, in cells. */ export const TILE = 16;
 /** kg/m3 */ export const DENSITY = { powder: 100, heap: 145, pack: 520 };
 const TO_HEAP = DENSITY.powder / DENSITY.heap, TO_PACK = DENSITY.powder / DENSITY.pack, HEAP_PACK = DENSITY.heap / DENSITY.pack;
+/** Packed snow this thick covers the pavement for a tyre, metres: about what a blade leaves. */ export const COVERS = 0.0021;
 /** Friction of each surface for rubber tyres. */ export const MU = { bare: 0.8, powder: 0.36, pack: 0.31, ice: 0.13 };
 /** How high snow piles up before a blade with side plates, as a share of the blade's height. */ const HEAPED = 1.38;
 /** Steepest slope loose snow holds, and how high a clean cut through undisturbed powder stands by itself, metres. */ const SLOPE = 0.84, CUT = 0.14;
@@ -72,8 +73,8 @@ export class SnowLayer {
       const p = u - i, q = v - j, k = j * this.nx + i, a = (1 - p) * (1 - q), b = p * (1 - q), c = (1 - p) * q, d = p * q, n = k + this.nx, P = this.powder, H = this.heap, K = this.pack, I = this.ice;
       loose = (P[k] + H[k]) * a + (P[k + 1] + H[k + 1]) * b + (P[n] + H[n]) * c + (P[n + 1] + H[n + 1]) * d; pack = K[k] * a + K[k + 1] * b + K[n] * c + K[n + 1] * d; ice = I[k] * a + I[k + 1] * b + I[n] * c + I[n + 1] * d;
     }
-    const hard = Math.min(1, pack / 0.006), soft = Math.min(1, loose / 0.03); let mu = MU.bare + (MU.pack - MU.bare) * hard; mu += (MU.ice - mu) * ice; mu += (MU.powder - mu) * soft * (1 - 0.45 * ice);
-    out.mu = mu; out.rolling = 0.012 + 0.006 * hard + 0.42 * Math.min(loose, 0.6); out.depth = loose; out.pack = pack; out.ice = ice; out.kind = loose > 0.025 ? 'powder' : ice > 0.45 ? 'ice' : pack > 0.003 ? 'pack' : 'bare'; return out;
+    const hard = Math.min(1, pack / COVERS), soft = Math.min(1, loose / 0.03); let mu = MU.bare + (MU.pack - MU.bare) * hard; mu += (MU.ice - mu) * ice; mu += (MU.powder - mu) * soft * (1 - 0.45 * ice);
+    out.mu = mu; out.rolling = 0.012 + 0.006 * hard + 0.42 * Math.min(loose, 0.6); out.depth = loose; out.pack = pack; out.ice = ice; out.kind = loose > 0.025 ? 'powder' : ice > 0.45 ? 'ice' : pack > 0.001 ? 'pack' : 'bare'; return out;
   }
 
   /**
@@ -219,7 +220,7 @@ export class SnowLayer {
       if (u > 0 || (x - a.x) * ca + (z - a.z) * sa <= 0 || u < -1.2) continue; // Only cells the edge has just gone over.
       const keep = b.bottom > 0.03 ? b.bottom - 0.02 : 0, H = this.powder[k] + this.heap[k]; let vol = 0;
       // A cutting edge never leaves bare ground: a thin film stays, packed down hard, in streaks where the edge is worn. Slower leaves less.
-      const at = (w / SPOT + 128) & 255, wear = (WEAR[at] + WEAR[(at + 1) & 255] + WEAR[(at + 2) & 255] + WEAR[(at + 3) & 255]) / 4, film = keep ? 0 : (0.0018 + 0.0088 * wear) * clamp(0.6 + speed * 0.12, 0.65, 1.12);
+      const at = (w / SPOT + 128) & 255, wear = (WEAR[at] + WEAR[(at + 1) & 255] + WEAR[(at + 2) & 255] + WEAR[(at + 3) & 255]) / 4, film = /* On average 1 kg on every square metre, 1 cm of fresh powder. */ keep ? 0 : (0.0006 + 0.0031 * wear) * clamp(0.6 + speed * 0.12, 0.65, 1.12);
       if (film > 0 && H * DENSITY.powder > film * DENSITY.pack && this.pack[k] < film) { const f = (film - this.pack[k]) * cov, need = f / TO_PACK, p = Math.min(this.powder[k], need), h = Math.min(this.heap[k], (need - p) * TO_HEAP); this.powder[k] -= p; this.heap[k] -= h; this.pack[k] += p * TO_PACK + h * HEAP_PACK; }
       if (H > keep) { const q = cov * (1 - keep / H), p = this.powder[k] * q, h = this.heap[k] * q; this.powder[k] -= p; this.heap[k] -= h; vol += p * TO_HEAP + h; }
       if (bite > 0 && this.pack[k] > film) { /* What has turned to ice the edge only chips at. */ const p = this.pack[k], off = (p - film) * bite * cov * (1 - 0.72 * this.ice[k]); this.pack[k] = p - off < 0.0004 ? 0 : p - off; vol += off / HEAP_PACK; /* Pack that sat long has bonded: a thin glaze stays on the pavement, and slow scraping thins that too. */ this.ice[k] = Math.max(this.ice[k] * (1 - 0.34 * bite * cov), Math.min(0.62, off * 22)); }

@@ -1,6 +1,6 @@
 {
  "first-screen": {
-  "creep": 0,
+  "creep": 1,
   "shade": 0,
   "swap": 2
  },
@@ -11,7 +11,7 @@
  },
  "hookup-white-tug-in-the-sun": {
   "creep": 0,
-  "shade": 206,
+  "shade": 209,
   "swap": 0
  },
  "hookup-from-the-seat": {
@@ -60,12 +60,17 @@
   "swap": 0
  },
  "plow-after-a-long-push": {
-  "creep": 41,
+  "creep": 45,
   "shade": 0,
   "swap": 0
  },
+ "plow-in-full-sun": {
+  "creep": 94,
+  "shade": 30,
+  "swap": 0
+ },
  "plow-blizzard": {
-  "creep": 9,
+  "creep": 8,
   "shade": 0,
   "swap": 0
  },

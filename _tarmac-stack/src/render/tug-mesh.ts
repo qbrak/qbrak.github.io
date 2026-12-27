@@ -27,7 +27,7 @@ export const YELLOW = tag(std('#ecb80f', 0.45, 0.1), 'worn'), BLACK = tag(std('#
 const AMBER = tag(std('#d9690c', 0.3), 'keep'), WORN = tag(std('#b99a4a', 0.6, 0.15), 'worn'), RED = tag(std('#b3161b', 0.35), 'paint'), LABEL = tag(std('#dcdcd6', 0.6), 'plain'), WOOD = tag(std('#b8842c', 0.8), 'plain'), CONCRETE = tag(std('#7d7a72', 0.96), 'plain');
 
 /** Sprayed liner: rounded grains with pits between them, as a normal map and a matching tint. Tiles in both directions. */
-const COLOURS: Record<TugStyle, string> = { burgundy: '#4e0f1e', green: '#1c2a19', white: '#f6f7f6' };
+const COLOURS: Record<TugStyle, string> = { burgundy: '#4e0f1e', green: '#1c2a19', /* Clean paint gives back about four fifths of the light. With more, full sun leaves nothing but a glare. */ white: '#e3e5e2' };
 let coats: Record<TugStyle, THREE.MeshStandardMaterial> | null = null;
 function liner(style: TugStyle = 'burgundy') {
   if (coats) return coats[style];

@@ -1,3 +1,4 @@
+import { finish, tinted } from './gfx/finish.ts';
 import * as THREE from 'three';
 import { drawEmblem } from './sign.ts';
 import { clearMesh, pad, slab, underShade, type P2 } from './slab.ts';
@@ -146,7 +147,7 @@ function cabin(k: Coach) {
 /** The jet center's J on both front doors, made for each side so that it reads the right way round. */
 const BADGE = { x: 0.3, y: 0.843, r: 0.135 }; let art: THREE.MeshStandardMaterial | null = null;
 function badges() {
-  if (!art) { art = new THREE.MeshStandardMaterial({ roughness: 0.42 }); /* Tests of the driving have no page to draw on. */ if (typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = c.height = 256; drawEmblem(c.getContext('2d')!, 128, 128, 127); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; art.map = t; } }
+  if (!art) { art = new THREE.MeshStandardMaterial({ roughness: 0.4 }); art.userData.finish = 'paint'; finish(art); /* Tests of the driving have no page to draw on. */ if (typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = c.height = 256; drawEmblem(c.getContext('2d')!, 128, 128, 127); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; art.map = t; } }
   // A grid that stands on its corner like the diamond itself, so nothing around it has to be see-through. It follows the curve of the door.
   const n = 6, pos: number[] = [], uv: number[] = [], idx: number[] = []; for (const e of [1, -1]) { const o = pos.length / 3; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = (i - j) / n, v = (i + j) / n - 1, [x, y, z] = skin(side(BADGE.x + u * e * BADGE.r), BADGE.y + v * BADGE.r, 0.007); pos.push(x, y, z * e); uv.push(0.5 + u * 0.49, 0.5 + v * 0.49); } for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = o + j * (n + 1) + i, b = a + n + 1; idx.push(a, a + 1, b + 1, a, b + 1, b); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); g.translate(SHIFT, 0, 0); const m = new THREE.Mesh(g, art); m.name = 'wagon badges'; m.receiveShadow = true; return m;
@@ -170,9 +171,11 @@ export interface Wagon {
   /** The steering wheel. A positive turn about its own z axis, which points at the driver, is to the left. */ helm: THREE.Object3D; /** The driver's eyes. */ eye: THREE.Vector3;
 }
 /** Five draws for body, badges, panes, shade and steering wheel, and one for each wheel. */
-export function wagon(): Wagon {
-  const root = new THREE.Group(), k = new Coach(), paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }), solid = (g: THREE.BufferGeometry, name: string) => { const m = new THREE.Mesh(g, paint); m.name = name; m.castShadow = m.receiveShadow = true; return m; }; root.name = 'wagon';
-  shell(k); front(k); back(k); top(k); cabin(k); root.add(solid(k.body.geometry().translate(SHIFT, 0, 0), 'wagon body'), badges()); const panes = clearMesh([[k.glass, k.tint]]); panes.geometry.translate(SHIFT, 0, 0); panes.name = 'wagon glass'; (panes.material as THREE.Material).side = THREE.DoubleSide; root.add(panes);
+const MADE = { [WHITE]: 'paint', [GREEN]: 'paint', [GOLD]: 'paint', '#0d2a1d': 'paint', '#0f2e20': 'paint', '#0f1413': 'rubber', [RUBBER]: 'rubber', '#1a1b1c': 'rubber', '#151718': 'rubber', '#141617': 'rubber', [LAMP]: 'glass', '#d3dada': 'glass', '#c9cdcc': 'glass', '#d8dcd8': 'glass', '#9fb0b8': 'metal', [AMBER]: 'glass', [RED]: 'glass', '#3b1412': 'glass', [ALLOY]: 'paint', '#8f9496': 'metal', '#8d9294': 'metal', '#7d8385': 'metal' } as const;
+/** Snow lies only on the one that is parked, so the two do not share a material. */ const PARKED = {}, DRIVEN = {};
+export function wagon(driven = false): Wagon {
+  const root = new THREE.Group(), k = new Coach(), paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }), solid = (g: THREE.BufferGeometry, name: string) => { const m = new THREE.Mesh(g, paint); m.name = name; m.castShadow = m.receiveShadow = true; return tinted(m, MADE, driven ? DRIVEN : PARKED); }; root.name = 'wagon';
+  shell(k); front(k); back(k); top(k); cabin(k); root.add(solid(k.body.geometry().translate(SHIFT, 0, 0), 'wagon body'), badges()); const panes = clearMesh([[k.glass, k.tint]]); panes.geometry.translate(SHIFT, 0, 0); panes.name = 'wagon glass'; (panes.material as THREE.Material).dispose(); { const m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.userData.finish = 'glass'; panes.material = finish(m) as THREE.MeshLambertMaterial; } root.add(panes);
   const dark = new Soup(), alpha: number[] = []; underShade(dark, alpha, WAGON.l - 0.2, WAGON.w - 0.2, undefined, 0.55); const shade = clearMesh([[dark, alpha]]); shade.name = 'wagon shade'; root.add(shade);
   const tyre = wheel(), wheels = [F, B].flatMap(x => [1, -1].map(e => { const m = new THREE.Group(), roll = new THREE.Group(), t = solid(tyre, 'wagon wheel'); if (e < 0) t.rotation.y = Math.PI; roll.add(t); m.add(roll); m.position.set(x + SHIFT, R, e * 0.755); root.add(m); return { m, r: R, front: x === F }; }));
   const column = new THREE.Group(), c = Math.cos(0.42), s = Math.sin(0.42); column.matrixAutoUpdate = false; column.matrix.makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(s, c, 0), new THREE.Vector3(-c, s, 0)).setPosition(WHEEL.x + SHIFT, WHEEL.y, WHEEL.z); const helm = solid(helmGeometry(), 'wagon helm'); column.add(helm); root.add(column);
