@@ -36,6 +36,7 @@ export interface Footing {
 }
 /** How much of the film each 6 cm of a cutting edge leaves behind, 0 to 1: worn spots leave streaks. */
 const WEAR = Float32Array.from({ length: 256 }, (_, i) => { const a = Math.sin(i * 12.9898) * 43758.5453, b = Math.sin((i >> 2) * 78.233) * 12543.21, f = a - Math.floor(a), g = b - Math.floor(b); return clamp(f * f * 0.8 + (g > 0.6 ? 0.45 : 0), 0, 1); });
+/** The film a worn edge leaves at a place across it, as a share of an even one. */ export const wear = (w: number) => { const n = Math.floor(w / SPOT) + 128; return 0.31 + 0.8 * (WEAR[(n - 1) & 255] + WEAR[n & 255]); };
 export const footing = (): Footing => ({ mu: MU.bare, rolling: 0.012, depth: 0, pack: 0, ice: 0, kind: 'bare' });
 export interface Mix { /** Metres. */ powder?: number; heap?: number; pack?: number; /** 0 to 1. */ ice?: number }
 /** A turned rectangle: middle, size along x and z before turning, and how far the edge fades. */
@@ -156,6 +157,8 @@ export class SnowLayer {
     }
     const A = CELL * CELL; T.powder *= A; T.heap *= A; T.pack *= A; return T.powder + T.heap + T.pack;
   }
+  /** Take the loose snow of one cell away but for `stay` metres of powder. Returns m3 of heaped snow. */
+  skim(k: number, stay: number): number { const m = (this.powder[k] - stay) * TO_HEAP + this.heap[k]; this.powder[k] = stay; this.heap[k] = 0; this.mark(k % this.nx, (k / this.nx) | 0); return m * CELL * CELL; }
   /** Drop snow round a point, thickest in the middle. `volume` is m3 of that kind. It slides if it lands too steep. */
   add(x: number, z: number, radius: number, volume: number, kind: 'powder' | 'heap' = 'heap') {
     const to = kind === 'powder' ? this.powder : this.heap, R = Math.max(radius, CELL), i0 = Math.floor((x - R - this.x0) / CELL), i1 = Math.ceil((x + R - this.x0) / CELL), j0 = Math.floor((z - R - this.z0) / CELL), j1 = Math.ceil((z + R - this.z0) / CELL); let sum = 0;
@@ -269,6 +272,16 @@ export class SnowLayer {
     }
   }
   /** Fine lines along the way the edge went, for the picture. */
+  /** Only the picture: a cutting edge went from `a` to `b`. Old marks there are gone, and with `film` the worn edge draws its streaks. */
+  protected swept(a: Edge, b: Edge, film: boolean) {
+    const ca = Math.cos(a.yaw), sa = -Math.sin(a.yaw), cb = Math.cos(b.yaw), sb = -Math.sin(b.yaw), R = b.half + 1.4, i0 = Math.max(0, Math.floor((b.x - R - this.x0) / CELL)), i1 = Math.min(this.nx - 1, Math.ceil((b.x + R - this.x0) / CELL)), j0 = Math.max(0, Math.floor((b.z - R - this.z0) / CELL)), j1 = Math.min(this.nz - 1, Math.ceil((b.z + R - this.z0) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = this.x0 + (i + 0.5) * CELL, z = this.z0 + (j + 0.5) * CELL, u = (x - b.x) * cb + (z - b.z) * sb; if (u > 0 || u < -1.2 || (x - a.x) * ca + (z - a.z) * sa <= 0 || Math.abs(-(x - b.x) * sb + (z - b.z) * cb) >= b.half) continue; this.wipe(i, j); if (film) this.streak(i, j, b, cb, sb); }
+  }
+  /** Only the picture: snow was taken from under a turned rectangle, as `take` does it. */
+  protected cleared(x: number, z: number, yaw: number, width: number, length: number, film: boolean) {
+    const c = Math.cos(yaw), s = -Math.sin(yaw), R = (width + length) / 2, i0 = Math.max(0, Math.floor((x - R - this.x0) / CELL)), i1 = Math.min(this.nx - 1, Math.ceil((x + R - this.x0) / CELL)), j0 = Math.max(0, Math.floor((z - R - this.z0) / CELL)), j1 = Math.min(this.nz - 1, Math.ceil((z + R - this.z0) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const ax = this.x0 + (i + 0.5) * CELL - x, az = this.z0 + (j + 0.5) * CELL - z; if (Math.abs(ax * c + az * s) > length / 2 || Math.abs(-ax * s + az * c) > width / 2) continue; this.wipe(i, j); if (film) this.streak(i, j, { x, z }, c, s); }
+  }
   private streak(i: number, j: number, b: { x: number; z: number }, c: number, s: number) {
     const f = CELL / FINE, W = this.nx * FINE; for (let q = 0; q < FINE; q++) for (let p = 0; p < FINE; p++) { const x = this.x0 + (i * FINE + p + 0.5) * f - b.x, z = this.z0 + (j * FINE + q + 0.5) * f - b.z, w = -x * s + z * c, n = w / SPOT + 128, a = WEAR[Math.floor(n) & 255], v = a + (WEAR[(Math.floor(n) + 1) & 255] - a) * (n - Math.floor(n)); this.marks[(j * FINE + q) * W + i * FINE + p] = 8 + 80 * v; /* Below what a tyre leaves, so that the two can be told apart. */ } this.mark(i, j, 2);
   }

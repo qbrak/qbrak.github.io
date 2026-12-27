@@ -1,5 +1,5 @@
 /** Drives the real physics along planned paths, like a careful player: same tug, gears, bar and pins. Used to prove a rush call can be done. */
-import { AIRCRAFT, clamp, headX, rad, tugPoseFor, wrap, type Aircraft, type Pose, type Towbar, type TowWorld, type WorldEvent } from '../../src/engine/index.ts';
+import { SLICK, under, AIRCRAFT, clamp, headX, rad, tugPoseFor, wrap, type Aircraft, type Pose, type Towbar, type TowWorld, type WorldEvent } from '../../src/engine/index.ts';
 import type { Node } from './plan.ts';
 
 /** Splits a planned path where it changes direction, and samples it every 0.2 m. */
@@ -30,8 +30,11 @@ export class Bot {
   private run(s: number) { this.advance(s); this.log.time += s; this.log.events.push(...this.w.drainEvents()); this.onStep?.(); }
   /** Moves time on for another driver. */
   tick(s: number) { this.run(s); }
-  private ease(goal: number, steer: number, dt: number) { const t = this.w.tug; t.brake = 0; t.throttle = t.throttle * goal < 0 ? 0 : t.throttle + clamp(goal - t.throttle, -2.5 * dt, 0.6 * dt); t.steer += clamp(steer - t.steer, -1.5 * dt, 1.5 * dt); }
-  stop() { const t = this.w.tug; for (let i = 0; i < 60; i++) { t.throttle = 0; t.brake = Math.min(0.4, t.brake + 0.06); this.run(0.1); if (Math.abs(t.forwardSpeed) < 0.02 && i > 3) break; } this.run(0.3); }
+  /** Wheels that spin on snow do not steer, so the foot comes off a little until they hold. */ private ease(goal: number, steer: number, dt: number) { const t = this.w.tug; t.brake = 0; if (t.sliding > 0.4 && t.spinning) goal = Math.sign(goal) * Math.max(0.25, Math.abs(t.throttle) - dt); t.throttle = t.throttle * goal < 0 ? 0 : t.throttle + clamp(goal - t.throttle, -2.5 * dt, 0.6 * dt); t.steer += clamp(steer - t.steer, -1.5 * dt, 1.5 * dt); }
+  /** On snow and ice. Then it drives as the game tells a player to: slower, off the pedal earlier, and off the brake when the wheels lock. */
+  private get slick() { const t = this.w.tug; return under(this.w.surface, t.body, t.wheels[0]).mu < SLICK; }
+  private brake(most: number, step = most) { const t = this.w.tug; t.throttle = 0; t.brake = t.locked ? 0.05 : Math.min(most, t.brake + step); }
+  stop() { const t = this.w.tug; for (let i = 0; i < 60; i++) { this.brake(0.4, 0.06); this.run(0.1); if (Math.abs(t.forwardSpeed) < 0.02 && i > 3) break; } this.run(0.3); }
   /** Track a path with the aircraft on the bar. Looks ahead with the same rolling model as the guide lines in the game. */
   tow(a: Aircraft, path: Node[], tol = 3, again = 4): boolean {
     // A push that starts from a crooked bar needs a short pull first, like a driver would do.
@@ -62,12 +65,12 @@ export class Bot {
               k = near(x, z, k); const q = P[k], fold = Math.abs(wrap(t + (bar.end === 1 ? Math.PI : 0) - h - d)); const nx = -(-Math.sin(q.yaw)), nz = Math.cos(q.yaw), lat = (x - q.x) * nx + (z - q.z) * nz, over = Math.abs(d) - lim * 0.85;
               c += lat * lat * 6 + wrap(h - q.yaw) ** 2 * 30 * Math.max(1, L / 4) + (d - q.d) ** 2 * 1.2 + (fold > 0.9 ? (fold - 0.9) ** 2 * 60 : 0) + (over > 0 ? over * over * 4000 + 2 : 0) + rel * 0; }
             for (let k = 1; k < knots.length; k++) c += 0.03 * (knots[k] - knots[k - 1]) ** 2; return c + 0; };
-          let best = cost(); if (tick === 1) for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const old = knots.slice(); knots.fill(j / 4 * D); knots[0] = knots[1] = i / 4 * D; const c = cost(); if (c < best) best = c; else knots.splice(0, 9, ...old); }
+          let best = cost(); if (tick === 1 || /* Lost: it looks at every way of turning the wheel again, not only at small changes. */ off > 0.5 && tick % 10 === 1) for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const old = knots.slice(); knots.fill(j / 4 * D); knots[0] = knots[1] = i / 4 * D; const c = cost(); if (c < best) best = c; else knots.splice(0, 9, ...old); }
           for (const g of [D / 3, D / 8, D / 24, D / 64]) for (let rep = 0; rep < 2; rep++) for (let k = 0; k < knots.length; k++) for (const u of [g, -g]) { const o = knots[k]; knots[k] = clamp(o + u, -D, D); const c = cost(); if (c < best - 1e-9) best = c; else knots[k] = o; } want = knots[0];
         }
         wheel = law(want, a.steer, bar.tugAngle);
         const heavy = a.mass > 9000, small = lim < rad(20), top = (small ? 0.75 : heavy ? 0.9 : 1.05) * Math.min(1.3, this.pace); if (tug.gear === 1 && !heavy && S[at] > 1.5 && left > 5 && td > 0) tug.gear = 2; const bend = Math.abs(a.steer - 0) > lim * 0.6 ? 0.6 : 1;
-        const v = Math.min(S[at] < 0.3 ? 0.16 : 9, top * bend, 0.12 + left * 0.35); tug.speedLimit = Math.max(0.12, v); this.ease(td, wheel / W, 0.1); this.run(0.1);
+        const v = Math.min(S[at] < 0.3 ? 0.16 : 9, top * bend * (this.slick ? 0.75 : 1), 0.12 + left * (this.slick ? 0.2 : 0.35)); tug.speedLimit = Math.max(0.12, v); this.ease(td, wheel / W, 0.1); this.run(0.1);
       }
       this.stop();
     } return true;
@@ -82,7 +85,7 @@ export class Bot {
         const left = total - S[at], v = Math.abs(tug.forwardSpeed); if (left < 0.12 + v * v * 0.5) break; if (S[at] > last + 0.02) { last = S[at]; stuck = 0; } else if (++stuck > 150) { this.log.why = 'tug stuck'; return false; }
         const ahead = 1 + v * 0.5; let k = at; while (k < P.length - 1 && S[k] - S[at] < ahead) k++; let g: { x: number; z: number } = P[k]; const short = ahead - (S[k] - S[at]); if (short > 0) { const q = leg.pts[P.length - 1], n = short * leg.dir; g = { x: g.x + Math.cos(q.yaw) * n, z: g.z - Math.sin(q.yaw) * n }; }
         const dx = g.x - me.x, dz = g.z - me.z, L = Math.max(0.5, Math.hypot(dx, dz)), a = wrap(Math.atan2(-dz, dx) - b.yaw - (leg.dir === 1 ? 0 : Math.PI)), want = Math.atan(2 * wb * Math.sin(a) / L) * leg.dir; let bend = Math.abs(want); for (let i = at; i < P.length - 1 && S[i] - S[at] < 3; i++) bend = Math.max(bend, Math.abs(leg.pts[i].d ?? 0));
-        tug.gear = leg.dir < 0 ? 1 : left > 8 && bend < 0.12 ? 3 : 2; tug.speedLimit = Math.max(0.25, Math.min((bend > 0.12 ? 0.9 : 2.2) * this.pace, 0.25 + left * 0.35)); this.ease(leg.dir, clamp(want / W, -1, 1), 0.1); if (v > tug.speedLimit + 0.3) { tug.throttle = 0; tug.brake = 0.3; } this.run(0.1);
+        tug.gear = leg.dir < 0 ? 1 : left > 8 && bend < 0.12 ? 3 : 2; tug.speedLimit = Math.max(0.25, Math.min((bend > 0.12 ? 0.9 : 2.2) * this.pace * (this.slick ? 0.7 : 1), 0.25 + left * (this.slick ? 0.2 : 0.35))); this.ease(leg.dir, clamp(want / W, -1, 1), 0.1); if (v > tug.speedLimit + 0.3) this.brake(0.3); this.run(0.1);
       } this.stop();
     } return true;
   }
@@ -93,7 +96,7 @@ export class Bot {
     // Line up on the bar itself: nose of the tug to its head, along its own direction. Too crooked at the end means back off and come again.
     for (let go = 0; go < 4; go++) {
       for (let i = 0; i < 300; i++) {
-        const c = bar.check(1); if (c.ok && Math.abs(c.gap) < 0.22) break; if (c.gap < -0.12) break; tug.speedLimit = clamp(c.gap * 0.3, 0.16, 0.7); if (tug.forwardSpeed > tug.speedLimit + 0.1) { tug.throttle = 0; tug.brake = 0.4; }
+        const c = bar.check(1); if (c.ok && Math.abs(c.gap) < 0.22) break; if (c.gap < -0.12) break; tug.speedLimit = clamp(c.gap * (this.slick ? 0.2 : 0.3), 0.16, 0.7); if (tug.forwardSpeed > tug.speedLimit + 0.1) this.brake(0.4);
         const B = tug.body, line = tugPoseFor(a.spec, tug.spec, a.pose, a.steer, 1), off = (B.pos.x - line.x) * Math.sin(line.yaw) + (B.pos.z - line.z) * Math.cos(line.yaw), turn = wrap(line.yaw + clamp(off * 0.9, -0.5, 0.5) - B.yaw); if (tug.forwardSpeed <= tug.speedLimit + 0.1) this.ease(0.6, clamp(turn * 2.2, -1, 1), 0.1); this.run(0.1);
       } this.stop(); if (bar.check(1).ok && (go === 3 || Math.abs(bar.tugAngle) < rad(6))) break; this.back(a, 6);
     }

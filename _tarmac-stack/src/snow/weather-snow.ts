@@ -11,7 +11,7 @@ import { WeatherField } from './weather-field.ts';
 
 /** Metres each way that it covers around the player. Smaller than in a snow job, so that moving it along costs a phone less. */ const WIDE = 96;
 /** With this much snow on the ramp it lies for real, and below the second value the painted snow is enough again. */ const FROM = 0.27, UNTIL = 0.2;
-/** Friction on it: at best, and at worst where wheels have polished it to ice. Bare ice would stop a big tow, and nobody can salt this ramp. */ const GRIP = { most: 0.34, least: 0.2 }, ROLL = { packed: 0.013, snow: 0.018 };
+/** Friction on it: at best, and at worst where wheels have polished it to ice. Bare ice would stop a big tow, and nobody can salt this ramp. */ const GRIP = { most: 0.3, least: 0.18, /** Ramp tugs have hard tyres with little tread: their share of what a car would hold. */ hard: 0.86 }, ROLL = { packed: 0.013, snow: 0.018 };
 /** kg in a cubic metre of what falls off an airplane. */ const SHAKEN = 65;
 /** Change in depth worth redrawing everything for when it melts, metres. */ const THAW = 0.004;
 /** How deep the snow lies, metres, for the weather's own measure from 0 to 1. */ export const deepFor = (ramp: number) => Math.max(0, ramp - 0.1) * 0.15;
@@ -24,7 +24,7 @@ export class WeatherSnow {
   /** What is drawn: a copy of the model round the player. */ layer: FieldSheet | null = null; private spot: Surface = { id: 'snow', name: 'Snow', mu: GRIP.most, rolling: 0.016, slide: 0.9 };
   /** The snow itself. */ model: WeatherField | null = null; private here = { x: 0, z: 0 };
   /** What tyres find on it, from place to place. Away from the tracks it lies untouched, and under a roof it is dry. */
-  readonly surface: Surface = { id: 'snow', name: 'Snow', mu: GRIP.most, rolling: 0.016, at: (x, z) => { const s = this.spot, M = this.model; s.mu = GRIP.most; s.rolling = ROLL.snow; s.slide = 0.9; if (!M) return s; const f = M.under(x, z); if (f.ground === 'bare') return SURFACES.dry; s.mu = Math.min(GRIP.most, Math.max(GRIP.least, f.mu)); s.rolling = ROLL.packed + (ROLL.snow - ROLL.packed) * Math.min(1, f.depth / 0.04); return s; } };
+  readonly surface: Surface = { id: 'snow', name: 'Snow', mu: GRIP.most, rolling: 0.016, at: (x, z) => { const s = this.spot, M = this.model; s.mu = GRIP.most; s.rolling = ROLL.snow; s.slide = 0.9; if (!M) return s; const f = M.under(x, z); if (f.ground === 'bare') return SURFACES.dry; s.mu = Math.min(GRIP.most, Math.max(GRIP.least, f.mu * GRIP.hard)); s.rolling = ROLL.packed + (ROLL.snow - ROLL.packed) * Math.min(1, f.depth / 0.04); return s; } };
   private look: SnowLook | null = null; private powder: Powder | null = null; private tracks = new Tracks(); private lies = 0; private spots: { visible: boolean } | null = null;
   /** Call before every picture. `ramp` is how much snow the weather has laid, `on` whether this job may have it at all, `at` where the player is. */
   update(scene: TowScene, ramp: number, on: boolean, at: { x: number; z: number }, /** Metres that fell on top of that. */ extra = 0) {
@@ -54,8 +54,8 @@ export class WeatherSnow {
   /** `spots`: show the painted parking spots again, unless a snow job hides them too. */ private forget(spots = true) { this.layer = this.look = this.powder = this.planes = null; this.model = null; this.speeds.clear(); this.rest.clear(); this.tracks.clear(); if (this.spots && spots) this.spots.visible = true; this.spots = null; }
 }
 
-/** The tyres of the tug and of every airplane that moves. */
-export function rolling(w: TowWorld): Wheel[] {
-  const t = w.tug, out: Wheel[] = t.wheels.map((q, i) => ({ key: `t${i}`, ...t.body.world(q.at), wide: t.spec.wheelR * 0.62 + 0.04, load: q.load }));
+/** The tyres of the tug and of every airplane that moves. `dt` is the time since the last picture, for how far a locked or spinning wheel slid. */
+export function rolling(w: TowWorld, dt = 0): Wheel[] {
+  const t = w.tug, out: Wheel[] = t.wheels.map((q, i) => ({ key: `t${i}`, ...t.body.world(q.at), wide: t.spec.wheelR * 0.62 + 0.04, load: q.load, ...(q.grip?.loose && { slip: q.grip.slid * dt, yaw: t.body.yaw + q.steer }) }));
   for (const a of w.aircraft) [a.nose, ...a.mains].forEach((q, i) => out.push({ key: `${a.id}${i}`, ...a.body.world(q.at), wide: a.spec.gear.mainR * 0.45, load: q.load, tread: 'grooves' })); return out;
 }

@@ -21,7 +21,7 @@
  },
  "tow-from-the-seat": {
   "creep": 2,
-  "shade": 35,
+  "shade": 31,
   "swap": 0
  },
  "tow-from-behind-green-tug": {
@@ -60,17 +60,17 @@
   "swap": 0
  },
  "plow-after-a-long-push": {
-  "creep": 43,
+  "creep": 49,
   "shade": 0,
   "swap": 0
  },
  "plow-in-full-sun": {
-  "creep": 79,
-  "shade": 32,
+  "creep": 84,
+  "shade": 24,
   "swap": 0
  },
  "plow-blizzard": {
-  "creep": 13,
+  "creep": 6,
   "shade": 0,
   "swap": 0
  },

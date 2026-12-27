@@ -270,3 +270,6 @@ body:has(#sheet:not([hidden])) #mid { visibility: hidden; }
 .msh > div:empty, .msh .who:has(b:empty) { display: none; }
 /* With nothing to say the plate goes at once, not a little later than its words. */
 #goal:empty { transition: none; }
+/* On a phone held sideways the orders for the plow end above the blade button, and both buttons hold their words. */
+@media (orientation: landscape) and (max-height: 560px) { .plow #toast { width: min(318px, 36vw); font-size: 14px; line-height: 1.22; } .plow #acts button { font-size: 15px; padding-inline: 5px; } }
+@media (orientation: landscape) and (max-height: 380px) { .plow #toast { width: 330px; } }

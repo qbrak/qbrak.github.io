@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { wall } from './gfx/close.ts';
 import type { Door, Obstacle, Zone } from '../engine/index.ts';
 import { DoorLook } from './hangar-door.ts';
 import { FRAME, FRAME_GLSL, MIRROR } from './gfx/frame.ts';
 import { FINISH } from './gfx/tone.ts';
 import { DUSK } from './billings.ts';
 import { drawEmblem } from './sign.ts';
+import { DEEP, Drifts } from './snowdrift.ts';
 import { Soup, type Cell, type P3 } from './soup.ts';
 
 /**
@@ -83,7 +85,7 @@ export const hangarWall = (o: Obstacle) => /^hangar (back|left|right) wall$/.tes
 
 export class Hangar {
   readonly root = new THREE.Group(); private parts: Record<HangarPart, THREE.Mesh>; private seen: Record<HangarPart, number> = { roof: 1, back: 1, left: 1, right: 1 }; private x0: number; private x1: number; private z0: number; private z1: number; /** Width of the bay beside the door. */ private side: number; readonly eave: number; readonly middle: THREE.Vector3;
-  /** 1 with the roof on, 0 with it cut away. */ private roofOn = { value: 1 }; /** Lamplight on the wet ramp. */ private spill: THREE.Mesh; private bulbs: THREE.MeshBasicMaterial;
+  /** 1 with the roof on, 0 with it cut away. */ private roofOn = { value: 1 }; /** Lamplight on the wet ramp. */ private spill: THREE.Mesh; private bulbs: THREE.MeshBasicMaterial; /** Snow with thickness over the edges of the roof. */ private pads!: THREE.Mesh;
   /** The door that opens, drawn on its own. */ private look: DoorLook | null; /** How far it lets the daylight in, 0 to 1. */ private ajar = { value: 1 };
   constructor(readonly zone: Zone, walls: Obstacle[], private door: Door | null = null) {
     const by = (k: string) => walls.find(w => w.name.includes(k))!, L = by('left'), R = by('right'), B = by('back'), h = L.h, x0 = this.x0 = L.x + L.w / 2, x1 = this.x1 = R.x - R.w / 2, z0 = this.z0 = B.z + B.d / 2, z1 = this.z1 = door ? door.spec.z : L.z + L.d / 2, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, H = this.eave = h + 1.5, rise = w / 2 / 9, top = (x: number) => H + rise * (1 - Math.abs(x - cx) / (w / 2 + T)); this.side = R.w - T; this.middle = new THREE.Vector3(cx, h * 0.8, (z0 + z1) / 2);
@@ -142,6 +144,8 @@ export class Hangar {
       run(left, i => (u, y, v) => [x0 - SKIN + v, y + 0.13, mid(i) - u], 2, bays - 2, [bench, shelves, drums, lockers]);
       run(right, i => (u, y, v) => [x1 + SKIN - v, y + 0.13, mid(i) + u], 1, Math.max(1, bays - 3), bays > 3 ? [bars, wheels, lockers, shelves] : [wheels]);
       run(back, i => (u, y, v) => [x0 + col * (i + 0.5) + u, y + 0.13, z0 - SKIN + v], 1, cols - 3, [shelves, board, bench, drums, lockers]); }
+    { const d = new Drifts(), a = X0 - 0.4, b = X1 + 0.4, za = Z0 - 0.4, zb = Z1 + 0.5, s = rise / (w / 2 + T), lip = (u: number, v: number, z: number, o: number) => d.lip(t => { const x = u + (v - u) * t; return [x, top(x) + 0.02, z]; }, { x: 0, z: o }, Math.abs(v - u), 0, 0.17, u + z, 1); lip(a, cx, zb, 1); lip(cx, b, zb, 1); lip(b, cx, za, -1); lip(cx, a, za, -1);
+      d.lip(t => [b, top(b) + 0.02, zb + (za - zb) * t], { x: 1, z: 0 }, zb - za, s, 0.17, 5, 1.5); d.lip(t => [a, top(a) + 0.02, za + (zb - za) * t], { x: -1, z: 0 }, zb - za, s, 0.17, 6, 1.5); this.pads = d.mesh(); }
     // Roof: metal outside, white liner inside on tapered rafters and purlins, two rows of lamps, radiant heater tubes.
     const under = (x: number) => top(x) - 0.35;
     for (let i = 0; i < bays; i++) { const a = i ? z0 + bay * i : Z0 - 0.4, b = i === bays - 1 ? Z1 + 0.5 : z0 + bay * (i + 1); for (const [p, q] of [[X0 - 0.4, cx], [cx, X1 + 0.4]]) for (let k = 0; k < 3; k++) { const u = p + (q - p) * k / 3, v = p + (q - p) * (k + 1) / 3; roof.quad([u, top(u), b], [v, top(v), b], [v, top(v), a], [u, top(u), a], '#dfe2e2', ROOF); roof.quad([u, under(u), a], [v, under(v), a], [v, under(v), b], [u, under(u), b], CREAM, LINER); } }
@@ -175,9 +179,9 @@ export class Hangar {
     // Walls and roof. Inside pixels are finished early and skip the sun, its shadows and the sky, which never reach them. Outside, the open door leaf catches lamplight from below.
     const skins = (m: THREE.MeshStandardMaterial) => { m.onBeforeCompile = p => { Object.assign(p.uniforms, FRAME, { dusk: DUSK, ajar: this.ajar }); place(p); p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\n${room}`).replace('#include <color_fragment>', `#include <color_fragment>
       if (hP.x > ${n(x0 - 0.45)} && hP.x < ${n(x1 + 0.45)} && hP.z > ${n(z0 - 0.45)} && hP.z < ${n(z1 - 0.02)} && !(hN.y > .5 && hP.y > ${n(H)})) { gl_FragColor = vec4(diffuseColor.rgb * room(hP, hN), diffuseColor.a);${FINISH} return; }`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nif (hP.z > ${n(z1 - 0.02)}) reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .80, .50) * max(-hN.y, 0.) * exp((${n(z1)} - hP.z) * .30) * mix(.18, .62, dusk) * ajar;`); }; m.customProgramCacheKey = () => `hangar${x0}${x1}${z0}${z1}${h}`; return m; };
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nif (hP.z > ${n(z1 - 0.02)}) reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .80, .50) * max(-hN.y, 0.) * exp((${n(z1)} - hP.z) * .30) * mix(.18, .62, dusk) * ajar;`); }; m.customProgramCacheKey = () => `hangar${x0}${x1}${z0}${z1}${h}`; return wall(m); };
     const mesh = (s: Soup) => { const m = new THREE.Mesh(s.geometry(), skins(new THREE.MeshStandardMaterial({ ...inside }))); m.receiveShadow = true; m.layers.enable(MIRROR); this.root.add(m); return m; };
-    mesh(base); this.parts = { back: mesh(back), left: mesh(left), right: mesh(right), roof: mesh(roof) }; const bulbs = new THREE.Mesh(glow.geometry(), new THREE.MeshBasicMaterial({ color: '#fffdf4' })); bulbs.material.color.multiplyScalar(6); bulbs.layers.enable(MIRROR); this.parts.roof.add(bulbs); for (const m of Object.values(this.parts)) (m.material as THREE.Material).userData.fades = true;
+    mesh(base); this.parts = { back: mesh(back), left: mesh(left), right: mesh(right), roof: mesh(roof) }; const bulbs = new THREE.Mesh(glow.geometry(), new THREE.MeshBasicMaterial({ color: '#fffdf4' })); bulbs.material.color.multiplyScalar(6); bulbs.layers.enable(MIRROR); this.parts.roof.add(bulbs, this.pads); for (const m of Object.values(this.parts)) (m.material as THREE.Material).userData.fades = true;
     this.bulbs = bulbs.material;
     // The floor: painted concrete under a thin polish that mirrors the room. With the roof cut away the mirrored picture shows sky up there, so the lamps are worked out instead, and so is everything on quality levels without a mirror.
     const fw = w + 0.8, fd = d + 0.4, slab = new THREE.PlaneGeometry(fw, fd); slab.rotateX(-Math.PI / 2); slab.translate(cx, 0.008, (z0 - 0.4 + z1) / 2); /* No factor here: at a low angle it would pull the floor over the shadows, the box and the steering guides that lie on it. */ const top_ = new THREE.MeshBasicMaterial({ map: floorPicture(fw, fd, [[0.42, bay * 0.5 - 0.15, 1.3, 1.1], [fw - 1.72, bay * 0.5 - 0.15, 1.3, 1.1], [0.42, d - bay * 0.5 + 0.05, 0.9, 0.7], [fw - 1.32, d - bay * 0.5 + 0.05, 0.9, 0.7]]), polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -1 });
@@ -206,7 +210,7 @@ export class Hangar {
   /** Take off what stands between the camera and the work. `open` cuts it away whatever the camera does. */
   update(cam: THREE.Vector3, target: THREE.Vector3, open: boolean, dt: number, snap: boolean) {
     const was = (k: HangarPart) => (this.parts[k].visible && this.seen[k] > 0.5 ? 0 : 1.2), near = target.z < this.z1 + 24 + was('roof') * 2 && Math.abs(target.x) < (this.x1 - this.x0) / 2 + 22, over = cam.y > this.eave - 1.4 - was('roof') && cam.z < this.z1 + 60, out = (d: number, k: HangarPart) => near && d > 0.2 - was(k) * 0.3;
-    this.look?.clear(cam, target); this.spill.visible = DUSK.value > 0.02; const want: Record<HangarPart, boolean> = { roof: !(open || near && (over || cam.z < this.z0 || cam.x < this.x0 - 0.4 && target.z < this.z1 || cam.x > this.x1 + 0.4 && target.z < this.z1)), back: !out(this.z0 - 0.4 - cam.z, 'back'), left: !(out(this.x0 - 0.4 - cam.x, 'left') && target.z < this.z1 + 2), right: !(out(cam.x - this.x1 - 0.4 - this.side, 'right') && target.z < this.z1 + 2) };
+    this.look?.clear(cam, target); this.spill.visible = DUSK.value > 0.02; this.pads.visible = DEEP.value > 0.02; const want: Record<HangarPart, boolean> = { roof: !(open || near && (over || cam.z < this.z0 || cam.x < this.x0 - 0.4 && target.z < this.z1 || cam.x > this.x1 + 0.4 && target.z < this.z1)), back: !out(this.z0 - 0.4 - cam.z, 'back'), left: !(out(this.x0 - 0.4 - cam.x, 'left') && target.z < this.z1 + 2), right: !(out(cam.x - this.x1 - 0.4 - this.side, 'right') && target.z < this.z1 + 2) };
     for (const k of Object.keys(want) as HangarPart[]) { const goal = want[k] ? 1 : 0, v = this.seen[k] = snap ? goal : this.seen[k] + Math.sign(goal - this.seen[k]) * Math.min(Math.abs(goal - this.seen[k]), dt * 4), m = this.parts[k], q = m.material as THREE.MeshStandardMaterial; m.visible = v > 0.01; if (q.transparent !== v < 0.99) { q.transparent = v < 0.99; q.needsUpdate = true; } q.opacity = v; } /* The lamps dim as the roof goes, so their mirror pictures hand over to the worked-out ones. */ this.roofOn.value = this.seen.roof; this.bulbs.color.set('#fffdf4').multiplyScalar(6 * this.seen.roof);
   }
   dispose() { this.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const q = m.material as THREE.MeshStandardMaterial; q.map?.dispose(); q.userData.sand?.dispose(); q.dispose(); } }); this.root.removeFromParent(); }

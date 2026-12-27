@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Car } from './car-park.ts';
 import { bodyAt, drawCar, SIZE, type Kind } from './cars.ts';
 import { EAST_CARS } from './east-side.ts';
 import { fenceBay, LINK } from './fence.ts';
@@ -70,6 +71,7 @@ const school: Thing[] = ([[183, -12.6, 'suv', '#e9ebea', 0.2], [176, -11.4, 'suv
 /** The freight people's cars, and five double rows at the terminal, with gaps. */
 const lots: Thing[] = [...[[90.4, -58.6], [88, -72], [87.8, -78.6]].map(([x, z], i) => ({ x, z, i })), ...[254.5, 265.6, 271.4, 283.4, 289.2, 301.8].flatMap((x, c) => Array.from({ length: 34 }, (_, k) => ({ x, z: 26 - k * 2.85, i: c * 34 + k })).filter(({ i }) => (i * 7919 + (i >> 2) * 104729) % 97 > 44))].map(({ x, z, i }) => ({ shape: KINDS[(i * 13 + (i >> 1)) % 5], x: x + (i * 37 % 11 - 5) * 0.05, z, yaw: (i % 3 ? 0 : Math.PI) + (i * 17 % 7 - 3) * 0.012, paint: CAR[(i * 31 + (i >> 2)) % 10] }));
 const THINGS = [...freight, ...school, ...lots, /* The cars at the other end of the ramp are drawn the same way. */ ...[...PUBLIC_CARS, ...EAST_CARS].map(({ kind, ...c }): Thing => ({ shape: kind, ...c }))];
+/** The cars among them, apart from the rows at the terminal, which nobody gets close to. */ export const WEST_CARS: Car[] = THINGS.flatMap(({ shape, ...t }) => (shape in SIZE && t.x < 250 ? [{ ...t, kind: shape as Kind }] : []));
 /** Tall lamps on the edge of the asphalt. */ const POLES: P2[] = [[248.4, -56], [248.4, -8], [196, -14], [159, 36]];
 /** Clipped trees between the freight building and the hangar. */ const TREES: P2[] = [[156.3, -24.5], [156.4, -28.2], [156.3, -31.9]];
 /** The school's own small fuel truck, by the fence behind its hangar. */ const TANKER = { x: 184.5, z: -86.4, yaw: Math.PI, l: 8.2, w: 2.4 };

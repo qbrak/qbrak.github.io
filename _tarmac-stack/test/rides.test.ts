@@ -46,7 +46,7 @@ describe('where they stand', () => {
   });
   it("a tug is the job's tug: the same feet and hands take it to the same place, in each gear, on dry ground and on ice", async () => {
     const r = all().find(q => q.style)!; for (const mu of [null, SURFACES.ice.mu]) for (const gear of [1, 2, 3] as const) for (const way of [1, -1]) {
-      const w = await TowWorld.create(), t = w.setTug(tugSpec(r.style!), { x: 0, z: 40, yaw: 0 }), d = new TugDrive(r.kind, { x: 0, z: 40, yaw: 0 }); ROAD.mu = mu === null ? null : () => mu; w.surface = { ...SURFACES.dry, mu: mu ?? SURFACES.dry.mu }; t.gear = 3; t.brake = 1; for (let i = 0; i < 60; i++) w.step(); t.gear = d.gear = gear;
+      const w = await TowWorld.create(), t = w.setTug(tugSpec(r.style!), { x: 0, z: 40, yaw: 0 }), d = new TugDrive(r.kind, { x: 0, z: 40, yaw: 0 }); ROAD.mu = mu === null ? null : () => mu; w.surface = { ...SURFACES.dry, mu: mu ?? SURFACES.dry.mu, slide: mu === null ? 1 : 0.9 }; t.gear = 3; t.brake = 1; for (let i = 0; i < 60; i++) w.step(); t.gear = d.gear = gear;
       const both = (s: number, a: Ask) => { for (let i = 0; i < s * 60; i++) { drive(t, 1 / 60, { drive: a.go, steer: a.turn, brake: a.brake }); w.advance(1 / 60); d.step(1 / 60, a, []); } }; both(5, { ...still, go: way }); expect(Math.abs(d.v)).toBeGreaterThan(0.5); both(3, { go: way, turn: 0.7, brake: false }); both(1, { go: -way, turn: 0, brake: false }); both(2, { ...still, brake: true });
       expect(d.at.x, `${gear} ${way} ${mu}`).toBeCloseTo(t.body.pos.x, 2); expect(d.at.z).toBeCloseTo(t.body.pos.z, 2); expect(d.at.yaw).toBeCloseTo(t.body.yaw, 2); d.dispose(); w.dispose(); ROAD.mu = null;
     }

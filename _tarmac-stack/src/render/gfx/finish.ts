@@ -66,6 +66,15 @@ const SURFACE = (kind: string) => /* glsl */`
       diffuseColor.rgb = mix(diffuseColor.rgb * mix(.80, 1.02, patch_), vec3(.36, .33, .29), dust_ * .42 + scuff * .28); diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * rim), mix(vec3(.17, .165, .16), vec3(.20, .095, .045), smoothstep(.45, .7, noise1(fP.xy * 31. + fP.z * 17.))), bare);
       roughnessFactor = mix(roughnessFactor + dust_ * .35 + scuff * .15, .42, bare * .6); metalnessFactor = bare * .35; roughnessFactor = mix(roughnessFactor, .3, dry * .5); diffuseColor.rgb *= 1. - .15 * dry; }
     else if (kind > 3.5) { roughnessFactor = mix(roughnessFactor, .5, dry * .6); diffuseColor.rgb *= 1. - .22 * dry; }
+    #ifdef BEST
+    { vec2 q = side_.y > .5 ? fP.xz : side_.z > side_.x ? fP.xy : fP.zy; float near_ = 1. - smoothstep(.0012, .005, pix); vec2 lift = vec2(0.); if (near_ > .01) {
+      if (kind < .5) { // Sprayed paint is never a mirror up close: a skin like an orange's, wipe marks, and specks of dust and road salt low down.
+        vec2 e = vec2(.35, 0.), o = q * 210.; float a = noise1(o), wipe = smoothstep(.72, .98, noise1(vec2(q.x * 19. + q.y * 7., q.y * 420. - q.x * 90.))) * noise1(q * 3.1), speck_ = smoothstep(.80, .93, noise1(q * 330.)) * (.25 + .75 * lowDust); lift = vec2(noise1(o + e) - a, noise1(o + e.yx) - a) * .045; roughnessFactor += .10 * wipe; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .31, .27), speck_ * .30 * near_); }
+      else if (kind > 2.5 && kind < 3.5 && diffuseColor.g < .2) { // Tread cut across into blocks, and raised rings and lettering on the wall.
+        float turn_ = atan(fP.y, fP.x), wall_ = smoothstep(.55, .85, side_.z), r = length(fP.xy), rib = floor(fP.z / .034 + .5), cut = step(r, .75) * smoothstep(.72, .90, abs(fract(turn_ * 9.55 + .5 * mod(rib, 2.) + fP.z * 5.) - .5) * 2.) * (1. - wall_); diffuseColor.rgb *= 1. - .6 * cut * near_; float word = step(.5, noise1(vec2(turn_ * 34., 3.))) * step(.45, noise1(vec2(turn_ * 6., 9.))) * step(.35, fract(r * 38.)) * step(fract(r * 19.), .5) * wall_ * step(r, .75); diffuseColor.rgb *= 1. + .55 * word * near_; }
+      else if (kind > 3.5) { vec2 e = vec2(.4, 0.), o = q * 260.; float a = noise1(o); lift = vec2(noise1(o + e) - a, noise1(o + e.yx) - a) * .22; diffuseColor.rgb *= 1. + (a - .5) * .12 * near_; }
+      normal = normalize(normal + normalMatrix * (side_.y > .5 ? vec3(lift.x, 0., lift.y) : side_.z > side_.x ? vec3(lift, 0.) : vec3(0., lift.y, lift.x)) * near_); } }
+    #endif
     float hold = dry * (${KINDS.map((k, i) => (i < KINDS.length - 1 ? `kind < ${i}.5 ? ${LOOK[k][4].toFixed(2)} : ` : LOOK[k][4].toFixed(2))).join('')}) * smoothstep(-.45, .0, out_.y);
     if (hold > .02) {
       vec2 q = side_.y > .5 ? fP.xz : side_.z > side_.x ? fP.xy : fP.zy; float bend = length(max(abs(dFdx(fN)), abs(dFdy(fN)))) / max(pix, 1e-5);
@@ -114,9 +123,9 @@ export function light<M extends THREE.MeshStandardMaterial>(m: M, kind: Finish, 
   m.customProgramCacheKey = () => `${key}|light${mixed ? 'mixed' : kind}`; tuned.add(new WeakRef(m)); tune(m); return m;
 }
 /** Everything that was hooked, so that a new quality level reaches it. Held weakly: planes come and go with every job. */
-const tuned = new Set<WeakRef<THREE.Material>>(); let fine = true;
-function tune(m: THREE.Material) { const d = (m.defines ??= {}); if (fine === 'FINE' in d) return; if (fine) d.FINE = ''; else delete d.FINE; m.needsUpdate = true; }
-onQuality((_, s) => { fine = s.relief; for (const w of tuned) { const m = w.deref(); if (m) tune(m); else tuned.delete(w); } });
+const tuned = new Set<WeakRef<THREE.Material>>(); let fine = true, best = false;
+function tune(m: THREE.Material) { const d = (m.defines ??= {}); if (fine === 'FINE' in d && best === 'BEST' in d) return; if (fine) d.FINE = ''; else delete d.FINE; if (best) d.BEST = ''; else delete d.BEST; m.needsUpdate = true; }
+onQuality((_, s) => { fine = s.relief; best = s.best; for (const w of tuned) { const m = w.deref(); if (m) tune(m); else tuned.delete(w); } });
 
 /** Dressed materials, and whether their maker had hooked a shader of his own into them. */
 const made = new WeakMap<THREE.Material, boolean>();

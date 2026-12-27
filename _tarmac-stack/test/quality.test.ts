@@ -11,3 +11,12 @@ describe('drawing quality on a phone', () => {
   it('remembers what the phone could do', () => { drive(new Quality(true, 0), 60, p => p * p * 7); expect(new Quality(true, 0).settings.pixels).toBe(1.5); });
   it('never changes what shaders need', () => { const q = new Quality(true, 0), seen = new Set<string>(); q.on((_, s) => seen.add([s.lean, s.relief, s.post, s.mirror, s.shadow].join())); drive(q, 60, () => 5); drive(q, 60, () => 40); expect(seen.size).toBe(1); });
 });
+
+describe('the best quality', () => {
+  it('is only ever the player\'s own choice', () => {
+    for (const phone of [true, false]) { const q = new Quality(phone, phone ? 0 : 2); for (let i = 0; i < 20000; i++) { q.frame(8); if (i % 500 === 0) q.pause(); } expect(q.level).toBeLessThan(3); expect(q.settings.best).toBe(false); }
+  });
+  it('stays when frames come slowly, and leaves with the choice', () => {
+    for (const phone of [true, false]) { const q = new Quality(phone, phone ? 0 : 2); q.choose(3); expect(q.settings.best).toBe(true); expect(q.settings.shadow).toBe(4096); for (let i = 0; i < 2000; i++) q.frame(45); expect(q.level).toBe(3); q.choose(null); expect(q.level).toBeLessThan(3); expect(q.settings.best).toBe(false); }
+  });
+});

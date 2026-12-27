@@ -1,4 +1,4 @@
-import { clamp, headX, overlaps, patchesAt, planHull, predictPath, rad, toWorld, wrap, type Aircraft, type Patch, type RigState, type TowWorld, type Towbar } from '../engine/index.ts';
+import { clamp, EASED, headX, overlaps, patchesAt, planHull, predictPath, rad, SLICK, toWorld, wrap, type Aircraft, type Patch, type RigState, type TowWorld, type Towbar } from '../engine/index.ts';
 
 /**
  * The two people walking at the wingtips. They only look and signal: nothing here touches the tug.
@@ -104,7 +104,7 @@ export class Walkers {
     return 'clear';
   }
   /** Slowing they count on, m/s²: the driver lifting off, not stamping on the brake. */
-  private slowing(w: TowWorld) { const m = w.tug.mass + (this.plane?.mass ?? 0); return clamp(Math.min(0.18 * w.tug.spec.brakeForce, 0.9 * w.surface.mu * w.tug.mass * 9.81) / m + 9.81 * w.surface.rolling, 0.1, 0.9) * 0.9; }
+  private slowing(w: TowWorld) { const m = w.tug.mass + (this.plane?.mass ?? 0); return clamp(Math.min(0.18 * w.tug.spec.brakeForce, /* On snow a lifted foot leaves some of the grip for steering. */ (w.tug.spec.slides && w.surface.mu < SLICK ? EASED : 0.9) * w.surface.mu * w.tug.mass * 9.81) / m + 9.81 * w.surface.rolling, 0.1, 0.9) * 0.9; }
   /** Metres from the signal to standing still, for a driver who lifts off as late as they allow for. */
   private stopping(w: TowWorld, v: number) { return v * (REACT + DRIVER + LAG) + v * v / (2 * this.slowing(w)) + 0.2; }
 

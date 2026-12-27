@@ -39,7 +39,7 @@ class Hand {
 }
 export type Mood = 'grin' | 'smile' | 'calm' | 'focus' | 'worry' | 'wince';
 const MOODS: Record<Mood, Record<string, number>> = {
-  grin: { smile: 1, part: 0.55, jaw: 0.1, squint: 0.3, browUp: 0.35 }, smile: { smile: 0.55, squint: 0.22, browUp: 0.12 }, calm: { smile: 0.3, squint: 0.08, browUp: 0.14 },
+  grin: { smile: 0.85, part: 0.28, jaw: 0.05, squint: 0.3, browUp: 0.35 }, smile: { smile: 0.55, squint: 0.22, browUp: 0.12 }, calm: { smile: 0.3, squint: 0.08, browUp: 0.14 },
   focus: { press: 0.28, squint: 0.34, browDown: 0.36, smile: 0.12 }, worry: { press: 0.2, browUp: 0.75, browDown: 0.25, wide: 0.45, jaw: 0.06 }, wince: { smile: 0.42, part: 0.8, squint: 1, browDown: 0.8, jaw: 0.05 },
 };
 

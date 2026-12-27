@@ -56,7 +56,7 @@
 <label class="tick">Crew slows the tug near a limit<input id="crew" type="checkbox" checked></label>
 <label class="tick">Precise hookup<input id="precise" type="checkbox" checked></label>
 <label class="tick">Show the parking plan<input id="plan" type="checkbox"></label>
-<label>Tow angle dial, driver view<select id="dial"><option value="off">Off</option><option value="plate">Metal plate</option><option value="above">From above</option></select></label>
+<label class="tick">Tow angle plate, driver view<input id="dial" type="checkbox" checked></label>
 <label>Wing walkers<select id="crewed"><option value="big">On the big planes of the shift</option><option value="always">On all but the small planes</option><option value="never">Never</option></select></label>
 <h2>Weather and ground</h2>
 <button id="skyset">Time, weather and season</button>
@@ -67,7 +67,7 @@
 <label>A day takes<select id="dayrate"><option value="1">24 minutes</option><option value="0.4">1 hour</option><option value="0.016666666666666666">Real time</option><option value="0">Time stands still</option></select></label>
 <h2>Picture and sound</h2>
 <label>Sound <span id="volumev">50%</span><input id="volume" type="range" min="0" max="100" step="5" value="50"></label>
-<label>Graphics<select id="quality"><option value="">Automatic</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label>
+<label>Graphics<select id="quality"><option value="">Automatic</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Best, may run slower</option></select></label>
 <label class="tick">Crew talks on the radio<input id="chatter" type="checkbox" checked></label>
 <label>Headlights<select id="heads"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></label>
 <p class="fine">Tow limits marked as estimates still need the real placard value. This is a game, not guidance for ramp work.</p><p class="fine">Airport: Billings Logan, Montana. Building heights, doors and parked aircraft are estimates. Map data © OpenStreetMap contributors and Overture Maps Foundation. Land colour contains modified Copernicus Sentinel data 2025. Heights: Mapzen terrain tiles (USGS and others).</p><p class="fine" id="version">Version @VERSION@</p></section>
