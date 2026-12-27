@@ -41,7 +41,8 @@ function resting(p?: Pane): Details['wipers'] {
   const c = p?.at; if (!c || c.length !== 4 || c.some(q => q.length !== 3)) return undefined;
   const mix = (a: Corner, b: Corner, t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; const f = mix(c[0], c[3], 0.45), up = mix(c[0], c[1], 0.8); return [[f[0] - 0.02, f[1]], [up[0], up[1] + 0.05]];
 }
-export function details(s: AircraftSpec, skin: Skin, q: Details, front?: Pane) {
+/** `seamed`: the wings already have their seams, in their picture. */
+export function details(s: AircraftSpec, skin: Skin, q: Details, front?: Pane, seamed = false) {
   const g = new THREE.Group(), L = s.length, nx = noseX(s), big = s.group === 'Airliners', size = big ? 0.3 : L > 12 ? 0.24 : 0.19, all = panels(s), jet = s.group === 'Jets' || big;
   const blades = (list: number[], k: 1 | -1) => { for (const d of list) g.add(blade(V(nx - d, k > 0 ? skin.top(d) : skin.bottom(d), 0), k, size, grey)); };
   blades(q.roof ?? [L * 0.38, L * 0.52], 1); blades(q.belly ?? (big ? [L * 0.3, L * 0.6] : [L * 0.56]), -1);
@@ -54,7 +55,7 @@ export function details(s: AircraftSpec, skin: Skin, q: Details, front?: Pane) {
   for (const [d, y] of q.pitot === false ? [] : q.pitot ?? (jet ? [[L * 0.045, s.fuselage.centreY - s.fuselage.height * 0.02]] as [number, number][] : [])) for (const k of [1, -1]) { const a = skin.corner([d, y]), o = 0.1 * (big ? 1.5 : 1), f = V(a.x + o * 1.6, a.y - o * 0.1, a.z + o); for (const v of [a, f]) v.z *= k; const e = V(a.x - 0.02, f.y, f.z); g.add(quiet(cyl(0.012 * (big ? 1.6 : 1), a, e, grey, 8)), quiet(cyl(0.011 * (big ? 1.6 : 1), e, f, lip, 8, 0.007))); }
   for (const p of all) {
     const isWing = p.name.endsWith(' wing') && !p.name.includes('inner'), any = /wing$/.test(p.name) && !p.name.includes('foreplane'), stab = p.name.includes('tailplane') || p.name.includes('V-tail'), span = Math.abs(p.tip.le.z - p.root.le.z), whole = s.span / 2, inner = p.root.le.z ? 0.02 : Math.min(0.8, s.fuselage.width * 0.55 / Math.max(0.1, span));
-    if (any) { const n = Math.max(1, Math.round(span / (big ? 3.2 : 1.5))), list = Array.from({ length: n }, (_, i) => (i + 1) / (n + (isWing ? 0.6 : 0))).filter(t => t > inner + 0.05 && t < 0.97); g.add(seams(p, [0.16, 0.6], list, inner, big ? 0.012 : 0.005)); }
+    if (any && !seamed) { const n = Math.max(1, Math.round(span / (big ? 3.2 : 1.5))), list = Array.from({ length: n }, (_, i) => (i + 1) / (n + (isWing ? 0.6 : 0))).filter(t => t > inner + 0.05 && t < 0.97); g.add(seams(p, [0.16, 0.6], list, inner, big ? 0.012 : 0.005)); }
     if (any && q.wingLights) for (const f of q.wingLights) { const t = (f * whole - Math.abs(p.root.le.z)) / span; if (t < 0 || t > 1) continue; const c = sectionAt(p, t), h = c.thick * c.chord * 0.62; g.add(quiet(blob(V(c.le.x - 0.045, c.le.y, c.le.z), 0.13, h, big ? 0.5 : 0.26, clear, 12))); }
     if (any) for (const f of q.caps ?? (big ? [] : [0.62])) { const t = (f * whole - Math.abs(p.root.le.z)) / span; if (t < 0 || t > 1) continue; const c = wingPoint(p, t, 0.38, 1, 0.004), m = mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.006, 14), lip, c); m.rotation.x = p.tip.le.z > 0 ? -Math.atan2(p.tip.le.y - p.root.le.y, span) : Math.atan2(p.tip.le.y - p.root.le.y, span); g.add(quiet(m)); }
     if ((q.wicks ?? L > 9) && (isWing || stab || p.name === 'fin')) for (const t of p.name === 'fin' ? [0.72, 0.86] : [0.8, 0.88, 0.95]) { const a = wingPoint(p, t, 0.995, 1), l = big ? 0.22 : 0.14; g.add(quiet(cyl(big ? 0.007 : 0.004, a, V(a.x - l, a.y - l * 0.08, a.z), black, 4))); }

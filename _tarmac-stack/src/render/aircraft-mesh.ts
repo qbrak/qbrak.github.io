@@ -8,7 +8,8 @@ import { Skin, door, handle, louvres, panes, windows } from './plane/skin.ts';
 import { cabinGlass, wellPaint } from './plane/inside.ts';
 import { mainGear, mainWells, noseGear, wheel, type Wheel } from './plane/gear.ts';
 import { details } from './plane/details.ts';
-import { fanFace, nacelle, nacelleBand, nacelleWell, propeller, turbofan } from './plane/engines.ts';
+import { PanelPaint } from './plane/panels.ts';
+import { fanFace, nacelle, nacelleTwo, nacelleWell, propeller, turbofan } from './plane/engines.ts';
 import { strapMeshes } from './plane/strap.ts';
 import type { Look } from './plane/looks.ts';
 import { LOOKS } from './plane/types/index.ts';
@@ -65,13 +66,17 @@ function fuselage(s: AircraftSpec, look: Look, skin: Skin, coat?: Coat) {
   return mesh(g, finish(new THREE.MeshStandardMaterial({ map: livery(s, look, skin, coat), roughness: 0.32, metalness: 0.05 }), 'paint'));
 }
 /** `round` is how long the rounded end is, in metres, for a tip that is not joined to anything. */
-function panelMesh(p: Panel, mat: THREE.Material, round = 0) {
+function panelMesh(p: Panel, mat: THREE.Material, round = 0, art?: PanelPaint) {
   const to = (s: Panel['root']) => sectionPoints(s, 10).map(q => V(q.x, q.y, q.z)), a = to(p.root), b = to(p.tip);
-  const at = (t: number) => a.map((q, i) => q.clone().lerp(b[i], t)); if (!round) return mesh(loft([0, 0.5, 1].map(at)), mat);
+  const at = (t: number) => a.map((q, i) => q.clone().lerp(b[i], t));
+  // Round each section from the rear edge over the top to the front one, which is the point furthest forward, and back underneath.
+  const front = a.reduce((m, q, i) => (q.x > a[m].x ? i : m), 0), round_ = (i: number) => { const u = Math.min(1, Math.max(0, (p.root.le.x - a[i % a.length].x) / p.root.chord)); return i <= front ? 0.5 - u / 2 : 0.5 + u / 2; };
+  const lay = (rings: THREE.Vector3[][], ts: number[]) => { const g = loft(rings); if (art) { const m = a.length + 1, uv = new Float32Array(g.attributes.position.count * 2); ts.forEach((t, j) => { for (let i = 0; i < m; i++) uv.set(art.uv(p, t, round_(i)), (j * m + i) * 2); }); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); } return mesh(g, mat); };
+  if (!round) return lay([0, 0.5, 1].map(at), [0, 0.5, 1]);
   // The end draws in from both edges, more from the front, and thins out.
   const c = Math.min(0.3, round / Math.hypot(p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z));
-  const cap = [0, 0.35, 0.62, 0.82, 0.95, 1].map(u => { const t = 1 - c * (1 - u), k = Math.sqrt(1 - u * u * 0.985), q = sectionAt(p, t), x = q.le.x - q.chord * 0.62, l = 0.5 + 0.5 * k; return at(t).map(v => V(x + (v.x - x) * l, q.le.y + (v.y - q.le.y) * k, q.le.z + (v.z - q.le.z) * k)); });
-  return mesh(loft([at(0), at(0.5), ...cap]), mat);
+  const ends = [0, 0.35, 0.62, 0.82, 0.95, 1], cap = ends.map(u => { const t = 1 - c * (1 - u), k = Math.sqrt(1 - u * u * 0.985), q = sectionAt(p, t), x = q.le.x - q.chord * 0.62, l = 0.5 + 0.5 * k; return at(t).map(v => V(x + (v.x - x) * l, q.le.y + (v.y - q.le.y) * k, q.le.z + (v.z - q.le.z) * k)); });
+  return lay([at(0), at(0.5), ...cap], [0, 0.5, ...ends.map(u => 1 - c * (1 - u))]);
 }
 
 /** Lays a picture over a panel by where each corner lies along the chord and up the span. */
@@ -112,7 +117,7 @@ export class AircraftMesh {
     yield; this.flying(frame, s, look, skin, white); yield; this.engines(frame, s, look, white); yield; this.tailEngine(frame, s, white);
     addExhausts(frame, s, s.engines.z && look.nacelleColor ? paint(look.nacelleColor) : white); /* The planes of the parked rows have no id, and bring a strap with their covers. */ if (this.a.id && !this.a.live && !this.a.served && s.engines.held !== undefined) frame.add(strapMeshes(s)); this.lights(frame, s);
     for (const f of look.fairings ?? []) for (const k of f.both ? [1, -1] : [1]) { const q = blob(V(noseX(s) - f.at[0], f.at[1], f.at[2] * k), ...f.size, paint(f.color ?? look.base), f.seg ?? (f.square ? 28 : 20), f.square); q.rotation.z = rad(f.tilt ?? 0); frame.add(q); }
-    yield; frame.add(details(s, skin, look.details ?? {}, look.panes[0])); yield; this.gear(s, look, skin); { const w = mainWells(s, look.main ?? {}, skin); if (w) this.root.add(w); }
+    yield; frame.add(details(s, skin, look.details ?? {}, look.panes[0], !coat)); yield; this.gear(s, look, skin); { const w = mainWells(s, look.main ?? {}, skin); if (w) this.root.add(w); }
     if (look.main?.flaps && look.nacelle && s.engines.z) { const q = look.main.flaps, e = s.engines, [a, b] = [Math.min(q.from, q.to), Math.max(q.from, q.to)], mat = wellPaint(a, b, e.z - q.half, e.z + q.half, q.y + 0.45); for (const k of [1, -1]) this.root.add(nacelleWell(look.nacelle, a - e.x, b - e.x, q.half * 0.94, V(e.x, e.y, k * e.z), mat)); }
     const nx = noseX(s), at = ([d, y, z]: [number, number, number], k: number) => V(nx - d, y, z * k);
     for (const q of look.struts ?? []) for (const k of q.both ? [1, -1] : [1]) { const a = at(q.a, k), b = at(q.b, k), e = V(0, a.z - b.z, b.y - a.y).normalize(); frame.add(mesh(loft([a, b].map(c => Array.from({ length: 12 }, (_, i) => { const t = i / 12 * Math.PI * 2; return c.clone().add(V(Math.cos(t) * q.w / 2, 0, 0)).addScaledVector(e, Math.sin(t) * q.t / 2); })), 'both'), paint(q.color ?? look.base))); }
@@ -123,16 +128,17 @@ export class AircraftMesh {
   }
   /** Wings and tail, with their leading edges, hinge lines and the fillet ahead of the fin. */
   private flying(f: THREE.Group, s: AircraftSpec, look: Look, skin: Skin, white: THREE.Material) {
-    const wing = paint(look.wingColor ?? (s.group === 'Airliners' || s.group === 'Jets' ? '#c3c9cf' : look.base), 0.4, 0.15), tail = paint(look.tail), art = this.coat && finish(new THREE.MeshStandardMaterial({ map: this.coat.fin, roughness: 0.35, metalness: 0.05 }), 'paint'), stab = look.stabColor ? paint(look.stabColor) : white, e = look.edges ?? {}, coat = { boot, metal: lip };
+    const wingColor = look.wingColor ?? (s.group === 'Airliners' || s.group === 'Jets' ? '#c3c9cf' : look.base), wing = paint(wingColor, 0.4, 0.15), all = panels(s), sheet = this.coat || !all.length ? null : new PanelPaint(s, look, all, { wing: wingColor, stab: look.stabColor ?? look.base, tail: look.tail }), tail = paint(look.tail), art = this.coat && finish(new THREE.MeshStandardMaterial({ map: this.coat.fin, roughness: 0.35, metalness: 0.05 }), 'paint'), stab = look.stabColor ? paint(look.stabColor) : white, e = look.edges ?? {}, coat = { boot, metal: lip };
     // Tips that end in the open are rounded off. Drawn inside the collision shape, so nothing sticks out of it.
     const tipLen = (p: Panel) => (/ wing$/.test(p.name) && !p.name.includes('inner') && !s.wing.winglet && !s.wing.rake) || /tailplane|wingtip|foreplane/.test(p.name) || (p.name === 'fin' && (s.fin.top ?? s.height) - s.stab.y > 0.5) ? p.tip.chord * 0.3 : 0;
-    for (const p of panels(s)) {
+    for (const p of all) {
       const end = tipLen(p) ? 1 - Math.min(0.3, tipLen(p) / Math.hypot(p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z)) : 0.995;
       const isWing = p.name.includes('wing') && !p.name.includes('tip'), isFin = p.name === 'fin', vee = p.name.includes('V-tail'), isStab = p.name.includes('tailplane');
-      if (art && (isFin || vee)) f.add(spread(panelMesh(p, art, tipLen(p)), p, this.coat!.share)); else f.add(panelMesh(p, p.name.includes('tip') && look.tipColor ? paint(look.tipColor) : isFin || vee || (p.name.includes('tip') && !s.wing.rake) ? tail : p.name.includes('tip') || isWing ? wing : isStab ? stab : white, tipLen(p)));
+      if (sheet?.has(p)) f.add(panelMesh(p, sheet.mat, tipLen(p), sheet)); else if (art && (isFin || vee)) f.add(spread(panelMesh(p, art, tipLen(p)), p, this.coat!.share)); else f.add(panelMesh(p, p.name.includes('tip') && look.tipColor ? paint(look.tipColor) : isFin || vee || (p.name.includes('tip') && !s.wing.rake) ? tail : p.name.includes('tip') || isWing ? wing : isStab ? stab : white, tipLen(p)));
       const inner = Math.min(0.9, (s.fuselage.width * 0.5) / Math.max(0.1, Math.abs(p.tip.le.z - p.root.le.z)) * (p.root.le.z ? 0 : 1)), size = Math.max(0.006, p.root.chord * 0.004);
       if (isWing && e.wing) f.add(edge(p, coat[e.wing], p.root.le.z ? 0 : Math.max(inner * 0.8, e.from ?? 0), end, e.depth ?? 0.05));
       if ((isFin || isStab || vee) && e.tail) f.add(edge(p, coat[e.tail], isFin ? look.dorsal?.up ?? 0.15 : inner * 0.3, Math.min(0.98, end), e.depth ?? 0.06));
+      if (sheet) continue; // Its picture has the joints.
       if (isWing) f.add(hinge(p, look.flaps?.u ?? 0.74, p.root.le.z ? 0.01 : Math.max(inner, look.flaps?.from ?? 0), 0.96, p.name.includes('inner') ? [] : look.flaps?.cuts ?? [0.58], size));
       if (isFin || vee || isStab) f.add(hinge(p, isFin ? 0.66 : 0.64, isFin ? 0.12 : 0.1, 0.94, [], size));
     }
@@ -156,8 +162,8 @@ export class AircraftMesh {
     for (const side of e.z ? [-1, 1] : [0]) {
       const g = new THREE.Group(); g.position.set(e.x, e.y, side * e.z); f.add(g); const L = e.length / 2, r = e.r;
       if (side && !e.prop) g.add(turbofan(s, look.fan ?? {}, side, white, look.fan?.color ? paint(look.fan.color, 0.3, 0.1) : white));
+      else if (side && e.prop && look.nacelleTop && look.nacelle) g.add(nacelleTwo(look.nacelle, look.nacelleTop, cowl));
       else if (side) g.add(nacelle(look.nacelle ?? (e.pusher ? [[-L, -r * 0.6, r * 0.6, r * 1.2], [-L * 0.5, -r, r, r * 1.9], [L * 0.3, -r * 1.1, r * 1.1, r * 2], [L * 0.8, -r * 0.7, r * 0.7, r * 1.4], [L, -r * 0.08, r * 0.08, r * 0.16]] : [[L, -r * 0.6, r * 0.6, r * 1.1], [L * 0.85, -r * 0.95, r * 0.9, r * 1.7], [L * 0.3, -r * 1.1, r * 1.1, r * 2], [-L * 0.45, -r * 0.95, r * 0.95, r * 1.7], [-L, -r * 0.1, r * 0.1, r * 0.16]]), cowl));
-      if (side && e.prop && look.nacelleTop && look.nacelle) { const t = look.nacelleTop; g.add(nacelleBand(look.nacelle, t.y, paint(t.color))); if (t.line) g.add(nacelleBand(look.nacelle, [t.y[0] - 0.06, t.y[1] - 0.06], paint(t.line), 0.03)); }
       if (e.prop) { const p = propeller(s, look.prop ?? {}); p.position.x = propX(s) - e.x; g.add(p); if (this.a.live || this.a.served) { /* All but the spinner, which looks the same at any angle. */ const b = new THREE.Group(); b.add(...p.children.slice(0, -1)); b.userData.moves = true; p.add(b); this.props.push(b); } }
     }
   }

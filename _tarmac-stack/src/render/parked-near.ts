@@ -7,7 +7,7 @@ import { onQuality } from './gfx/quality.ts';
 import { lean } from './lean.ts';
 import { AIR } from './air.ts';
 import { Live } from '../marshal/live.ts';
-import { Kit, Hull, PAINTS, RED, REGISTRATION, REG_AT, dressing, emblem, paintBody, paintEmblem, paintFin, specOf, streamer, type Parked, type ParkedPlanes, type Scheme } from './parked-planes.ts';
+import { Kit, Hull, PAINTS, RED, REGISTRATION, REG_AT, dressing, emblem, paintBody, paintEmblem, paintFin, pitchOf, specOf, streamer, type Parked, type ParkedPlanes, type Scheme } from './parked-planes.ts';
 import { paint } from './plane/parts.ts';
 import { straps } from './plane/strap.ts';
 import type { Look } from './plane/looks.ts';
@@ -79,7 +79,7 @@ export class NearPlanes {
   }
   /** One more step of the plane being made. It takes the simple one's place when it is whole. */
   private work() {
-    const { p, job } = this.busy!, t = job.next(); if (!t.done) return; this.busy = null; const o = t.value; o.position.set(p.x, this.ground(p.x, p.z), p.z); o.rotation.y = p.yaw; this.root.add(o); o.updateMatrixWorld(true); this.made.set(p, o); this.parked.yield(new Set(this.made.keys()));
+    const { p, job } = this.busy!, t = job.next(); if (!t.done) return; this.busy = null; const o = t.value; o.position.set(p.x, this.ground(p.x, p.z), p.z); o.rotation.set(0, p.yaw, pitchOf(p, this.ground)); this.root.add(o); o.updateMatrixWorld(true); this.made.set(p, o); this.parked.yield(new Set(this.made.keys()));
   }
   private drop(o: THREE.Object3D) { o.removeFromParent(); o.traverse(q => { const m = q as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); if (m.material !== this.parked.paint) (m.material as THREE.MeshStandardMaterial).map?.dispose(); }); }
 }

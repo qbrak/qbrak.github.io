@@ -1,8 +1,8 @@
 {
  "first-screen": {
-  "creep": 1,
+  "creep": 2,
   "shade": 0,
-  "swap": 2
+  "swap": 0
  },
  "hookup-over-the-rings": {
   "creep": 0,
@@ -11,7 +11,7 @@
  },
  "hookup-white-tug-in-the-sun": {
   "creep": 0,
-  "shade": 209,
+  "shade": 206,
   "swap": 0
  },
  "hookup-from-the-seat": {
@@ -20,18 +20,18 @@
   "swap": 0
  },
  "tow-from-the-seat": {
-  "creep": 3,
+  "creep": 2,
   "shade": 29,
   "swap": 0
  },
  "tow-from-behind-green-tug": {
   "creep": 1,
-  "shade": 128,
+  "shade": 120,
   "swap": 0
  },
  "tow-from-above": {
   "creep": 69,
-  "shade": 77,
+  "shade": 78,
   "swap": 0
  },
  "into-the-hangar-from-the-seat": {
@@ -40,8 +40,8 @@
   "swap": 0
  },
  "into-the-hangar-from-behind": {
-  "creep": 14,
-  "shade": 56,
+  "creep": 13,
+  "shade": 55,
   "swap": 0
  },
  "hangar-from-above": {
@@ -50,7 +50,7 @@
   "swap": 0
  },
  "jet-tow-sideways-phone": {
-  "creep": 10,
+  "creep": 9,
   "shade": 2,
   "swap": 0
  },
@@ -80,7 +80,7 @@
   "swap": 0
  },
  "ramp-by-day": {
-  "creep": 2,
+  "creep": 13,
   "shade": 0,
   "swap": 43
  },
@@ -90,7 +90,7 @@
   "swap": 0
  },
  "ramp-in-the-rain": {
-  "creep": 3,
+  "creep": 10,
   "shade": 0,
   "swap": 0
  },
@@ -100,7 +100,7 @@
   "swap": 0
  },
  "on-foot-by-the-shack": {
-  "creep": 7,
+  "creep": 12,
   "shade": 1,
   "swap": 0
  },
@@ -115,7 +115,7 @@
   "swap": 0
  },
  "turnaround-737": {
-  "creep": 52,
+  "creep": 59,
   "shade": 0,
   "swap": 0
  }

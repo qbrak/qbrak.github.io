@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Soup } from '../render/soup.ts';
 import { dress } from '../render/gfx/finish.ts';
 import { STEEL, Kit, roadWheel, dark } from '../render/tug-mesh.ts';
-import { Springs, sway } from '../walk/springs.ts';
+import { Carriage } from '../walk/springs.ts';
 import { Post, WHITE, boomFrame, cartBody, cartTongue, cartWheels, livery, loaderBody, truckBox, truckCab, truckFrame, truckGlass, tugBody } from './bodies.ts';
 import type { Door } from '../render/plane/skin.ts';
 import { BELT, PLATFORM, SPECS, beltEnd, type Gate, type Kind } from './gear.ts';
@@ -40,11 +40,11 @@ class Wheels {
   constructor(root: THREE.Group, private kind: Kind, width: number, face: THREE.Material, twin = 0) { const s = SPECS[kind]; for (const x of [1, -1]) for (const z of [-1, 1]) { const g = new THREE.Group(), m = roadWheel(s.wheelR, width, z, face, 2); g.userData.moves = m.userData.moves = true; if (twin && x < 0) { const q = roadWheel(s.wheelR, width, z, face, 2); q.position.z = -z * twin; m.add(q); } g.position.set((s.axle ?? 0) + x * s.wheelbase / 2, s.wheelR, z * s.track / 2); g.add(m); this.roll.push(m); if (x > 0) this.front.push(g); root.add(g); } }
   update(dt: number, v: number, steer: number) { this.a -= v * dt / SPECS[this.kind].wheelR; for (const m of this.roll) m.rotation.z = this.a; for (const g of this.front) g.rotation.y = steer; }
 }
-/** What sits on the wheels gives a little: out of the bend, back when it pulls away and down in front when it brakes. `soft` is 1 for a car. */
+/** What sits on the wheels gives a little: out of the bend, back when it pulls away and down in front when it brakes, and with the bumps in the ramp. `soft` is 1 for a car. */
 class Hull {
-  readonly group = new THREE.Group(); private springs = new Springs(); private was = 0;
-  constructor(root: THREE.Group, private kind: Kind, private soft: number) { this.group.userData.moves = true; root.add(this.group); }
-  update(dt: number, v: number, steer: number) { if (dt <= 0) return; this.springs.step(dt, v * v * Math.tan(steer) / SPECS[this.kind].wheelbase, (v - this.was) / dt); this.was = v; sway(this.group, this.springs.roll * this.soft, this.springs.pitch * this.soft); }
+  readonly group = new THREE.Group(); private ride: Carriage;
+  constructor(root: THREE.Group, kind: Kind, soft: number) { this.group.userData.moves = true; root.add(this.group); const s = SPECS[kind], x = s.axle ?? 0; this.ride = new Carriage(root, this.group, x + s.wheelbase / 2, x - s.wheelbase / 2, soft); }
+  update(dt: number, v: number, steer: number) { this.ride.update(dt, v, steer); }
 }
 /** Something the player drives. `lift` is the height of the belt end or of the box floor. `body` is what leans; the driver sits in it. */
 export interface Rig { root: THREE.Group; body: THREE.Object3D; seat: THREE.Vector3; eye: THREE.Vector3; update(dt: number, v: number, steer: number, brake: boolean, rpm?: number): void }

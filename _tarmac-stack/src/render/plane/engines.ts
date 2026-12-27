@@ -40,18 +40,22 @@ export function propeller(s: AircraftSpec, p: Prop) {
 /** Nacelle skinned from stations. Everything is relative to the engine's centre. */
 export const nacelle = (st: NacelleStation[], mat: THREE.Material) => mesh(loft(stationRings(st, 5).map(r => Array.from({ length: 28 }, (_, i) => { const p = ringPoint(r, (i / 28) * Math.PI * 2); return V(r.x, p.y, p.z); })), 'both'), mat);
 
-/** Paint over the top of a nacelle, from the height `y` [front, back] on one side to the other. With `h` it is a line that high along each side instead. */
-export function nacelleBand(st: NacelleStation[], y: [number, number], mat: THREE.Material, h?: number) {
-  const rings = stationRings(st, 6), pos: number[] = [], idx: number[] = [], x0 = rings[0].x, x1 = rings.at(-1)!.x;
-  for (const k of h ? [0, 1] : [0]) {
-    const n = h ? 1 : 20, i0 = pos.length / 3;
-    rings.forEach((r, j) => {
-      const e = y[0] + (y[1] - y[0]) * ((r.x - x0) / (x1 - x0)) ** 1.6, a = ringAngle(r, e), b = h ? ringAngle(r, e + h) : Math.PI - a;
-      for (let i = 0; i <= n; i++) { let t = a + (b - a) * i / n; if (k) t = Math.PI - t; const p = ringPoint(r, t), c = r.y + (r.bulge ?? 0) * r.ry, l = Math.hypot(p.y - c, p.z) || 1, o = h ? 0.006 : 0.004; pos.push(r.x, p.y + (p.y - c) / l * o, p.z + p.z / l * o); }
-      if (j) for (let i = 0; i < n; i++) { const q = i0 + (j - 1) * (n + 1) + i, w = q + n + 1; (x0 > x1) !== !!k ? idx.push(q, q + 1, w, q + 1, w + 1, w) : idx.push(q, w, q + 1, q + 1, w, w + 1); }
-    });
+/** The same in two colours: another one over the top down to the height `y` [front, back], with a thin line below it. One skin, cut along the paint line: a second skin on top of the first let it show through in specks. */
+export function nacelleTwo(st: NacelleStation[], top: { color: string; y: [number, number]; line?: string }, below: THREE.Material) {
+  const rings = stationRings(st, 5), x0 = rings[0].x, x1 = rings.at(-1)!.x, g = new THREE.Group(), T = 14, B = 14, pos: number[] = [], sets: number[][] = [[], [], []], all: number[] = [];
+  for (const r of rings) {
+    const e = top.y[0] + (top.y[1] - top.y[0]) * ((r.x - x0) / (x1 - x0)) ** 1.6, [a, b, c] = [e, e - 0.03, e - 0.06].map(y => ringAngle(r, y)), P = Math.PI, angles = [...Array.from({ length: T + 1 }, (_, i) => a + (P - 2 * a) * i / T), P - b, ...Array.from({ length: B + 1 }, (_, i) => P - c + (P + 2 * c) * i / B), 2 * P + b];
+    for (const t of angles) { const p = ringPoint(r, t); pos.push(r.x, p.y, p.z); }
   }
-  const m = mesh(surface(pos, idx), mat); m.castShadow = false; return m;
+  // Quad i lies between corners i and i + 1: the top, a gap, the line, the underside, the line, a gap.
+  const of = (i: number) => (i < T ? 0 : i === T + 1 || i === T + 2 + B ? 1 : 2), m = T + B + 4, ahead = x0 > x1;
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < m; i++) { const q = j * m + i, w = j * m + (i + 1) % m, u = q + m, v = w + m, f = ahead ? [q, w, u, w, v, u] : [q, u, w, w, u, v]; sets[of(i)].push(...f); all.push(...f); }
+  // Both ends, flat.
+  for (const [k, l] of [[0, 0], [1, (rings.length - 1) * m]]) for (let i = 1; i < m - 1; i++) { const f = ahead !== !!k ? [l, l + i + 1, l + i] : [l, l + i, l + i + 1]; sets[2].push(...f); }
+  const whole = surface(pos, all).attributes.normal;
+  // Each colour takes only the corners it needs. The light runs on across the paint line, because all share the normals of the whole.
+  sets.forEach((idx, k) => { const at = new Map<number, number>(), p: number[] = [], nn: number[] = [], id = idx.map(i => { let q = at.get(i); if (q === undefined) { at.set(i, q = at.size); p.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); nn.push(whole.getX(i), whole.getY(i), whole.getZ(i)); } return q; }), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); geo.setIndex(id); g.add(mesh(geo, k === 0 ? paint(top.color) : k === 1 && top.line ? paint(top.line) : below)); });
+  return g;
 }
 
 /** The open bottom of a nacelle between two gear doors: x from and to, and half its width, all measured from the nacelle's own middle. */

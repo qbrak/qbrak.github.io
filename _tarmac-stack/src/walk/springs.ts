@@ -18,3 +18,13 @@ export class Road {
   /** Ground under the front and the back axle, `v` in m/s and `base` between the axles. `soft` is how much of it gets through, 0 to 1. */
   step(dt: number, front: number, back: number, v: number, base: number, soft: number) { const k = 1 - Math.exp(-dt * 16), g = soft * clamp(Math.abs(v) / 4, 0, 1); this.a += (front * g - this.a) * k; this.b += (back * g - this.b) * k; this.up = (this.a + this.b) / 2; this.tip = (this.a - this.b) / base; }
 }
+/** Everything that sits on the wheels of something with an engine: it leans out of a bend, dips when it brakes, and rides over the ramp. `root` stands on the ground, and `soft` is 1 for a car. */
+export class Carriage {
+  private springs = new Springs(); private road = new Road(); private was = 0; /** Somebody who gets sick from moving pictures has said so. */ private calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  constructor(private root: THREE.Object3D, private body: THREE.Object3D, /** Where the axles are, ahead of the middle. */ private front: number, private rear: number, private soft: number) {}
+  update(dt: number, v: number, steer: number) {
+    if (dt <= 0) return; const base = this.front - this.rear, s = this.springs, r = this.road, p = this.root.position, q = this.root.quaternion, fx = 1 - 2 * (q.y * q.y + q.z * q.z), fz = 2 * (q.x * q.z - q.w * q.y), under = (x: number) => rough(p.x + fx * x, p.z + fz * x);
+    s.step(dt, v * v * Math.tan(steer) / base, (v - this.was) / dt); this.was = v; if (!this.calm) r.step(dt, under(this.front), under(this.rear), v, base, this.soft); sway(this.body, s.roll * this.soft, s.pitch * this.soft + r.tip); this.body.position.y += r.up; this.body.updateMatrix(); this.body.updateMatrixWorld();
+  }
+  /** Still, for whoever looks out from inside. */ level() { sway(this.body, 0, 0); }
+}

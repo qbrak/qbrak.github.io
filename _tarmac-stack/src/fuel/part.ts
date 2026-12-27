@@ -21,9 +21,9 @@ type Act = Generator<void, void, number>;
 
 /** The truck itself, for whoever stands the machines on the ramp. */
 let model: JetTruck | null = null; const truck = () => (model ??= new JetTruck(T));
-export const machine: { name: string; spec: TugSpec; look(tug: Tug): { root: THREE.Object3D; update(dt: number, time: number): void } } = {
+export const machine: { name: string; spec: TugSpec; look(tug: Tug): { root: THREE.Object3D; /** What leans on the wheels, with the driver in it. */ body: THREE.Object3D; seat: THREE.Vector3; hides(eye: THREE.Vector3): boolean; update(dt: number, time: number): void } } = {
   name: 'fuel', spec: T,
-  look(tug) { const m = truck(), update = (dt: number, time: number) => { const b = tug.body; m.root.position.set(b.pos.x, b.pos.y, b.pos.z); m.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); m.update(dt, time, tug.forwardSpeed, tug.steerAngle, tug.brake > 0.05, dt > 0); }; update(0, 0); return { root: m.root, update }; },
+  look(tug) { const m = truck(), update = (dt: number, time: number) => { const b = tug.body; m.root.position.set(b.pos.x, b.pos.y, b.pos.z); m.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); m.update(dt, time, tug.forwardSpeed, tug.steerAngle, tug.brake > 0.05, dt > 0); }; update(0, 0); return { root: m.root, body: m.body, seat: m.perch, hides: e => m.hides(e), update }; },
 };
 
 /**
