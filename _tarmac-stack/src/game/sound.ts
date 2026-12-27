@@ -60,6 +60,7 @@ export class Sound {
     // Air brakes: what was held is let go.
     if (engine.air && run && rpm > 0) { if (brake > 0.2) this.held = Math.max(this.held, brake); else if (this.held && brake < 0.03) { this.sigh(this.held); this.held = 0; } } else this.held = 0;
   }
+  /** Tyres that slide or spin on snow, `k` from 0 to 1: a soft rush. */ skid(k: number) { if (!this.c || !k && !this.skids) return; this.skids = k > 0; const t = this.c.currentTime; this.snow!.gain.setTargetAtTime(k * 0.3, t, 0.07); this.edge!.gain.setTargetAtTime(k * 0.03, t, 0.07); } private skids = false;
   private road: BiquadFilterNode | null = null; private held = 0;
   /** Air out of the brakes of a truck, `k` for how hard they were on, 0 to 1. */ private sigh(k: number) { const c = this.c; if (!c || !this.live) return; const n = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime, len = 0.25 + 0.3 * k; n.buffer = this.air ??= hush(c); b.type = 'highpass'; b.frequency.setValueAtTime(3200, t); b.frequency.exponentialRampToValueAtTime(1500, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05 + 0.09 * k, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0004, t + len); n.connect(b).connect(g).connect(this.out!); n.start(t); n.stop(t + len); }
   private air: AudioBuffer | null = null;

@@ -3,6 +3,8 @@ import { tinted } from '../render/gfx/finish.ts';
 import { AXLE, GLASS, PERCH, TANK, TRUCK_MADE, cabGlass, fuelTruck, truckWheel } from '../render/fuel-truck.ts';
 import { drawEmblem, drawName } from '../render/sign.ts';
 import { Soup, type Cell, type P3 } from '../render/soup.ts';
+import { fuelCab } from '../render/fittings.ts';
+import { Post } from '../load/bodies.ts';
 import { TruckMesh } from './truck-mesh.ts';
 import type { TruckSpec } from './trucks.ts';
 import { Carriage } from '../walk/springs.ts';
@@ -29,6 +31,11 @@ function labels() {
 /** A piece of that picture, in its pixels from the top left. */ const piece = (x0: number, y0: number, x1: number, y1: number): Cell => [x0 / 512, 1 - y1 / 512, x1 / 512, 1 - y0 / 512], GRADE = piece(264, 8, 504, 88), NAME = piece(8, 262, 504, 384), BURNS = piece(6, 408, 314, 458);
 /** Nothing settles on it, so it does not share a material with the parked ones. */ const LOAD = {};
 
+/** Take out the white faces whose middle is in this box. */
+function clear(g: THREE.BufferGeometry, box: THREE.Box3) {
+  const p = g.attributes.position, c = g.attributes.color, ix = g.index, n = ix?.count ?? p?.count ?? 0, v = V(), q = V(), keep: number[] = []; if (!c) return;
+  for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map(k => ix ? ix.getX(i + k) : i + k); v.set(0, 0, 0); for (const k of t) v.addScaledVector(q.fromBufferAttribute(p, k), 1 / 3); if (!(Math.min(c.getX(t[0]), c.getY(t[0]), c.getZ(t[0])) > 0.6 && box.containsPoint(v))) keep.push(...t); } if (keep.length < n) g.setIndex(keep);
+}
 /** Take everything of one colour out of a drawing, into a drawing of its own. */
 function pick(g: THREE.BufferGeometry, color: string) {
   const c = new THREE.Color(color), col = g.attributes.color, mine: number[] = [], rest: number[] = []; for (let i = 0; i < col.count; i += 3) (Math.abs(col.getX(i) - c.r) + Math.abs(col.getY(i) - c.g) + Math.abs(col.getZ(i) - c.b) < 1e-4 ? mine : rest).push(i, i + 1, i + 2);
@@ -37,7 +44,7 @@ function pick(g: THREE.BufferGeometry, color: string) {
 
 /** The jet center's Jet A truck, the same one that stands by the building, with wheels that turn. From the seat it shows the cab of the older drawing, which has the dials. */
 export class JetTruck implements TruckLook {
-  readonly root = new THREE.Group(); readonly perch = V(PERCH.x, PERCH.y, PERCH.z); readonly seat: THREE.Vector3; private out = new THREE.Group(); /** What leans on the wheels. */ private shell = new THREE.Group(); private ride = new Carriage(this.root, this.shell, AXLE.front, AXLE.rear, 0.8); private cab: TruckMesh; private art = labels();
+  readonly root = new THREE.Group(); readonly perch = V(PERCH.x, PERCH.y, PERCH.z); readonly seat: THREE.Vector3; private out = new THREE.Group(); /** What leans on the wheels. */ private shell = new THREE.Group(); private ride = new Carriage(this.root, this.shell, AXLE.front, AXLE.rear, 0.8); private cab: TruckMesh; /** Wheel, pedals and instruments of that cab. */ private post: Post; private art = labels();
   private paint = new THREE.MeshStandardMaterial({ vertexColors: true }); private sign = new THREE.MeshStandardMaterial({ map: this.art, vertexColors: true, transparent: true, alphaTest: 0.3, roughness: 0.45 });
   private red = new THREE.MeshStandardMaterial({ color: '#7d1512', roughness: 0.3, emissive: '#ff0000', emissiveIntensity: 0.1 }); private amber = new THREE.MeshStandardMaterial({ color: '#d9641f', roughness: 0.25, emissive: '#ff6a00', emissiveIntensity: 0.1 });
   private glass = new THREE.MeshStandardMaterial({ color: '#26343a', roughness: 0.05, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); private front: { turn: THREE.Group; spin: THREE.Object3D }[] = []; private rear: THREE.Mesh; private nozzle: THREE.Mesh; private clamp: THREE.Mesh; private roll = 0; private glow = 0.1;
@@ -57,11 +64,11 @@ export class JetTruck implements TruckLook {
     // The nozzle hangs beside the reel, and the bonding clamp on the tail bar.
     this.nozzle = mesh(s => { const q = put(s), rod = (a: P3, b: P3, r: number, c: string) => { const u = V(...a), d = V(...b).sub(u); q(new THREE.CylinderGeometry(r, r, d.length(), 10), c, new THREE.Matrix4().compose(u.clone().addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1), d.clone().normalize()), V(1, 1, 1))); }; rod([-4.2, 1.42, 0.8], [-4.2, 1.16, 0.8], 0.035, '#141517'); rod([-4.2, 1.16, 0.8], [-4.24, 0.98, 0.8], 0.019, '#a7adb0'); rod([-4.12, 1.42, 0.8], [-4.12, 1.2, 0.8], 0.012, '#141517'); rod([-4.2, 1.42, 0.8], [-3.95, 1.6, 0.62], 0.022, '#1c1e20'); rod([-3.95, 1.6, 0.62], [-3.75, 1.72, 0.4], 0.022, '#1c1e20'); }, this.paint, 'nozzle');
     this.clamp = mesh(s => { const q = put(s); q(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 14), '#e2b714', new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(-4.36, 0.98, -0.55)); q(new THREE.BoxGeometry(0.03, 0.14, 0.04), '#c9281f', at(-4.41, 0.86, -0.55)); }, this.paint, 'clamp'); this.shell.add(this.nozzle, this.clamp);
-    const inner = { ...spec, ...CAB_OF }; this.cab = new TruckMesh(inner); this.cab.root.position.x = CAB; this.cab.root.visible = false; this.seat = this.cab.seat.clone().add(V(CAB)); this.root.add(this.out, this.cab.root);
+    const inner = { ...spec, ...CAB_OF }; this.cab = new TruckMesh(inner); this.cab.root.position.x = CAB; this.cab.root.visible = false; this.seat = this.cab.seat.clone().add(V(CAB)); this.root.add(this.out, this.cab.root); this.cab.root.add(fuelCab()); /* The back of the hood reaches into the room for his feet, and would be seen from the seat. */ this.cab.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) clear(m.geometry, new THREE.Box3(V(1.6, 0.9, -0.97), V(2.297, 1.71, 0.97))); }); this.post = new Post(this.cab.root, this.cab.seat, V(1.93, 1.64, this.cab.seat.z), 1.02);
   }
   /** Where the line of sight from his head comes to the front of the tank decides. */
-  hides(eye: THREE.Vector3) { const e = this.root.worldToLocal(eye.clone()), front = TANK.front - 0.05; if (e.x >= front) return false; const h = PERCH.y + 0.75, t = (front - PERCH.x) / (e.x - PERCH.x); return Math.abs(PERCH.z + t * (e.z - PERCH.z)) < 0.85 && h + t * (e.y - h) < TANK.y + TANK.ry; }
-  /** What leans on the wheels, for a driver who sits in it. */ get body() { return this.shell; }
+  hides(eye: THREE.Vector3) { if (this.inside) return false; const e = this.root.worldToLocal(eye.clone()), front = TANK.front - 0.05; if (e.x >= front) return false; const h = PERCH.y + 0.75, t = (front - PERCH.x) / (e.x - PERCH.x); return Math.abs(PERCH.z + t * (e.z - PERCH.z)) < 0.85 && h + t * (e.y - h) < TANK.y + TANK.ry; }
+  /** What the driver sits in, and where: what leans on the wheels, or from the seat the cab round the camera. */ get body(): THREE.Object3D { return this.inside ? this.cab.root : this.shell; } get place() { return this.inside ? this.cab.seat : this.perch; }
   set inside(v: boolean) { this.cab.root.visible = this.cab.inside = v; this.out.visible = !v; } get inside() { return this.cab.root.visible; }
   update(dt: number, time: number, forwardSpeed: number, steerAngle: number, braking: boolean, beaconOn: boolean) {
     // Loaded with fuel, it leans a little out of a bend, dips when it brakes and rides over the bumps.
@@ -69,7 +76,7 @@ export class JetTruck implements TruckLook {
     this.roll = (this.roll - (forwardSpeed * dt) / AXLE.r) % (Math.PI * 2); for (const f of this.front) { f.turn.rotation.y = steerAngle; f.spin.rotation.z = this.roll; } this.rear.rotation.z = this.roll;
     this.glow += ((braking ? 1.4 : 0.1) - this.glow) * Math.min(1, dt * 22); this.red.emissiveIntensity = this.glow;
     // Double flash, a little over once a second.
-    const t = (time * 1.15) % 1, on = beaconOn && (t < 0.1 || (t > 0.18 && t < 0.28)); this.amber.emissiveIntensity = on ? 2.6 : beaconOn ? 0.16 : 0.03; if (this.inside) this.cab.update(dt, time, forwardSpeed, steerAngle, braking, beaconOn);
+    const t = (time * 1.15) % 1, on = beaconOn && (t < 0.1 || (t > 0.18 && t < 0.28)); this.amber.emissiveIntensity = on ? 2.6 : beaconOn ? 0.16 : 0.03; if (this.inside) { this.cab.update(dt, time, forwardSpeed, steerAngle, braking, beaconOn); this.post.update(dt, steerAngle, braking, 800 + Math.min(1500, Math.abs(forwardSpeed) * 260)); }
   }
   set hoseOut(v: boolean) { this.nozzle.visible = !v; } get hoseOut() { return !this.nozzle.visible; }
   set bondOut(v: boolean) { this.clamp.visible = !v; } get bondOut() { return !this.clamp.visible; }

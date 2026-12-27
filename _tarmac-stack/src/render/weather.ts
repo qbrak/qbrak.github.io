@@ -58,6 +58,7 @@ export function sunAt(day: number, alt: number, evening: boolean) { let a = even
 
 /** Smooth wander between -1 and 1. */
 const wander = (t: number) => (Math.sin(t) + Math.sin(t * 2.3 + 1.7) * 0.6 + Math.sin(t * 5.1 + 4.2) * 0.3) / 1.9;
+/** Most that the weather lays on top of its first cover, metres. More would bury the tug. */ const MOST_DEEP = 0.12;
 export interface Kept { /** 2 since the clock runs slower to begin with. */ v?: number; day: number; hour: number; kind: Kind; rate: number; auto: boolean; wet: number; land: number; ramp: number; ice: number }
 
 export class Weather {
@@ -77,7 +78,7 @@ export class Weather {
   private settle(k: Kind) {
     const a = this.air, s = SKIES[k]; this.was = this.next = s; this.then = k; this.rolling = false; a.kind = k; a.front = 20; a.temp = this.heat(s);
     a.wet = s.rain ? Math.min(1, 0.55 + s.rain * 0.45) : k === 'fog' ? 0.35 : 0; a.ice = 0; const cold = spell((a.day + 180) % 365, 130, 170, 215, 262);
-    a.snowLand = k === 'blizzard' ? 0.95 : k === 'snow' ? 0.9 : k === 'flurries' ? 0.5 : s.rain ? 0 : cold * 0.72; a.snowRamp = k === 'blizzard' ? 0.62 : k === 'snow' ? 0.6 : k === 'flurries' ? 0.22 : s.rain ? 0 : cold * 0.12; this.step(0);
+    a.snowLand = k === 'blizzard' ? 0.95 : k === 'snow' ? 0.9 : k === 'flurries' ? 0.5 : s.rain ? 0 : cold * 0.72; a.snowDeep = 0; a.snowRamp = k === 'blizzard' ? 0.62 : k === 'snow' ? 0.6 : k === 'flurries' ? 0.22 : s.rain ? 0 : cold * 0.12; this.step(0);
   }
   /** Bring weather in from where it really comes from, over `seconds`. */
   bring(k: Kind, seconds = 50) { if (this.rolling && this.air.front <= 0) this.pass(); this.then = k; this.next = SKIES[k]; this.roll = seconds; this.rolling = true; this.air.front = 20; const s = this.air.sun, sunAz = Math.atan2(-s.x, s.z) / R + 360; /* An evening sky breaks open more or less where the sun is going down. */
@@ -136,6 +137,7 @@ export class Weather {
     const a = this.air, dry = 0.003 + 0.00018 * clamp(a.temp, 0, 35) + 0.0002 * a.wind + 0.003 * clamp(a.sunAlt / 30) * a.through, melt = clamp((a.temp - 0.5) / 12), frost = clamp(-a.temp / 6);
     const gone = (v: number, k: number) => Math.min(v, k * melt * dt), /* Snow with some depth keeps for a few minutes, so that tracks in it do too. */ m1 = gone(a.snowRamp, 0.018), m2 = gone(a.snowLand, 0.02), bare = clamp((a.temp + 9) / 10) * a.sunAlt > 5 ? 0.0012 * dt : 0;
     a.snowLand = clamp(a.snowLand + a.snow * 0.016 * dt - m2, 0, 1); a.snowRamp = clamp(a.snowRamp + a.snow * (0.013 + 0.002 * frost) * dt - m1 - (a.snow ? 0 : bare), 0, 0.72);
+    /* From a real cover on it keeps growing: about 2 cm a minute in snow, 4 in a blizzard. In the warmth the top goes first. */ if (a.snowRamp > 0.5) a.snowDeep = Math.min(MOST_DEEP, a.snowDeep + a.snow ** 1.4 * 0.0007 * dt); a.snowDeep = Math.max(0, a.snowDeep - 0.0009 * melt * dt * (a.snow ? 0 : 1)); if (a.snowRamp < 0.3) a.snowDeep = 0; if (a.snowDeep > 0.002) a.snowRamp = Math.max(a.snowRamp, 0.5);
     const most = 0.35 + 0.65 * ease(0.02, 0.35, a.rain); a.wet = clamp(a.wet + (a.wet < most ? a.rain * 0.045 * dt : 0) + m1 * 1.6 - (a.rain > 0.02 ? 0 : dry * dt), 0, 1); const ice = a.temp < -0.5 ? Math.min(a.wet, 0.02 * frost * dt) : 0; a.wet -= ice; a.ice = clamp(a.ice + ice - 0.05 * melt * dt, 0, 1);
   }
   /** Lightning. Never more than two flickers in a strike, and strikes at least 1.7 seconds apart. */
