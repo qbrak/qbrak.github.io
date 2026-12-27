@@ -131,6 +131,12 @@ export function finish(m: THREE.Material) {
 const joint = new Map<string, THREE.MeshStandardMaterial>(), owners = new WeakMap<object, number>(); let owner = 0;
 function jointOf(m: THREE.MeshStandardMaterial, load?: object) { if (load && !owners.has(load)) owners.set(load, ++owner); const k = `${m.side}|${m.flatShading}|${load ? owners.get(load) : 0}`; let j = joint.get(k); if (!j) { j = new THREE.MeshStandardMaterial({ vertexColors: true, side: m.side, flatShading: m.flatShading }); made.set(j, false); joint.set(k, light(j, 'plain', true)); } return j; }
 
+/** For a model in one mesh whose corners carry its colours: say by colour what each part is made of. Still one draw, now with gloss and reflections. Models with the same `load` share a material. */
+export function tinted(q: THREE.Mesh, made: Record<string, Exclude<Finish, 'keep'>>, load?: object) {
+  const g = q.geometry, c = g.attributes.color, t = new THREE.Color(); if (!g.attributes.kind) { const kind = new Float32Array(c.count), seen = new Map<string, number>(); for (let i = 0; i < c.count; i++) { const k = `${c.getX(i)}|${c.getY(i)}|${c.getZ(i)}`; let f = seen.get(k); if (f === undefined) seen.set(k, f = KINDS.indexOf(made['#' + t.setRGB(c.getX(i), c.getY(i), c.getZ(i)).getHexString()] ?? 'plain')); kind[i] = f; } g.setAttribute('kind', new THREE.BufferAttribute(kind, 1)); }
+  q.material = jointOf(q.material as THREE.MeshStandardMaterial, load); q.layers.enable(MIRROR); return q;
+}
+
 /** Movers turn or hide by themselves and stay apart: `object.userData.moves`. */
 const moves = (o: THREE.Object3D) => !!o.userData.moves;
 /** Materials that carry more than a plain colour cannot be painted onto the corners; they are only joined with parts of the same material. */

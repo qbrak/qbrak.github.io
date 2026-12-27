@@ -14,6 +14,7 @@ export const SCENES = [
   { name: 'jet-tow-sideways-phone', screen: 'side', set: () => looks.job('jets', { hooked: true }) },
   { name: 'plow-first-snow', screen: 'side', set: () => looks.job('snow-first') },
   { name: 'plow-after-a-long-push', screen: 'side', set: async () => { await looks.job('snow-first'); await looks.pushOn(); } },
+  { name: 'plow-in-full-sun', screen: 'side', set: () => looks.sunnySnow() },
   { name: 'plow-blizzard', screen: 'side', set: async () => { await looks.job('snow-storm'); looks.push(80); } },
   { name: 'tow-in-the-hangar-door-desk', screen: 'desk', set: () => looks.hall('chase') },
   { name: 'ramp-by-day', screen: 'desk', set: async () => { await looks.job('shift-c208', { hooked: true }); looks.look([-14, 4, 22], [4, 1.5, -10]); } },

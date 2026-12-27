@@ -54,7 +54,7 @@ export class Blower {
     const reach = HEAD.x + 0.15, x = t.x + c * reach, z = t.z + q * reach, room = GUT - this.gut, on = this.choked > 0 ? 0 : 1; let jam = 0;
     if (t.speed > 0.05) {
       let there = 0; for (let a = -HEAD.half + 0.12; a < HEAD.half; a += CELL) for (const b of [-0.2, 0.1, 0.35]) { const k = s.index(x + c * b - q * a, z + q * b + c * a); if (k >= 0) there += (s.heap[k] * DENSITY.heap + s.powder[k] * DENSITY.powder) * CELL * CELL; }
-      const share = on * clamp(room / Math.max(there, 1), 0, 1); if (share > 0) { s.take(x, z, t.yaw, HEAD.half * 2, 0.75, share, 0.4, 0.01); this.gut += s.taken.heap * DENSITY.heap + s.taken.powder * DENSITY.powder + s.taken.pack * DENSITY.pack; } jam = there > 20 ? 1 - share : 0;
+      const share = on * clamp(room / Math.max(there, 1), 0, 1); if (share > 0) { s.take(x, z, t.yaw, HEAD.half * 2, 0.75, share, 0.4, 0.0036); this.gut += s.taken.heap * DENSITY.heap + s.taken.powder * DENSITY.powder + s.taken.pack * DENSITY.pack; } jam = there > 20 ? 1 - share : 0;
     }
     if (jam > 0) t.speed = Math.max(on ? 0.6 : 0, t.speed - jam * 9 * dt);
     const out = Math.min(this.gut, MOST * this.rpm * on * dt); this.gut -= out; this.lot += out; this.flow += (out / dt - this.flow) * Math.min(1, dt * 6); this.fill += (this.gut / GUT - this.fill) * Math.min(1, dt * 10);

@@ -17,11 +17,11 @@ export interface Kind {
 export interface Light extends Kind {
   /** Most the front wheels turn, radians, and how fast, radians a second. */ lock: number; turn: number;
   /** Top speed ahead and back, m/s. */ top: number; back: number; /** Gathering speed, rolling out with the pedal up, and braking, m/s². */ push: number; drag: number; brake: number; /** Hardest it goes round a corner, m/s². */ grip: number;
-  /** It handles like a car: seconds from straight ahead to as far as the wheels may turn at that speed, or null for one that turns them at one pace. */ ease?: number;
+  /** Seconds from straight ahead to as far as the wheels may turn at that speed, or null for one that turns them at one pace. */ ease?: number;
 }
 export const light = (k: Kind): k is Light => !k.gears;
 /** Speeds are estimates: a fleet golf cart is held to about 13 mph. */
-export const CARTED: Light = { name: 'golf cart', l: CART.l, w: CART.w, h: 2.08, axles: CART_AXLES, track: 1.02, lock: 0.56, turn: 1.6, top: 5.8, back: 2.6, push: 1.7, drag: 1.5, brake: 4.2, grip: 3.2 };
+export const CARTED: Light = { name: 'golf cart', l: CART.l, w: CART.w, h: 2.08, axles: CART_AXLES, track: 1.02, lock: 0.56, turn: 1.6, top: 5.8, back: 2.6, push: 1.7, drag: 1.5, brake: 4.2, grip: 3.2, ease: 0.3 };
 /** A light car with a two and a half litre engine: it pulls away and stops harder than anything else here, rolls on when the pedal is up, and holds the road. On the open ramp it does 36 mph. The numbers are estimates. */
 export const DRIVEN: Light = { name: 'Subaru', l: WAGON.l, w: WAGON.w, h: WAGON.h, axles: WAGON.axles, track: 1.51, lock: 0.6, turn: 2.6, top: 16, back: 4.8, push: 4.4, drag: 1.2, brake: 8.5, grip: 7, ease: 0.28 };
 const T = TUGS.open5, TUG: Kind = { name: 'tug', l: T.length, w: T.width, h: 1.75, axles: [T.wheelbase / 2, -T.wheelbase / 2], track: T.track };

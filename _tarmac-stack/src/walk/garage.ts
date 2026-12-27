@@ -5,7 +5,7 @@ import type { Sound } from '../game/sound.ts';
 import { stood } from '../render/billings.ts';
 import { Clocks } from '../render/clocks.ts';
 import type { DashReading } from '../render/dash.ts';
-import { Springs, sway } from './springs.ts';
+import { Road, rough, Springs, sway } from './springs.ts';
 import { DriverMesh } from '../render/driver.ts';
 import { golfCart, HELM } from '../render/golf-cart.ts';
 import { dress } from '../render/gfx/finish.ts';
@@ -38,7 +38,7 @@ function cartRig(): Rig {
 }
 /** An old flat four with an uneven beat. The numbers are estimates. */ const BOXER: EngineSound = { cylinders: 4, idle: 760, governed: 3600, sag: 0.08, up: 0.16, down: 0.4, lump: 0.5, hunt: 0.01, pipe: [82, 195], loud: 0.75 };
 function wagonRig(): Rig {
-  const { root, wheels, helm, eye } = wagon(), driver = new DriverMesh(), c = driver.cockpit, at = helm.parent!.matrix.elements; /* He sits low, with his legs ahead of him, and holds the car's own wheel. */ const p = driver.root.position.set(eye.x - 0.07, eye.y - 0.71, at[14]); c.bare(); c.reach(at[12] - p.x, at[13] - p.y, 1.15); c.floor = 0.36 - p.y; helm.visible = false; root.add(driver.root);
+  const { root, wheels, helm, eye } = wagon(true), driver = new DriverMesh(), c = driver.cockpit, at = helm.parent!.matrix.elements; /* He sits low, with his legs ahead of him, and holds the car's own wheel. */ const p = driver.root.position.set(eye.x - 0.07, eye.y - 0.71, at[14]); c.bare(); c.reach(at[12] - p.x, at[13] - p.y, 1.15); c.floor = 0.36 - p.y; helm.visible = false; root.add(driver.root);
   const dash = new Clocks(); /* Just in front of the dials that are part of the body, which are only a picture. */ dash.root.position.set(eye.x + 0.667, 0.905, eye.z); dash.root.rotation.y = -Math.PI / 2; root.add(dash.root);
   const body = new THREE.Group(); for (const o of [...root.children]) if (o.name !== 'wagon shade' && !wheels.some(w => w.m === o)) body.add(o); root.add(body);
   return { root, wheels, driver, body, dash, lamps: { x: WAGON.l / 2 - 0.1, y: 0.78, z: 0.58, backX: 0.07 - WAGON.l / 2, backY: 0.975, backZ: 0.75 }, engine: BOXER, gears: [0, 5, 10, 16.8] };
@@ -48,9 +48,9 @@ const rigOf = (r: Ride): Rig => (r.style ? tugRig(r.style) : r.id === 'wagon' ? 
 
 /** Getting into what stands about, driving it, and getting out again. It is there for one walk. */
 export class Garage {
-  readonly root = new THREE.Group(); private rigs = new Map<string, Rig>(); private solid: Block[] = []; private ride: Ride | null = null; private drive: AtWheel | null = null; private revs = new Revs(); private springs = new Springs(); private rolled = 0; private asked = 0; private tick = 0; private went = new Set<Ride>();
+  readonly root = new THREE.Group(); private rigs = new Map<string, Rig>(); private solid: Block[] = []; private ride: Ride | null = null; private drive: AtWheel | null = null; private revs = new Revs(); private springs = new Springs(); private road = new Road(); /** Somebody who gets sick from moving pictures has said so. */ private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private rolled = 0; private asked = 0; private tick = 0; private went = new Set<Ride>();
   /** Engine speed now, for the instruments. */ private rpm = 0;
-  private look = { yaw: 0, pitch: DOWN.seat, since: 9 }; private behind = { yaw: 0, far: 0 }; private outside = false; private from: { shot: Shot; t: number } | null = null; private last: Shot = { eye: V(), yaw: 0, pitch: 0, roll: 0 };
+  private look = { yaw: 0, pitch: DOWN.seat, since: 9 }; private behind = { yaw: 0, far: 0 }; private trail = 0; private outside = false; private from: { shot: Shot; t: number } | null = null; private last: Shot = { eye: V(), yaw: 0, pitch: 0, roll: 0 };
   /** `still` finds everything solid for something as tall as `tall`, without what is in `RIDES`. */
   constructor(private scene: TowScene, private sound: Sound, private still: (tall: number) => Block[]) { try { this.outside = localStorage.getItem(KEY) === 'behind'; } catch { /* private mode */ } }
   /** It has a motor that hums, and no engine. */ get electric() { return !!this.ride && !this.rigs.get(this.ride.id)?.engine; } /** What is being driven. */ get driving() { return this.ride; } get speed() { return this.drive?.v ?? 0; } get hit() { return this.drive?.hit ?? 0; } get struck() { return this.drive?.struck ?? null; } get shy() { return !!this.drive?.shy; }
@@ -63,7 +63,7 @@ export class Garage {
 
   /** In. `shot` is what the walker sees now. */
   enter(r: Ride, shot: Shot) {
-    let g = this.rigs.get(r.id); if (!g) { this.rigs.set(r.id, g = rigOf(r)); this.root.add(g.root); } if (r.mesh) r.mesh.visible = false; stand(g.root, r.kind, r.at); this.solid = [...this.still(r.kind.h), ...curbs()]; this.ride = r; this.went.add(r); this.drive = takeWheel(r.kind, { ...r.at }); if (this.drive.gear) this.drive.gear = this.picked; this.revs = new Revs(); this.springs = new Springs(); this.rolled = 0;
+    let g = this.rigs.get(r.id); if (!g) { this.rigs.set(r.id, g = rigOf(r)); this.root.add(g.root); } if (r.mesh) r.mesh.visible = false; stand(g.root, r.kind, r.at); this.solid = [...this.still(r.kind.h), ...curbs()]; this.ride = r; this.went.add(r); this.drive = takeWheel(r.kind, { ...r.at }); if (this.drive.gear) this.drive.gear = this.picked; this.revs = new Revs(); this.springs = new Springs(); this.road = new Road(); this.rolled = 0;
     for (const c of g.driver.root.children) c.visible = true; g.driver.pov = false; this.look = { yaw: 0, pitch: this.down, since: 9 }; this.behind = { yaw: r.at.yaw, far: 0 }; this.from = { shot, t: 0 }; this.scene.driven = { root: g.root, lamps: g.lamps };
   }
   private get down() { return this.outside ? DOWN.behind : DOWN.seat; }
@@ -82,7 +82,7 @@ export class Garage {
   /** One picture's worth of driving. `people` are in the airport's frame. */
   frame(dt: number, h: Hands, people: readonly P[]): Shot {
     const r = this.ride!, d = this.drive!, g = this.rigs.get(r.id)!, others = [...RIDES.values()].filter(q => q !== r).map(q => ({ ...outline(q.kind, q.at), ride: q.id })), k = (rate: number) => 1 - Math.exp(-dt * rate), me = d.at;
-    const all = [...this.solid, ...this.door, ...others].filter(b => Math.hypot(b.x - me.x, b.z - me.z) < b.r + r.kind.l); this.asked = h.go; const v0 = d.v; d.step(dt, h, all, people); Object.assign(r.at, me); const s = stance(r.kind, me), lean = this.springs; stand(g.root, r.kind, me); if (g.body && dt > 0) { lean.step(dt, d.bend, (d.v - v0) / dt); sway(g.body, lean.roll, lean.pitch); }
+    const all = [...this.solid, ...this.door, ...others].filter(b => Math.hypot(b.x - me.x, b.z - me.z) < b.r + r.kind.l); this.asked = h.go; const v0 = d.v; d.step(dt, h, all, people); Object.assign(r.at, me); const s = stance(r.kind, me), lean = this.springs; stand(g.root, r.kind, me); const road = this.road, [front, back] = r.kind.axles; if (dt > 0) { const f = heading(me.yaw); if (!this.calm) road.step(dt, rough(me.x + f.x * front, me.z + f.z * front), rough(me.x + f.x * back, me.z + f.z * back), d.v, front - back, g.body ? 0.8 : 0.45); if (g.body) { lean.step(dt, d.bend, (d.v - v0) / dt); sway(g.body, lean.roll, lean.pitch + road.tip); g.body.position.y += road.up; g.body.updateMatrix(); g.body.updateMatrixWorld(); } else { /* A tug has no springs: all of it rides on its tyres. */ g.root.position.y += Math.max(0, road.up); g.root.updateMatrixWorld(); } }
     this.rolled += d.v * dt; for (const w of g.wheels) { w.m.rotation.y = w.front ? d.steer : 0; w.m.children[0].rotation.z = -this.rolled / w.r; }
     const c = g.driver.scene; c.steer = d.steer; c.drive = h.go * d.foot; c.brake = d.braking; c.speed = d.v; g.driver.lever = d.lever ?? (d.v < -0.05 || h.go < 0 && d.v < 0.05 ? 'R' : 3); g.driver.update(dt);
     // The engine, or the hum of the motor, some twenty times a second.
@@ -92,11 +92,11 @@ export class Garage {
     const l = this.look; l.yaw = clamp(l.yaw + h.yaw, -2.7, 2.7); l.pitch = clamp(l.pitch + h.pitch, -1, 0.5); if (h.looking || h.yaw || h.pitch) l.since = 0; else l.since += dt; if (l.since > 1.4 && Math.abs(d.v) > 0.6) { l.yaw -= l.yaw * k(2.2); l.pitch += (this.down - l.pitch) * k(2.2); }
     let shot: Shot; const near = this.from ? 1 - ease(Math.min(1, this.from.t / SWING)) : 0;
     if (this.outside) {
-      this.behind.yaw = wrap(this.behind.yaw + wrap(me.yaw - this.behind.yaw) * k(3.2)); const yaw = wrap(this.behind.yaw + l.yaw), f = heading(yaw), aim = V(me.x, s.y + 1.25, me.z), cp = Math.cos(l.pitch), want = 3 + r.kind.l * 0.75; let far = want;
+      this.behind.yaw = wrap(this.behind.yaw + wrap(me.yaw - this.behind.yaw) * k(3.2)); const yaw = wrap(this.behind.yaw + l.yaw), f = heading(yaw), aim = V(me.x, s.y + 1.25, me.z), cp = Math.cos(l.pitch), want = 3 + r.kind.l * 0.75 + /* Under way it hangs back a little. */ (this.calm ? 0 : 0.055 * Math.abs(this.trail += (d.v - this.trail) * k(1.5))); let far = want;
       // Not through a wall: the camera comes closer.
       const walls = all.length ? this.solid.filter(b => !b.plane && !b.edge && b.r > 3 && Math.hypot(b.x - me.x, b.z - me.z) < b.r + want + 1) : []; for (let q = 1; q <= want; q += 0.25) if (hits({ x: me.x - f.x * cp * q, z: me.z - f.z * cp * q }, walls, 0.25)) { far = Math.max(1, q - 0.25); break; }
       this.behind.far = !this.behind.far || far < this.behind.far ? far : this.behind.far + (far - this.behind.far) * k(2.5); const q = this.behind.far, eye = aim.addScaledVector(V(f.x * cp, Math.sin(l.pitch), f.z * cp), -q); eye.y = Math.max(eye.y, stood(eye.x, eye.z) + 0.5); shot = { eye, yaw, pitch: l.pitch, roll: 0 };
-    } else { const e = g.driver.eye.clone(); /* The neck goes along when he looks back. */ e.x += 0.05 * (1 - Math.cos(l.yaw)); shot = { eye: this.seat(g, e), yaw: wrap(me.yaw + l.yaw), pitch: l.pitch + (s.pitch + lean.pitch) * Math.cos(l.yaw), roll: -(s.roll + lean.roll) * Math.cos(l.yaw) }; }
+    } else { const e = g.driver.eye.clone(); /* The neck goes along when he looks back. */ e.x += 0.05 * (1 - Math.cos(l.yaw)); shot = { eye: this.seat(g, e), yaw: wrap(me.yaw + l.yaw), pitch: l.pitch + (s.pitch + lean.pitch + road.tip * 0.5) * Math.cos(l.yaw), roll: -(s.roll + lean.roll) * Math.cos(l.yaw) }; }
     if (this.from) { const a = this.from.shot, w = 1 - near; shot = { eye: a.eye.clone().lerp(shot.eye, w), yaw: a.yaw + wrap(shot.yaw - a.yaw) * w, pitch: a.pitch + (shot.pitch - a.pitch) * w, roll: a.roll + (shot.roll - a.roll) * w }; if ((this.from.t += dt) > SWING) this.from = null; }
     g.driver.pov = this.seen(g, shot.eye); return this.last = shot;
   }

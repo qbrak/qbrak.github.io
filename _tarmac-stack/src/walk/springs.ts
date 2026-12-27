@@ -7,3 +7,14 @@ export class Springs {
   step(dt: number, bend: number, push: number) { const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n, f = 9, lim = (v: number, m: number) => clamp(v, -m, m); for (let i = 0; i < n; i++) { /* A knock is no pull: it goes through a little at a time. */ this.pull += (lim(push, 9) - this.pull) * Math.min(1, h * 14); this.dr += (f * f * (0.0105 * lim(bend, 8) - this.roll) - 2 * 0.42 * f * this.dr) * h; this.dp += (f * f * (0.0042 * this.pull - this.pitch) - 2 * 0.42 * f * this.dp) * h; this.roll += this.dr * h; this.pitch += this.dp * h; } }
 }
 /** Lean a body about a point just above the axles. */ export const sway = (o: THREE.Object3D, roll: number, pitch: number) => { o.rotation.set(roll, 0, pitch); o.position.set(0, -0.38, 0).applyEuler(o.rotation).y += 0.38; o.updateMatrix(); o.updateMatrixWorld(); };
+/** How rough the ramp is under a wheel, metres up or down: old asphalt with low waves and a grain on top. The same place is always the same. */
+export function rough(x: number, z: number) {
+  const n = (i: number, j: number) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s) - 0.5; }, at = (u: number, v: number) => { const i = Math.floor(u), j = Math.floor(v), e = (t: number) => t * t * (3 - 2 * t), a = e(u - i), b = e(v - j); return (n(i, j) * (1 - a) + n(i + 1, j) * a) * (1 - b) + (n(i, j + 1) * (1 - a) + n(i + 1, j + 1) * a) * b; };
+  return at(x / 1.9, z / 1.9) * 0.02 + at(x / 0.55 + 40, z / 0.55) * 0.006;
+}
+/** What the road does to a body: it follows the ground under its two axles, a little late and rounded off, and the more the faster it goes. Standing still it lies level. */
+export class Road {
+  /** Metres up, and nose up in radians. */ up = 0; tip = 0; private a = 0; private b = 0;
+  /** Ground under the front and the back axle, `v` in m/s and `base` between the axles. `soft` is how much of it gets through, 0 to 1. */
+  step(dt: number, front: number, back: number, v: number, base: number, soft: number) { const k = 1 - Math.exp(-dt * 16), g = soft * clamp(Math.abs(v) / 4, 0, 1); this.a += (front * g - this.a) * k; this.b += (back * g - this.b) * k; this.up = (this.a + this.b) / 2; this.tip = (this.a - this.b) / base; }
+}
