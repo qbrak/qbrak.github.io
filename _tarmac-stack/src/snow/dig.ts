@@ -9,6 +9,7 @@ import { within, type Site } from './blower.ts';
 import { Digger, BLADE, LOADER, SnowRamp } from './digger.ts';
 import type { SnowJob } from './jobs.ts';
 import { CELL, DENSITY, footing, SnowLayer } from './layer.ts';
+import { JobSheet } from './job-sheet.ts';
 import { LoaderMesh } from './loader.ts';
 import { SNOW, type SnowLook } from './look.ts';
 import { faceWest } from '../game/tie-spots.ts';
@@ -43,7 +44,7 @@ export class SnowGame {
     this.planes?.undraw(); this.planes = null; this.powder = null; this.fallen = 0; this.speeds.clear(); this.world = w; this.plowing = false; this.layer = this.ramp = this.digger = this.idle = null; this.map?.dispose(); this.map = null; const J = this.job = L.snow ?? null;
     if (!J) { if (this.before) { this.weather.load(this.before); this.before = null; } return; }
     this.before ??= this.weather.save(); const a = this.weather.air; a.day = 20; a.hour = J.hour; this.weather.jump(J.sky); this.weather.auto = false; /* It snows for as long as the job says so. */ a.snowLand = Math.max(a.snowLand, 0.9); a.snowRamp = 0; a.wet = a.ice = 0; this.rate = 1 / Math.max(0.05, a.snow); this.planes = new PlaneSnow(w.aircraft, (J.onPlanes ?? 0) * 100);
-    this.seconds = this.clean = this.against = this.shout = this.full = 0; this.reached = false; this.told.clear(); this.vain.length = 0; const A = J.area, W = Math.max(A.w, WIDE), D = Math.max(A.d, WIDE), s = this.layer = new SnowLayer(A.x - W / 2, A.z - D / 2, W, D); s.fill(J.mix); for (const [m, p] of J.patches ?? []) s.fill(m, p); for (const q of J.tracks ?? []) this.drove(s, q); this.survey(s, J);
+    this.seconds = this.clean = this.against = this.shout = this.full = 0; this.reached = false; this.told.clear(); this.vain.length = 0; const A = J.area, W = Math.max(A.w, WIDE), D = Math.max(A.d, WIDE), s = this.layer = JobSheet.over(A.x - W / 2, A.z - D / 2, W, D); s.fill(J.mix); for (const [m, p] of J.patches ?? []) s.fill(m, p); for (const q of J.tracks ?? []) this.drove(s, q); this.survey(s, J);
     if (w.hooked) w.unhook(); for (const q of w.aircraft) q.parkingBrake = true; const t = w.tug; this.tow = t.spec; const m = new TugMesh(t); m.place(); m.driver.root.visible = false; this.idle = m.root; w.addObstacle({ name: WAITING, x: t.body.pos.x, z: t.body.pos.z, yaw: t.body.yaw, w: t.spec.length, d: t.spec.width, h: t.spec.height, unseen: true });
     this.zoned = L.zone; this.site = L.site; this.wall(w);
     this.id = L.id; this.site = L.site; this.from = this.tipped = 0; this.low = false; this.won = ''; this.rest = null; this.blown = null; this.hauled = this.brushed = this.touching = this.look_ = 0; this.warned = 0; this.span = []; this.snagged = '';

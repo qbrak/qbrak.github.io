@@ -7,10 +7,11 @@ import { Digger, LOADER, SnowRamp } from '../src/snow/digger.ts';
 import { PlaneSnow } from '../src/snow/planes.ts';
 import { faceWest } from '../src/game/tie-spots.ts';
 import { SNOWS } from '../src/snow/jobs.ts';
+import { JobSheet } from '../src/snow/job-sheet.ts';
 
-const total = (s: SnowLayer) => { let m = 0; for (let k = 0; k < s.heap.length; k++) m += s.heap[k] * DENSITY.heap + s.powder[k] * DENSITY.powder + s.pack[k] * DENSITY.pack; return m * CELL * CELL + s.gone * DENSITY.heap; };
+const total = (s: SnowLayer) => { if (s instanceof JobSheet) /* The model keeps its own books: what lies there beyond what it can account for. */ return s.field.balance(); let m = 0; for (let k = 0; k < s.heap.length; k++) m += s.heap[k] * DENSITY.heap + s.powder[k] * DENSITY.powder + s.pack[k] * DENSITY.pack; return m * CELL * CELL + s.gone * DENSITY.heap; };
 async function plow(mix: { powder?: number; pack?: number; ice?: number }, seconds: number, gear: 1 | 2 | 3 = 2) {
-  const w = await TowWorld.create(), s = new SnowLayer(-40, -30, 80, 60); s.fill(mix); w.setTug(LOADER, { x: -20, z: 0, yaw: 0 }); w.tug.pickUp = 1.7; w.tug.gear = gear; const r = new SnowRamp(w, s), d = new Digger(r); d.down = true;
+  const w = await TowWorld.create(), s = JobSheet.over(-40, -30, 80, 60); s.fill(mix); w.setTug(LOADER, { x: -20, z: 0, yaw: 0 }); w.tug.pickUp = 1.7; w.tug.gear = gear; const r = new SnowRamp(w, s), d = new Digger(r); d.down = true;
   const run = (t: number, go: number, steer = 0) => { for (let i = 0; i < t * 60; i++) { w.tug.throttle = go; w.tug.steer = steer; w.advance(1 / 60); d.step(1 / 60); r.step(1 / 60); } }; run(seconds, 1); return { w, s, d, r, run };
 }
 describe('snow', () => {
@@ -18,7 +19,7 @@ describe('snow', () => {
   it('clears a strip as wide as the blade and leaves the rest', async () => { const { s, w } = await plow({ powder: 0.15 }, 7), x = w.tug.body.pos.x - 2; expect(s.depthAt(x, 0)).toBeLessThan(0.03); expect(s.depthAt(x, 1.5)).toBeLessThan(0.03); expect(s.depthAt(x, 6)).toBeGreaterThan(0.14); });
   it('leaves a pile ahead when it backs off', async () => { const { s, d, run } = await plow({ powder: 0.2 }, 8), e = d.here; run(3, -1); let top = 0; for (let u = 0; u < 3; u += 0.25) top = Math.max(top, s.depthAt(e.x + u, 0)); expect(top).toBeGreaterThan(0.6); expect(d.lift).toBeGreaterThan(0.3); });
   it('pushes nearly all of the snow it meets: 15 by 30 feet of 17.5 cm powder fill 60 to 70% of the room they took as they fell', async () => {
-    const w = await TowWorld.create(), s = new SnowLayer(-60, -30, 120, 60); s.fill({ powder: 0.175 }, { x: 0, z: 0, w: 9.144, d: 4.572, soft: 0 }); const fell = s.volume * DENSITY.heap / DENSITY.powder, before = total(s);
+    const w = await TowWorld.create(), s = JobSheet.over(-60, -30, 120, 60); s.fill({ powder: 0.175 }, { x: 0, z: 0, w: 9.144, d: 4.572, soft: 0 }); const fell = s.volume * DENSITY.heap / DENSITY.powder, before = total(s);
     w.setTug(LOADER, { x: -11.5, z: 0, yaw: 0 }); w.tug.pickUp = 1.7; w.tug.gear = 2; const r = new SnowRamp(w, s), d = new Digger(r); d.down = true; for (let i = 0; i < 1200 && d.here.x < 5.1; i++) { w.tug.throttle = 1; w.advance(1 / 60); d.step(1 / 60); r.step(1 / 60); }
     expect(d.here.x).toBeGreaterThan(5); expect(fell).toBeGreaterThan(7); expect(s.volume / fell).toBeGreaterThan(0.6); expect(s.volume / fell).toBeLessThan(0.7); expect(total(s)).toBeCloseTo(before, 0);
   });
@@ -58,10 +59,10 @@ describe('snow', () => {
   });
   it('has jobs with room: nothing parked in the way, and all ground inside the layer', () => { for (const l of SNOWS) { const J = l.snow!, A = J.area; for (const b of [...J.clear, ...J.pile, l.zone]) { expect(Math.abs(b.x - A.x) + b.w / 2).toBeLessThanOrEqual(A.w / 2); expect(Math.abs(b.z - A.z) + b.d / 2).toBeLessThanOrEqual(A.d / 2); } for (const p of l.parked ?? []) { const half = AIRCRAFT[p.type].span / 2; for (const b of J.clear) expect((faceWest(l.site) ? Math.abs(p.pose.z - b.z) - b.d / 2 : Math.abs(p.pose.x - b.x) - b.w / 2) - half).toBeGreaterThan(1); } } });
   it('opens a wall of snow with the blower: what it eats lands on the green, and none is lost', async () => {
-    const { Blower } = await import('../src/snow/blower.ts'), L = SNOWS.find(l => l.snow!.wall)!, W = L.snow!.wall!, A = L.snow!.area, s = new SnowLayer(A.x - A.w / 2, A.z - A.d / 2, A.w, A.d); s.fill({ powder: 0.02 }); s.fill({ heap: 0.9 }, { x: W.gap.x, z: W.gap.z - 0.5, w: 24, d: 3 });
-    const mass = () => { let m = 0; for (let k = 0; k < s.heap.length; k++) m += s.heap[k] * DENSITY.heap + s.powder[k] * DENSITY.powder + s.pack[k] * DENSITY.pack; return m * CELL * CELL; }, before = mass(), b = new Blower(s, { gap: W.gap, goal: W.goal, dump: W.dump, keep: L.snow!.clear, yard: W.yard, truck: W.truck, solid: [] }), t = b.truck, h = b.hands;
-    for (let i = 0; i < 50 * 60 && !b.done; i++) { const m = b.mouth(), D = t.x < 0 ? W.dump[1] : W.dump[0]; h.steer = Math.max(-1, Math.min(1, (Math.max(-0.5, Math.min(0.5, (t.z - W.gap.z + 0.5) * 0.2)) - t.yaw) * 3)); h.lever = Math.max(0.12, 0.5 - b.fill); h.turn = Math.atan2(-(D.z - m.z), D.x - m.x) - t.yaw; h.far = Math.min(38, Math.hypot(D.x - m.x, D.z - m.z)); b.step(1 / 50); s.settle(); if (t.x > 27) h.lever = 0; }
-    expect(b.cleared).toBeGreaterThan(0.8); expect(b.done).toBe(true); expect(b.tally.chokes).toBe(0); expect(b.tally.dump).toBeGreaterThan(6 * (b.tally.back + 1)); expect(Math.abs(mass() / before - 1)).toBeLessThan(0.03);
+    const { Blower } = await import('../src/snow/blower.ts'), L = SNOWS.find(l => l.snow!.wall)!, W = L.snow!.wall!, A = L.snow!.area, s = JobSheet.over(A.x - A.w / 2, A.z - A.d / 2, A.w, A.d); s.fill({ powder: 0.02 }); s.fill({ heap: 0.9 }, { x: W.gap.x, z: W.gap.z - 0.5, w: 24, d: 3 });
+    s.settle(); const G = s.field.ledger, ate = G.taken, threw = G.deposited, b = new Blower(s, { gap: W.gap, goal: W.goal, dump: W.dump, keep: L.snow!.clear, yard: W.yard, truck: W.truck, solid: [] }), t = b.truck, h = b.hands;
+    for (let i = 0; i < 50 * 60 && !b.done; i++) { const m = b.mouth(), D = t.x < 0 ? W.dump[1] : W.dump[0]; h.steer = Math.max(-1, Math.min(1, (Math.max(-0.5, Math.min(0.5, (t.z - W.gap.z + 0.5) * 0.2)) - t.yaw) * 3)); h.lever = Math.max(0.12, 0.5 - b.fill); h.turn = Math.atan2(-(D.z - m.z), D.x - m.x) - t.yaw; h.far = Math.min(38, Math.hypot(D.x - m.x, D.z - m.z)); b.step(1 / 50); s.dt = 1 / 50; s.settle(); if (t.x > 27) h.lever = 0; }
+    expect(b.cleared).toBeGreaterThan(0.8); expect(b.done).toBe(true); expect(b.tally.chokes).toBe(0); expect(b.tally.dump).toBeGreaterThan(6 * (b.tally.back + 1)); /* What it ate and what it threw, in the model's own books. */ expect(G.taken - ate).toBeGreaterThan(1000); expect(Math.abs((G.deposited - threw) / (G.taken - ate) - 1)).toBeLessThan(0.03); expect(Math.abs(s.field.balance())).toBeLessThan(0.001);
   });
 });
 

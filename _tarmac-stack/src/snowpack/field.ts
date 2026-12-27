@@ -62,11 +62,11 @@ export class SnowField {
   readonly ledger: Ledger = { adopted: 0, fallen: 0, melted: 0, deposited: 0, taken: 0, forgotten: 0 };
   readonly barriers = new Set<Barrier>();
   private map = new Map<number, Tile>(); private last: Tile | null = null; private hot = new Set<Tile>();
-  private due = { fall: 0, volume: 0, melt: 0 }; /** Steps of weather that some tile has not had yet: mass above zero fell with that depth, below zero melted. */ private log: { mass: number; depth: number; /** Metres that fell in all steps before this one. */ before: number }[] = []; private fell = 0; private now = 0; private slide = 0; private flip = 0; private weights: Float32Array; private near: Float32Array; private wide: Float32Array;
+  private due = { fall: 0, volume: 0, melt: 0 }; /** Steps of weather that some tile has not had yet: mass above zero fell with that depth, below zero melted. */ private log: { mass: number; depth: number; /** Metres that fell in all steps before this one. */ before: number }[] = []; private fell = 0; private now = 0; private slide = 0; private flip = 0; private weights: Float32Array; private near: Float32Array; private wide: Float32Array; private around: (Tile | null)[] = new Array(9).fill(null);
   /** The tile and cell that `at` found last. */ T!: Tile; K = 0;
 
   /** `open` says where snow can fall and lie as virgin snow: false under a roof. */
-  constructor(params: Partial<SnowParams> = {}, readonly open: ((x: number, z: number) => boolean) | null = null) { this.p = { ...DEFAULTS, ...params }; const n = this.p.tile; this.weights = new Float32Array(n * n); this.near = new Float32Array((n + 2) ** 2); this.wide = new Float32Array((n + 6) ** 2); }
+  constructor(params: Partial<SnowParams> = {}, public open: ((x: number, z: number) => boolean) | null = null) { this.p = { ...DEFAULTS, ...params }; const n = this.p.tile; this.weights = new Float32Array(n * n); this.near = new Float32Array((n + 2) ** 2); this.wide = new Float32Array((n + 6) ** 2); }
 
   // ---- Reading -------------------------------------------------------------------------------------------------
 
@@ -154,6 +154,19 @@ export class SnowField {
     if (n) this.last = null; return n;
   }
 
+  /** Roofs went up or came down: from now on snow lies and falls only where `open` says so. Snow under a new roof is taken away. */
+  roof(open: ((x: number, z: number) => boolean) | null) {
+    this.catchUp(); this.open = open; const { tile: n, cell } = this.p; let gone = 0;
+    for (const t of this.map.values()) {
+      let all = true; const o = new Uint8Array(n * n);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i; if (!open || open(t.x0 + (i + 0.5) * cell, t.z0 + (j + 0.5) * cell)) { o[k] = 1; continue; } all = false; if (t.mass[k] || t.pack[k] || t.ice[k]) { gone += t.mass[k] + t.pack[k]; t.mass[k] = t.pack[k] = 0; t.depth[k] = t.worked[k] = t.ice[k] = 0; } }
+      t.open = all ? null : o; t.version++;
+    }
+    this.ledger.taken += gone * cell * cell;
+  }
+  /** Kilograms of loose snow in the tiles beyond what untouched ground would hold there. Only its changes mean something: what was added or removed. */
+  get looseSurplus() { this.catchUp(); let s = 0; const v = this.virgin.mass; for (const t of this.map.values()) for (let k = 0; k < t.mass.length; k++) s += t.mass[k] - (t.open && !t.open[k] ? 0 : v); return s * this.p.cell ** 2; }
+
   /** Snow falls: `mass` in kg/m2 on all open ground. 1 cm of fresh snow is about 1 kg/m2. Call as often as you like. */
   fall(mass: number, density = this.p.fresh) { if (!(mass > 0)) return; this.due.fall += mass; this.due.volume += mass / density; this.weather(false); }
   /** Snow melts: `mass` in kg/m2 off the top everywhere, loose snow first, then pack, and the glaze thins. */
@@ -178,9 +191,12 @@ export class SnowField {
   }
   /** Heights of a tile with `ring` cells of its surroundings on every side, into `buf`, which is (n + 2 ring) wide. */
   private pad(t: Tile, ring: number, buf: Float32Array, fresh = true) {
-    const n = this.p.tile, S = n + 2 * ring, gi = t.ix * n, gj = t.iz * n, packed = this.p.packed, { pack, depth } = t;
+    const n = this.p.tile, S = n + 2 * ring, gi = t.ix * n, gj = t.iz * n, packed = this.p.packed, { pack, depth } = t, around = this.around;
     for (let j = 0; j < n; j++) for (let i = 0, k = j * n, c = (j + ring) * S + ring; i < n; i++, k++, c++) buf[c] = pack[k] / packed + depth[k];
-    for (let j = -ring; j < n + ring; j++) { const inner = j >= 0 && j < n; for (let i = -ring; i < n + ring; i++) { if (inner && i === 0) i = n; buf[(j + ring) * S + i + ring] = fresh ? this.heightAt(gi + i, gj + j) : this.staleHeight(gi + i, gj + j); } }
+    if (!fresh) { for (let j = -ring; j < n + ring; j++) { const inner = j >= 0 && j < n; for (let i = -ring; i < n + ring; i++) { if (inner && i === 0) i = n; buf[(j + ring) * S + i + ring] = this.staleHeight(gi + i, gj + j); } } return; }
+    // The eight tiles around are looked up once, not once for every cell of the ring.
+    for (let q = 0; q < 9; q++) around[q] = q === 4 ? t : this.tile(t.ix + q % 3 - 1, t.iz + ((q / 3) | 0) - 1); const v = this.virginHeight, c0 = this.p.cell;
+    for (let j = -ring; j < n + ring; j++) { const inner = j >= 0 && j < n, qj = j < 0 ? 0 : j >= n ? 2 : 1, lj = j - (qj - 1) * n; for (let i = -ring; i < n + ring; i++) { if (inner && i === 0) i = n; const qi = i < 0 ? 0 : i >= n ? 2 : 1, o = around[qj * 3 + qi], k = lj * n + i - (qi - 1) * n; buf[(j + ring) * S + i + ring] = o ? o.pack[k] / packed + o.depth[k] : this.open && !this.open((gi + i + 0.5) * c0, (gj + j + 0.5) * c0) ? 0 : v; } }
   }
   /** As `heightAt`, but brings no tile up to date: for use while another tile catches up. The snow that the place is ahead or behind in falling is taken off or put on, so that the two compare. */
   private staleHeight(i: number, j: number): number {

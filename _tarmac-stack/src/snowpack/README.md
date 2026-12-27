@@ -94,14 +94,18 @@ Less than feared in its imports, more in its ideas. `src/snow/layer.ts` imports 
    `worked` as "disturbed") and `model.watch` the `Trace` events. The old `SnowLayer` still runs beside it, only for the picture.
    Open: the drawing reads the new model, and then the old layer goes from weather snow.
    Cars that are driven about get their grip from it too, and their sliding wheels smear, dig and polish it.
-3. The snow jobs: `digger.ts` becomes a `Blade` (the loader's bucket is `room`), the blower is `take` and `deposit`,
-   and "cleared" is judged from `sample`.
-4. Delete `layer.ts`, and let the weather speak in kg/m2.
+3. Done: the snow jobs. Plow, loader, blower and the shovelling crew act on the model through `src/snow/job-sheet.ts`.
+   It keeps the calls the jobs always made (`scoop`, `take`, `add`, `fill`, `press`, `print`, `squash`) and carries each
+   out on the model: a `Blade` with side plates, `take` and `deposit`, `lay`, tyres, steps, `flatten`. Scoring, hints and
+   the picture read a 25 cm copy of the model (`src/snow/sheet.ts`). The jobs run the model at 12.5 cm cells, which the
+   picture cannot tell from 6 cm, at about 1.6 ms a frame while plowing on the build machine.
+4. Open: `layer.ts` is no longer the snow anywhere, but the copy that is drawn still has its shape, and the 3 cm picture
+   of treads lives in it. It can go once the drawing reads the model's tiles directly. Weather still speaks from 0 to 1.
 
 ## Not in it yet
 
 - The film a blade leaves is even. The streaks of a worn edge would be drawn from a blade `Trace`, which does not exist yet.
-- Side plates on a blade, and an angled blade that casts snow to one side.
+- An angled blade that casts snow to one side.
 - Walls of buildings: `barriers` takes fixed lines already, but nothing sets them.
 - Tiles far away are let go only when the caller asks (`forget`); their tracks are then gone for good.
 - Wind drift, and fresh snow getting denser as it ages.
