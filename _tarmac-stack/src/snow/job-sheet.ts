@@ -4,7 +4,7 @@
  * they read is a copy of the model, and whatever they do to the snow is done to the model and shows in the copy a frame later.
  */
 import { Blade, deposit, flatten, lay, SnowField, step, Tyre } from '../snowpack/index.ts';
-import { CELL, DENSITY, type Edge, type Mix, type Patch, type Tread } from './layer.ts';
+import { CELL, DENSITY, wear, type Edge, type Mix, type Patch, type Tread } from './layer.ts';
 import { FieldSheet } from './sheet.ts';
 
 /** Snow can stand this much higher than a blade with side plates is tall. */ const HEAPED = 1.38;
@@ -14,7 +14,7 @@ const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
 
 export class JobSheet extends FieldSheet {
   /** Seconds that the snow slides in the next `settle`. Whoever steps the job sets it once a frame. */ dt = 0;
-  private blade: Blade | null = null; private tyres = new Map<number, Tyre>();
+  protected override film = 2.3; private blade: Blade | null = null; private tyres = new Map<number, Tyre>();
   /** A sheet over the ground from (x0, z0), `w` by `d` metres, on a model with the game's densities. */
   static over(x0: number, z0: number, w: number, d: number) { return new JobSheet(new SnowField({ fresh: DENSITY.powder, worked: DENSITY.heap, packed: DENSITY.pack, settleRate: 60, /* The picture shows 25 cm cells, so half of that is fine enough here, and four times cheaper than the model's own 6 cm. */ cell: 0.125, tile: 16 }), x0 + w / 2, z0 + d / 2, Math.max(w, d)); }
 
@@ -34,16 +34,22 @@ export class JobSheet extends FieldSheet {
       if (stays > 0 && q > 0.3 && t.pack[k] < stays) { const left = Math.min(up, stays - t.pack[k]); t.pack[k] += left; up -= left; }
       if (up + p <= 0) continue; fresh += up * (1 - w); moved += up * w; hard += p; F.touch(t);
     }
+    if (fresh + moved + hard > 0) this.cleared(x, z, yaw, width, length, film > 0);
     const A = c * c; F.ledger.taken += (fresh + moved + hard) * A; T.powder = fresh * A / DENSITY.powder; T.heap = moved * A / DENSITY.heap; T.pack = hard * A / DENSITY.pack; return T.powder + T.heap + T.pack;
+  }
+  override skim(k: number, stay: number): number {
+    const F = this.field, P = F.p, c = P.cell, x = this.x0 + k % this.nx * CELL, z = this.z0 + ((k / this.nx) | 0) * CELL, n = Math.round(CELL / c), keep = stay * P.fresh; let kg = 0;
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { F.at(Math.floor((x + (a + 0.5) * c) / c), Math.floor((z + (b + 0.5) * c) / c), true); const t = F.T, q = F.K; if (t.open && !t.open[q] || t.mass[q] <= keep) continue; kg += F.lift(1 - keep / t.mass[q]) * c * c; F.touch(t); }
+    F.ledger.taken += kg; return kg / DENSITY.heap;
   }
   override squash(k: number, by: number) { flatten(this.field, this.x0 + (k % this.nx + 0.5) * CELL, this.z0 + (((k / this.nx) | 0) + 0.5) * CELL, CELL / 2, by); }
   /** The cutting edge moved to `b`. Returns the m3 of heaped snow that went into the bucket. */
-  override scoop(_a: Edge, b: Edge, speed: number, room: number): number {
+  override scoop(a: Edge, b: Edge, speed: number, room: number): number {
     if (b.bottom > 0.5) { this.blade?.lift(); return 0; } const low = b.bottom < 0.03;
-    const B = this.blade ??= new Blade(this.field, { half: b.half, tall: b.tall * (b.plate ? HEAPED : 1), leak: b.leak, plate: b.plate }); if (Math.hypot(b.x - B.x, b.z - B.z) > 1.5) B.lift();
+    const B = this.blade ??= new Blade(this.field, { half: b.half, tall: b.tall * (b.plate ? HEAPED : 1), leak: b.leak, plate: b.plate, spill: b.plate ? 0.8 : undefined, wear }); if (Math.hypot(b.x - B.x, b.z - B.z) > 1.5) B.lift();
     // A cutting edge never leaves bare ground, and leaves more the faster it goes. Slow and pressed down it lifts nearly all of the packed snow.
     B.o.film = low ? FILM * clamp(0.6 + speed * 0.12, 0.65, 1.12) : 0;
-    return B.move({ x: b.x, z: b.z, fx: Math.cos(b.yaw), fz: -Math.sin(b.yaw), bottom: low ? 0 : b.bottom - 0.02 }, low ? clamp(1.12 - speed / 3.8, 0.06, 0.97) : 0, room * DENSITY.heap).kept / DENSITY.heap;
+    this.swept(a, b, low); return B.move({ x: b.x, z: b.z, fx: Math.cos(b.yaw), fz: -Math.sin(b.yaw), bottom: low ? 0 : b.bottom - 0.02 }, low ? clamp(1.12 - speed / 3.8, 0.06, 0.97) : 0, room * DENSITY.heap).kept / DENSITY.heap;
   }
   override press(x0: number, z0: number, x1: number, z1: number, width: number, load: number, slip = 0, dt = 1 / 60, tread: Tread = 'plain', rolled = 0, bend = 0) {
     super.press(x0, z0, x1, z1, width, load, slip, dt, tread, rolled, bend); if (!(load > 0)) return;

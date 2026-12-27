@@ -9,6 +9,7 @@ import { CELL, SnowLayer, TILE, type Tread } from './layer.ts';
  * 3 cm picture of treads, boots and thrown lumps, which is drawing only. Wheels and boots change nothing here but that picture.
  */
 export class FieldSheet extends SnowLayer {
+  /** Packed snow, kg/m2, that may be the film a blade left. It is not taken for a rut that stood high once, or a plowed lane would be white. */ protected film = 0;
   /** What was drawn last: version of the four tiles of the model under each tile here, and depth of the untouched snow. */ private seen: Float64Array; private at: Float32Array; private owed: Float32Array; private row = 0; private turn = 0; private flat = true;
   constructor(readonly field: SnowField, x: number, z: number, wide: number) {
     super(Math.round((x - wide / 2) / SIDE) * SIDE, Math.round((z - wide / 2) / SIDE) * SIDE, wide, wide); if (field.p.cell * field.p.tile !== SIDE || CELL / field.p.cell % 1) throw new Error('The sheet needs tiles of 2 m');
@@ -40,7 +41,7 @@ export class FieldSheet extends SnowLayer {
       let deep = 0, moved = 0, pack = 0, ice = 0, level = 0;
       for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) {
         const o = (j * m + b) * T.n + i * m + a, d = T.depth[o], w = T.mass[o]; deep += d; if (w > 0) moved += d * Math.min(1, T.worked[o] / w); pack += T.pack[o]; ice += T.ice[o];
-        /* How high it stood before it was pressed. The marks draw the rut into that. */ level += Math.max(d, Math.min(most, (w + T.pack[o]) / fresh));
+        /* How high it stood before it was pressed. The marks draw the rut into that. */ level += Math.max(d, Math.min(most, (w + Math.max(0, T.pack[o] - this.film)) / fresh));
       }
       moved = Math.min(moved, deep); this.powder[k] = (deep - moved) / M; this.heap[k] = moved / M; this.pack[k] = pack / M / packed; this.ice[k] = ice / M; this.dent[k] = (level - deep) / M;
     }

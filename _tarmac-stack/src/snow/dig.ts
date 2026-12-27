@@ -153,7 +153,7 @@ export class SnowGame {
     const from = W ? W.z + W.d / 2 + 9 : west ? S.p.x : S.p.z, to = west ? q.x : q.z, way = Math.sign(to - from) || 1, end = to + way * (west ? q.w : q.d) / 2, line = W ? W.x : west ? S.p.z : S.p.x, { i0, i1, j0, j1 } = this.plot;
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
       const x = s.x0 + (i + 0.5) * CELL, z = s.z0 + (j + 0.5) * CELL, a = west ? x : z, k = j * s.nx + i, h = s.powder[k] + s.heap[k]; if (h < 0.1 || Math.abs((west ? z : x) - line) > half || (a - from) * way < 3 || (a - end) * way > 0) continue;
-      m3 += h * CELL * CELL; const off = (west ? z : x) - line, at = line + (off < 0 ? -1 : 1) * (half + 1.5), m = (s.powder[k] - 0.03) * DENSITY.powder / DENSITY.heap + s.heap[k]; s.powder[k] = 0.03; s.heap[k] = 0; if (m > 0) aside.push(west ? x : at, west ? at : z, m * CELL * CELL);
+      m3 += h * CELL * CELL; const off = (west ? z : x) - line, at = line + (off < 0 ? -1 : 1) * (half + 1.5), m = s.skim(k, 0.03); if (m > 0) aside.push(west ? x : at, west ? at : z, m);
     }
     /* It goes to the sides of the way. */ for (let i = 0; i < aside.length; i += 3) s.add(aside[i], aside[i + 1], 1.1, aside[i + 2]); if (m3) s.stale.fill(3); this.helped = m3 > 0.3;
   }

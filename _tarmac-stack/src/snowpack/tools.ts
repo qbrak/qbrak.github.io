@@ -106,6 +106,8 @@ export interface BladeOptions {
   /** How high snow can stand against it before it rolls on ahead, metres. */ tall: number;
   /** Loose snow that a lowered edge presses onto the pavement instead of taking along, kg/m2. A real edge leaves about 1. */ film?: number;
   /** Share of the snow near each end of the edge that slips out past it and stays behind as a windrow, 0 to 1. */ leak?: number;
+  /** With this, snow within so many metres of an end slips past it (see `leak`) and comes to lie outside the edge, and what finds no room in front of a full blade goes there too. */ spill?: number;
+  /** Uneven wear: how much of `film` stays, by place across the edge, metres from its middle. */ wear?: (w: number) => number;
   /** Side plates that reach this far ahead of the edge and keep sliding snow in, metres. */ plate?: number;
 }
 export interface Pushed { /** kg the edge picked up in this move. */ cut: number; /** kg of that kept by the caller's bucket, out of the field. */ kept: number }
@@ -124,12 +126,12 @@ export class Blade implements Barrier {
     const f = this.field, p = f.p, c = p.cell, A = c * c, half = this.half, ax = this.x, az = this.z, afx = this.fx, afz = this.fz, was = this.down; out.cut = out.kept = 0;
     this.x = e.x; this.z = e.z; this.fx = e.fx; this.fz = e.fz; if (!this.down) { this.down = true; f.barriers.add(this); for (const q of this.plates) f.barriers.add(q); }
     this.plates.forEach((q, i) => { const s = i ? 1 : -1; q.x = e.x - e.fz * s * half + e.fx * q.half; q.z = e.z + e.fx * s * half + e.fz * q.half; q.fx = -e.fz; q.fz = e.fx; }); if (!was) return out;
-    const { cols, vols } = this, n = cols.length, film = this.o.film ?? 0, leak = this.o.leak ?? 0; cols.fill(0); vols.fill(0);
+    const { cols, vols } = this, n = cols.length, full = this.o.film ?? 0, wear = this.o.wear, leak = this.o.leak ?? 0, spill = this.o.spill ?? 0; cols.fill(0); vols.fill(0);
     const back = Math.min(1.5, Math.hypot(e.x - ax, e.z - az) + half * Math.abs(afx * e.fz - afz * e.fx) + c), { i0, i1, j0, j1 } = reach(e.x, e.z, e.fx, e.fz, -back, 0, half + c, c);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const X = (i + 0.5) * c, Z = (j + 0.5) * c, u = (X - e.x) * e.fx + (Z - e.z) * e.fz; if (u > 0 || u < -back) continue; // Only cells the edge has just gone over.
       if ((X - ax) * afx + (Z - az) * afz <= -0.5 * c) continue; const w = -(X - e.x) * e.fz + (Z - e.z) * e.fx, cov = clamp((half - Math.abs(w)) / c + 0.5, 0, 1); if (cov <= 0 || !f.at(i, j)) { if (cov <= 0 || f.heightAt(i, j) <= e.bottom + 1e-4) continue; f.at(i, j, true); }
-      const t = f.T, k = f.K, base = t.pack[k] / p.packed, d = t.depth[k], keep = Math.max(0, e.bottom - base); let m = 0, vol = 0;
+      const t = f.T, k = f.K, film = wear ? full * wear(w) : full, base = t.pack[k] / p.packed, d = t.depth[k], keep = Math.max(0, e.bottom - base); let m = 0, vol = 0;
       if (d > keep + 1e-5) {
         const share = cov * (1 - keep / d); vol = d * share; m = f.lift(share);
         if (film > 0 && keep === 0) { const stays = Math.min(m, Math.max(0, film - t.pack[k]) * cov); t.pack[k] += stays; vol *= 1 - stays / m; m -= stays; }
@@ -137,7 +139,7 @@ export class Blade implements Barrier {
       if (scrape > 0 && e.bottom < base && t.pack[k] > film) { const off = (t.pack[k] - Math.max(film, e.bottom * p.packed)) * scrape * cov * (1 - 0.7 * t.ice[k]); if (off > 0) { t.pack[k] -= off; m += off; vol += off / p.worked; if (t.pack[k] < 0.05) t.ice[k] *= 1 - cov; } }
       if (m <= 0) continue; f.touch(t);
       // Near the ends some of it slips out sideways and stays where it is, as moved snow.
-      const end = leak > 0 ? leak * clamp(1 - (half - Math.abs(w)) / 0.3, 0, 1) : 0; if (end > 0) { const s = m * end; f.put(s, Math.max(p.worked, s / (vol * end))); m -= s; vol *= 1 - end; }
+      const end = leak > 0 ? leak * clamp(1 - (half - Math.abs(w)) / (spill || 0.3), 0, 1) : 0; if (end > 0) { const s = m * end; if (spill) this.beside(e, w >= 0 ? 1 : -1, s, hash(i, j)); else f.put(s, Math.max(p.worked, s / (vol * end))); m -= s; vol *= 1 - end; }
       const col = clamp(Math.round((w + half) / c), 0, n - 1); cols[col] += m * A; vols[col] += vol * A; out.cut += m * A;
     }
     if (out.cut <= 0) return out;
@@ -145,6 +147,8 @@ export class Blade implements Barrier {
     this.pour(e);
     return out;
   }
+  /** Put snow (kg/m2 on one cell) down just outside an end of the edge. It slides to its own shape from there. `dice` is 0 to 1. */
+  private beside(e: Edge, side: number, mass: number, dice: number) { const f = this.field, c = f.p.cell, w = side * (this.half + c + 0.5 * dice), u = 0.4 * (dice * 7 % 1); f.at(Math.floor((e.x + e.fx * u - e.fz * w) / c), Math.floor((e.z + e.fz * u + e.fx * w) / c), true); f.put(mass, f.p.worked); f.touch(f.T); }
   /** Lay what each strip of the edge carries down ahead of it: filled up to a line that falls away from the blade at the angle of repose. */
   private pour(e: Edge) {
     const f = this.field, p = f.p, c = p.cell, A = c * c, half = this.half, { cols, vols, bucket } = this, n = cols.length, far = 3, cap = e.bottom + this.o.tall;
@@ -157,10 +161,10 @@ export class Blade implements Barrier {
     for (let q = 0; q < n; q++) {
       const mass = cols[q]; if (mass <= 0) continue; const cells = bucket[q], N = cells.t.length, { packed, repose } = p;
       if (!N) { f.at(Math.floor((e.x + e.fx * c) / c), Math.floor((e.z + e.fz * c) / c), true); f.put(mass / A, p.worked); f.touch(f.T); continue; } // Cannot happen on open ground; nothing may be lost if it does.
-      const rho = Math.max(p.worked, mass / Math.max(vols[q], 1e-9)), need = mass / rho / A; // Metres of depth to hand out over the cells of this strip.
+      const rho = Math.max(p.worked, mass / Math.max(vols[q], 1e-9)), room = mass / rho / A; let need = room; // Metres of depth to hand out over the cells of this strip.
       const added = (L: number, capped: number) => { let s = 0; for (let i = 0; i < N; i++) { const t = cells.t[i], k = cells.k[i], want = Math.min(capped, L - cells.u[i] * repose) - t.pack[k] / packed - t.depth[k]; if (want > 0) s += want; } return s; };
       // Find the level of the line. If the blade's height is not room enough, the snow stands higher than the blade: it has nowhere else to go.
-      let top = cap; if (added(cap + far * repose + 1, cap) < need) top = Infinity; let lo = 0, hi = cap + far * repose + 1; if (top === Infinity) while (added(hi, top) < need) hi *= 2;
+      let top = cap; const fits = added(cap + far * repose + 1, cap); if (fits < need) { if (this.o.spill) { need = fits; const s = q * c < half ? -1 : 1, parts = 4; for (let i = 0; i < parts; i++) this.beside(e, s, (room - fits) * rho / parts, hash(q + i * 31, Math.floor((e.x + e.z) / c))); if (fits <= 0) continue; } else top = Infinity; } let lo = 0, hi = cap + far * repose + 1; if (top === Infinity) while (added(hi, top) < need) hi *= 2;
       for (let it = 0; it < 13; it++) { const mid = (lo + hi) / 2; if (added(mid, top) < need) lo = mid; else hi = mid; }
       const got = added(hi, top), scale = got > 0 ? need / got : 0;
       for (let i = 0; i < N; i++) { const t = cells.t[i], k = cells.k[i], want = (Math.min(top, hi - cells.u[i] * repose) - t.pack[k] / packed - t.depth[k]) * scale; if (want <= 0) continue; const m = want * rho; t.mass[k] += m; t.depth[k] += want; t.worked[k] += m; f.touch(t); }
