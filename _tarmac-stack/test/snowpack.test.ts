@@ -35,6 +35,13 @@ describe('snow model', () => {
     for (let n = 0; n < 12; n++) drive(); expect(f.sample(3, 0.01, column()).ice).toBeGreaterThan(0.6); expect(footing(f.sample(3, 0.01, column())).mu).toBeLessThan(0.22);
   });
 
+  it('a wheel that slides sideways smears a wider track, and a spinning wheel digs itself in and throws the snow behind it', () => {
+    const wide = (sideways: boolean) => { const f = new SnowField(); f.reset(0.12); const t = new Tyre(f, 0.22); for (let x = 0; x <= 4; x += 0.05) t.roll(x, 0.01, 200000, sideways ? 0.05 : 0, sideways ? 0.5 : 1, sideways ? 0.866 : 0); let n = 0; for (let z = -0.6; z < 0.6; z += 0.01) if (f.sample(2, z, column()).depth < 0.06) n++; expect(Math.abs(f.balance())).toBeLessThan(1e-9); expect(f.check()).toEqual([]); return n / 100; };
+    expect(wide(false)).toBeGreaterThan(0.15); expect(wide(false)).toBeLessThan(0.3); expect(wide(true)).toBeGreaterThan(wide(false) + 0.03);
+    const spin = (hz: number) => { const f = new SnowField(); f.reset(0.3); const t = new Tyre(f, 0.3); t.roll(0, 0.01, 2e5); t.roll(0.3, 0.01, 2e5); for (let s = 0; s < 2 * hz; s++) t.roll(0.3, 0.01, 2e5, 3 / hz, 1, 0); return f; }, a = spin(30), b = spin(240), under = a.sample(0.25, 0.01, column());
+    expect(under.pack).toBeLessThan(3); expect(under.ice).toBe(1); expect(a.sample(-0.6, 0.01, column()).height).toBeGreaterThan(0.31); expect(Math.abs(a.balance())).toBeLessThan(1e-9); expect(b.sample(0.25, 0.01, column()).pack).toBeCloseTo(under.pack, 1);
+  });
+
   it('a boot presses a print without bonding it to the ground', () => { const f = new SnowField(); f.reset(0.1); step(f, 0.03, 0.03, 1, 0); const c = f.sample(0.03, 0.03, column()); expect(c.depth).toBeLessThan(0.05); expect(c.depth).toBeGreaterThan(0.02); expect(c.pack).toBe(0); expect(Math.abs(f.balance())).toBeLessThan(1e-9); });
 
   it('gives the same snow at 30 and at 240 steps a second', () => {
@@ -65,7 +72,7 @@ describe('snow model', () => {
     const f = new SnowField(), r = rng(11), c = column(); f.reset(0.18); const cars = [0, 1, 2].map(() => ({ x: r() * 20, z: r() * 20, yaw: r() * 6, tyres: [0, 1, 2, 3].map(() => new Tyre(f, 0.22)) })), blade = new Blade(f, { half: 1.4, tall: 1, film: 1, leak: 0.3 }), plow = { x: 10, z: 10, yaw: 0, down: true }; let worstBalance = 0;
     const t0 = performance.now(), steps = 120 * 60;
     for (let s = 0; s < steps; s++) {
-      for (const q of cars) { q.yaw += (r() - 0.5) * 0.08; const v = 3 + r() * 4; q.x += Math.cos(q.yaw) * v * DT; q.z += Math.sin(q.yaw) * v * DT; if (Math.abs(q.x - 10) > 14 || Math.abs(q.z - 10) > 14) q.yaw += 0.1; q.tyres.forEach((t, i) => { const a = i < 2 ? 1.3 : -1.3, b = i % 2 ? 0.8 : -0.8; t.roll(q.x + Math.cos(q.yaw) * a - Math.sin(q.yaw) * b, q.z + Math.sin(q.yaw) * a + Math.cos(q.yaw) * b, 150000 + r() * 100000, r() < 0.02 ? 0.3 : 0); }); }
+      for (const q of cars) { q.yaw += (r() - 0.5) * 0.08; const v = 3 + r() * 4; q.x += Math.cos(q.yaw) * v * DT; q.z += Math.sin(q.yaw) * v * DT; if (Math.abs(q.x - 10) > 14 || Math.abs(q.z - 10) > 14) q.yaw += 0.1; q.tyres.forEach((t, i) => { const a = i < 2 ? 1.3 : -1.3, b = i % 2 ? 0.8 : -0.8; t.roll(q.x + Math.cos(q.yaw) * a - Math.sin(q.yaw) * b, q.z + Math.sin(q.yaw) * a + Math.cos(q.yaw) * b, 150000 + r() * 100000, r() < 0.05 ? 0.3 : 0, Math.cos(q.yaw + (r() < 0.1 ? 0.6 : 0)), Math.sin(q.yaw + (r() < 0.1 ? 0.6 : 0))); }); }
       plow.yaw += (r() - 0.45) * 0.03; if (r() < 0.003) plow.down = !plow.down; const v = r() < 0.1 ? -2 : 2.5; plow.x += Math.cos(plow.yaw) * v * DT; plow.z += Math.sin(plow.yaw) * v * DT; if (Math.abs(plow.x - 10) > 12 || Math.abs(plow.z - 10) > 12) plow.yaw += 0.06;
       if (plow.down) blade.move({ x: plow.x, z: plow.z, fx: Math.cos(plow.yaw), fz: Math.sin(plow.yaw), bottom: r() < 0.9 ? 0 : 0.05 }, 0.5, r() < 0.01 ? 50 : 0); else blade.lift();
       if (r() < 0.2) { const a = r() * 6.3; step(f, r() * 20, r() * 20, Math.cos(a), Math.sin(a)); }

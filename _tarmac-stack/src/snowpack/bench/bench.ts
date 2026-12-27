@@ -8,19 +8,21 @@ const sctx = small.getContext('2d')!, img = sctx.createImageData(NX, NZ), vctx =
 const H = new Float32Array((NX + 2) * (NZ + 2));
 
 type Tool = 'car' | 'plow' | 'walk' | 'dump' | 'shovel'; let tool: Tool = 'car';
-interface Rig { x: number; z: number; yaw: number; tyres: Tyre[]; at: [number, number][]; top: number; pressure: number }
-const rig = (x: number, z: number, at: [number, number][], width: number, top: number, pressure: number): Rig => ({ x, z, yaw: 0, at, top, pressure, tyres: at.map(() => new Tyre(field, width)) });
-const car = rig(3, 3, [[1.35, 0.78], [1.35, -0.78], [-1.35, 0.78], [-1.35, -0.78]], 0.22, 6, 200000), plow = rig(3, 9, [[1.2, 0.95], [1.2, -0.95], [-1.2, 0.95], [-1.2, -0.95]], 0.42, 3, 150000);
+interface Rig { x: number; z: number; yaw: number; vx: number; vz: number; slid: number; tyres: Tyre[]; at: [number, number][]; top: number; pressure: number }
+const rig = (x: number, z: number, at: [number, number][], width: number, top: number, pressure: number): Rig => ({ x, z, yaw: 0, vx: 0, vz: 0, slid: 0, at, top, pressure, tyres: at.map(() => new Tyre(field, width)) });
+const car = rig(3, 3, [[1.35, 0.78], [1.35, -0.78], [-1.35, 0.78], [-1.35, -0.78]], 0.22, 11, 200000), plow = rig(3, 9, [[1.2, 0.95], [1.2, -0.95], [-1.2, 0.95], [-1.2, -0.95]], 0.42, 3, 150000);
 const blade = new Blade(field, { half: 1.5, tall: 1, film: 1, leak: 0.25 }), REACH = 2.5, walker = { x: 10, z: 6, since: 0, left: false };
-let target: { x: number; z: number } | null = null, pointer = { x: W / 2, z: D / 2 }, ms = 0;
+const here = column(); let target: { x: number; z: number } | null = null, pointer = { x: W / 2, z: D / 2 }, ms = 0;
 
 /** Move a rig towards a point like something with wheels: it turns only while it rolls. */
 function chase(r: Rig, to: { x: number; z: number } | null, dt: number): boolean {
   if (!to) return false; const dx = to.x - r.x - Math.cos(r.yaw) * (r === plow ? REACH : 1.4), dz = to.z - r.z - Math.sin(r.yaw) * (r === plow ? REACH : 1.4), far = Math.hypot(to.x - r.x, to.z - r.z); if (Math.hypot(dx, dz) < 0.25 || far < 1) return false;
-  const v = Math.min(r.top, far * 1.5); let turn = Math.atan2(to.z - r.z, to.x - r.x) - r.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); const most = v / 2.4 * dt; r.yaw += Math.max(-most, Math.min(most, turn));
+  const v = Math.min(r.top, far * (r === car ? 2.5 : 1.5)); let turn = Math.atan2(to.z - r.z, to.x - r.x) - r.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); const most = v / 2.4 * dt; r.yaw += Math.max(-most, Math.min(most, turn));
+  // The car goes where its tyres can make it go: on snow and ice that is less than where it points, so it drifts.
+  if (r === car) { const mu = footing(field.sample(r.x, r.z, here)).mu, wx = Math.cos(r.yaw) * v - r.vx, wz = Math.sin(r.yaw) * v - r.vz, want = Math.hypot(wx, wz), can = Math.min(want, mu * 9.81 * dt * ($<HTMLInputElement>('slick').checked ? 0.35 : 1)); if (want > 1e-6) { r.vx += wx / want * can; r.vz += wz / want * can; } r.slid = (want - can) * dt; r.x += r.vx * dt; r.z += r.vz * dt; return true; }
   r.x += Math.cos(r.yaw) * v * dt; r.z += Math.sin(r.yaw) * v * dt; return true;
 }
-function wheels(r: Rig) { const c = Math.cos(r.yaw), s = Math.sin(r.yaw); r.tyres.forEach((t, i) => t.roll(r.x + c * r.at[i][0] - s * r.at[i][1], r.z + s * r.at[i][0] + c * r.at[i][1], r.pressure)); }
+function wheels(r: Rig) { const c = Math.cos(r.yaw), s = Math.sin(r.yaw); r.tyres.forEach((t, i) => t.roll(r.x + c * r.at[i][0] - s * r.at[i][1], r.z + s * r.at[i][0] + c * r.at[i][1], r.pressure, r.slid, c, s)); }
 const edge = { x: 0, z: 0, fx: 1, fz: 0, bottom: 0 };
 function tick(dt: number, to: { x: number; z: number } | null) {
   if (tool === 'car' && chase(car, to, dt)) wheels(car);
@@ -29,7 +31,7 @@ function tick(dt: number, to: { x: number; z: number } | null) {
   const snow = +$<HTMLInputElement>('snow').value, thaw = +$<HTMLInputElement>('thaw').value; if (snow > 0) field.fall(snow / 60 * dt); if (thaw > 0) field.melt(thaw / 60 * dt);
   field.settle(dt);
 }
-function reset() { field.reset(+$<HTMLSelectElement>('depth').value / 100); for (const r of [car, plow]) r.tyres.forEach(t => t.lift()); blade.lift(); car.x = 3; car.z = 3; car.yaw = 0; plow.x = 3; plow.z = 9; plow.yaw = 0; target = null; }
+function reset() { field.reset(+$<HTMLSelectElement>('depth').value / 100); for (const r of [car, plow]) r.tyres.forEach(t => t.lift()); blade.lift(); car.x = 3; car.z = 3; car.yaw = 0; car.vx = car.vz = car.slid = 0; plow.x = 3; plow.z = 9; plow.yaw = 0; target = null; }
 /** Something to look at on arrival: one car through a bend, one lane plowed, a few steps. */
 function demo() {
   const dt = 1 / 60; tool = 'car'; for (let i = 0; i < 420; i++) tick(dt, { x: 4 + i * 0.035, z: 3 + Math.sin(i / 60) * 1.6 });

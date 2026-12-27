@@ -34,7 +34,7 @@ snow.sample(x, z, out)                       // what lies at a point: depth, den
 footing(column)                              // grip and drag for a rubber tyre, kept apart in grip.ts
 
 const tyre = new Tyre(snow, width)           // one per wheel; it remembers where it was
-tyre.roll(x, z, pressure, slip)
+tyre.roll(x, z, pressure, slip, hx, hz)      // slip: metres the tread slid; (hx, hz): the way the wheel points
 step(snow, x, z, fx, fz)                     // a boot
 const blade = new Blade(snow, { half, tall, film, leak })
 blade.move(edge, scrape, room)               // room > 0: a bucket that keeps snow
@@ -45,6 +45,14 @@ take(snow, ...) / deposit(snow, ...)         // a blower's intake and where its 
 A renderer reads `snow.tiles()`: each tile has its arrays and a `version` that goes up when it changes. Tools can report
 what they did as `Trace` events (tyre from A to B with width, slip and bend; boot at P), for detail finer than the cells,
 such as tread and boot shapes. That detail is drawing, and is not in the model.
+
+## Sliding and drifting
+
+The model does not drive anything; it says what the tyre stands on and takes what the tyre does to it.
+`footing(sample)` gives friction for loose snow (0.36), pack (0.31), ice (0.13) and cleared pavement (0.8), blended by
+what lies there. A wheel that travels sideways (`hx, hz` differ from its path) sweeps a wider, smeared track and shoves
+up to three times as much snow aside. A tread that slides (`slip`) digs loose and packed snow out and throws it behind
+the wheel, down to a thin pack, and polishes that to ice. All of it is counted per metre slid, not per frame.
 
 ## Rules it keeps, and the tests that check them
 
@@ -89,7 +97,6 @@ Less than feared in its imports, more in its ideas. `src/snow/layer.ts` imports 
 
 ## Not in it yet
 
-- A spinning wheel only polishes; it does not dig or throw snow.
 - The film a blade leaves is even. The streaks of a worn edge would be drawn from a blade `Trace`, which does not exist yet.
 - Side plates on a blade, and an angled blade that casts snow to one side.
 - Walls of buildings: `barriers` takes fixed lines already, but nothing sets them.

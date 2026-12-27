@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Snow bench</title>
-<meta name="claude:search" content="A test bench for a snow simulation, seen from above with a cut through the snow underneath. Drive a car, push a plow, walk, dump or shovel snow, and turn snowfall and thaw up and down. It shows ruts, rims, plowed piles, packed snow and ice, and counts every kilogram of snow. Also known as a snow model playground or sandbox.">
+<meta name="claude:search" content="A test bench for a snow simulation, seen from above with a cut through the snow underneath. Drive and drift a car, push a plow, walk, dump or shovel snow, and turn snowfall and thaw up and down. It shows ruts, rims, plowed piles, packed snow and ice, and counts every kilogram of snow. Also known as a snow model playground or sandbox.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600&display=swap">
 <style>
 /* One cold, overcast world: slate ink on snow grey, safety orange for what you control. A work bench: controls on top, the ground, then the cut and the counters. */
@@ -35,19 +35,20 @@ dt { color: var(--quiet); font-size: 13px; } dd { margin: 0; font: 600 22px var(
 <main>
   <header><h1>Snow bench</h1><p>Only the snow model, without the game. The ground is 20 by 12.5 metres, seen from above with a low sun. Pick a tool, then press and drag on the snow.</p></header>
   <div class="row tools">
-    <button id="tool-car" data-tool="car" aria-pressed="true" data-hint="Press and drag: the car follows the pointer and leaves ruts.">Drive a car</button>
+    <button id="tool-car" data-tool="car" aria-pressed="true" data-hint="Press and drag: the car follows the pointer and leaves ruts. Pull it round fast and it drifts.">Drive a car</button>
     <button id="tool-plow" data-tool="plow" aria-pressed="false" data-hint="Press and drag: the plow follows the pointer with its 3 m blade down.">Push the plow</button>
     <button id="tool-walk" data-tool="walk" aria-pressed="false" data-hint="Press and drag: boots follow the pointer.">Walk</button>
     <button id="tool-dump" data-tool="dump" aria-pressed="false" data-hint="Click to drop 150 kg of snow.">Dump 150 kg</button>
     <button id="tool-shovel" data-tool="shovel" aria-pressed="false" data-hint="Click to take the loose snow off one square metre.">Shovel 1 m²</button>
   </div>
-  <p id="hint">Press and drag: the car follows the pointer and leaves ruts.</p>
+  <p id="hint">Press and drag: the car follows the pointer and leaves ruts. Pull it round fast and it drifts.</p>
   <canvas id="view" width="1280" height="800" aria-label="The snow from above"></canvas>
   <div class="row">
     <label for="snow">Snowfall <input id="snow" type="range" min="0" max="10" step="0.5" value="0"> <output id="snow-says">0 cm a minute</output></label>
     <label for="thaw">Thaw <input id="thaw" type="range" min="0" max="10" step="0.5" value="0"> <output id="thaw-says">0 kg/m² a minute</output></label>
     <label for="depth">Start again with <select id="depth"><option value="5">5 cm</option><option value="10">10 cm</option><option value="15" selected>15 cm</option><option value="20">20 cm</option><option value="30">30 cm</option><option value="0">bare ground</option></select></label>
     <button id="reset">Start again</button>
+    <label for="slick"><input id="slick" type="checkbox"> Worn tyres: a third of the grip</label>
   </div>
   <section><h2>Cut through the snow along the dashed line, heights drawn three times taller</h2><canvas id="cut" width="1280" height="170" aria-label="Cut through the snow"></canvas></section>
   <p id="here"></p>

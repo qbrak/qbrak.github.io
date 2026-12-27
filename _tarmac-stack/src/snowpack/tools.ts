@@ -8,7 +8,7 @@ import { SnowField, type Barrier, type Tile } from './field.ts';
 
 /** What a tool did, for anything that wants to draw finer detail than the cells hold: tread, boot shapes, thrown lumps. */
 export type Trace =
-  | { kind: 'tyre'; x0: number; z0: number; x1: number; z1: number; width: number; pressure: number; /** Metres the tread slid. */ slip: number; /** Turn of the path over this piece, radians, left positive. */ bend: number; /** kg squeezed out to the sides. */ thrown: number }
+  | { kind: 'tyre'; x0: number; z0: number; x1: number; z1: number; width: number; pressure: number; /** Metres the tread slid. */ slip: number; /** Turn of the path over this piece, radians, left positive. */ bend: number; /** How much the tyre went sideways, 0 rolling straight to 1 broadside. */ sideways: number; /** kg squeezed out to the sides. */ thrown: number }
   | { kind: 'boot'; x: number; z: number; fx: number; fz: number; length: number; width: number; /** Depth of loose snow it came down on, metres. */ depth: number };
 export type Watcher = (t: Trace) => void;
 
@@ -18,14 +18,23 @@ export const densityUnder = (pressure: number) => 150 + 400 * (1 - Math.exp(-pre
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
 /** Below any real snow, kg/m3: a cell that is only half under a tyre is asked for a density between this and the full one. */ const NOTHING = 40;
 /** Glaze that one pass of a tyre over packed snow adds, and that a metre of sliding tread adds. */ const POLISH = { pass: 0.07, slide: 0.5 };
+/** Length of a tyre's contact patch, metres: what a tyre that slides broadside sweeps. */ const PATCH = 0.2;
+/** A sliding tread digs: the share of the snow under it that a metre of sliding throws out, as a rate, and the pack it cannot get off the ground, kg/m2. */ const DIG = { rate: 1.6, stays: 2 };
+const hash = (i: number, j: number) => { let h = (i * 374761393 + j * 668265263) | 0; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) & 1023) / 1023; };
+/** The tread slid `slid` metres over the cell that `field.at` found: throw some of what lies there out behind the wheel, along (-hx, -hz). Returns kg/m2 thrown. */
+function dig(f: SnowField, i: number, j: number, slid: number, hx: number, hz: number): number {
+  const t = f.T, k = f.K, share = 1 - Math.exp(-slid * DIG.rate), c = f.p.cell, hard = Math.max(0, t.pack[k] - DIG.stays) * share * (1 - 0.7 * t.ice[k]), loose = f.lift(share), m = loose + hard; if (m < 1e-6) { if (loose > 0) f.put(loose, f.p.worked); return 0; }
+  t.pack[k] -= hard; const a = hash(i, j), b = hash(j + 71, i - 13), far = 0.5 + 1.3 * a, off = (b - 0.5) * 0.5;
+  f.at(Math.floor(((i + 0.5) * c - hx * far - hz * off) / c), Math.floor(((j + 0.5) * c - hz * far + hx * off) / c), true); f.put(m, f.p.worked); f.touch(f.T); f.touch(t); return m;
+}
 
 /**
  * Press the cell that `field.at` found until its loose snow is at least as dense as `want`. Snow that is already denser
  * is left alone, which is why pressing twice changes nothing. Returns the kg/m2 squeezed out, for the caller to put beside.
  */
-function press(f: SnowField, want: number): number {
+function press(f: SnowField, want: number, shove = 1): number {
   const t = f.T, k = f.K, m = t.mass[k]; if (m <= 1e-6) return 0; const d = t.depth[k], rho = m / d; if (rho >= want) return 0;
-  const out = m * f.p.squeeze * (1 - rho / want), left = m - out;
+  const out = m * Math.min(0.8, f.p.squeeze * shove) * (1 - rho / want), left = m - out;
   if (want >= f.p.bondAt) { t.pack[k] += left; t.mass[k] = 0; t.depth[k] = 0; t.worked[k] = 0; }
   else { t.mass[k] = left; t.depth[k] = left / want; t.worked[k] = Math.min(t.worked[k], left); }
   return out;
@@ -37,33 +46,38 @@ export class Tyre {
   /** Forget where it was: after a jump, or when the wheel is off the ground. */ lift() { this.x = NaN; }
   /**
    * The tyre is now at (x, z), pressing with `pressure` pascals: its load over its contact patch, or simply its
-   * inflation pressure. `slip` is how many metres the tread slid over the ground since the last call.
+   * inflation pressure. `slip` is how many metres the tread slid over the ground since the last call, spinning, locked
+   * or sideways. (hx, hz) is the way the wheel points; without it the wheel is taken to roll the way it moves.
+   * A wheel that goes sideways leaves a wider, smeared track and shoves more snow aside; a sliding tread digs snow
+   * out and throws it behind the wheel, down to a thin pack that it polishes to ice.
    */
-  roll(x: number, z: number, pressure: number, slip = 0) {
-    const f = this.field, c = f.p.cell, r = this.width / 2, x0 = this.x, z0 = this.z; this.x = x; this.z = z;
-    if (x0 !== x0) return; let len = Math.hypot(x - x0, z - z0); if (len > 2) return; if (!(pressure > 0)) return;
-    if (len < 1e-6) { if (slip > 0) this.spin(x, z, r, slip); return; }
-    const dx = (x - x0) / len, dz = (z - z0) / len, bend = Math.atan2(this.fx * dz - this.fz * dx, this.fx * dx + this.fz * dz); this.fx = dx; this.fz = dz;
+  roll(x: number, z: number, pressure: number, slip = 0, hx = NaN, hz = NaN) {
+    const f = this.field, c = f.p.cell, x0 = this.x, z0 = this.z; this.x = x; this.z = z;
+    if (x0 !== x0) return; const len = Math.hypot(x - x0, z - z0); if (len > 2) return; if (!(pressure > 0)) return;
+    if (len < 1e-6) { if (slip > 0) this.spin(x, z, this.width / 2, slip, hx === hx ? hx : this.fx, hz === hz ? hz : this.fz); return; }
+    const dx = (x - x0) / len, dz = (z - z0) / len, bend = Math.atan2(this.fx * dz - this.fz * dx, this.fx * dx + this.fz * dz); this.fx = dx; this.fz = dz; if (hx !== hx) { hx = dx; hz = dz; }
+    const sideways = Math.abs(dx * hz - dz * hx), r = (this.width * Math.abs(dx * hx + dz * hz) + PATCH * sideways) / 2, shove = 1 + 2 * sideways, slid = slip / len * c;
     const want = densityUnder(pressure), R = r + c, i0 = Math.floor((Math.min(x0, x) - R) / c), i1 = Math.floor((Math.max(x0, x) + R) / c), j0 = Math.floor((Math.min(z0, z) - R) / c), j1 = Math.floor((Math.max(z0, z) + R) / c); let thrown = 0;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const ax = (i + 0.5) * c - x0, az = (j + 0.5) * c - z0, along = ax * dx + az * dz; if (along < -0.5 * c || along >= len) continue; // A little overlap behind, so that no cell is missed in a bend.
       const side = -ax * dz + az * dx, cov = clamp((r - Math.abs(side)) / c + 0.5, 0, 1); if (cov <= 0 || !f.at(i, j, true)) continue; const t = f.T, k = f.K;
-      const out = press(f, NOTHING + (want - NOTHING) * cov); let changed = out > 0;
+      const out = press(f, NOTHING + (want - NOTHING) * cov, shove); let changed = out > 0;
+      if (along >= 0 && slid > 1e-4) { thrown += dig(f, i, j, slid * cov, hx, hz) * c * c; f.at(i, j); }
       // Packed snow with little on top is polished by every pass, and more by a sliding tread.
-      if (along >= 0 && t.pack[k] > 0.5 && t.depth[k] < 0.01 && t.ice[k] < 1) { t.ice[k] = Math.min(1, t.ice[k] + cov * (POLISH.pass + POLISH.slide * slip / len * c)); changed = true; }
+      if (along >= 0 && t.pack[k] > 0.5 && t.depth[k] < 0.01 && t.ice[k] < 1) { t.ice[k] = Math.min(1, t.ice[k] + cov * (POLISH.pass + POLISH.slide * slid)); changed = true; }
       if (changed) f.touch(t);
       if (out > 0) { // Squeezed-out snow lands as a rim just outside the edge of the tyre, on the side it came from.
         const s = side >= 0 ? 1 : -1, far = r - Math.abs(side) + 1.5 * c, px = (i + 0.5) * c - dz * s * far, pz = (j + 0.5) * c + dx * s * far;
         f.at(Math.floor(px / c), Math.floor(pz / c), true); f.put(out, f.p.worked); f.touch(f.T); thrown += out * c * c;
       }
     }
-    this.watch?.({ kind: 'tyre', x0, z0, x1: x, z1: z, width: this.width, pressure, slip, bend, thrown });
+    this.watch?.({ kind: 'tyre', x0, z0, x1: x, z1: z, width: this.width, pressure, slip, bend, sideways, thrown });
   }
-  /** A wheel that spins on the spot polishes what it stands on. */
-  private spin(x: number, z: number, r: number, slip: number) {
+  /** A wheel that spins on the spot digs itself in and polishes what is left under it. */
+  private spin(x: number, z: number, r: number, slip: number, hx: number, hz: number) {
     const f = this.field, c = f.p.cell;
     for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) {
-      if (Math.hypot((i + 0.5) * c - x, (j + 0.5) * c - z) > r || !f.at(i, j, true)) continue; const t = f.T, k = f.K;
+      if (Math.hypot((i + 0.5) * c - x, (j + 0.5) * c - z) > r || !f.at(i, j, true)) continue; const t = f.T, k = f.K; dig(f, i, j, slip, hx, hz);
       if (t.pack[k] > 0.5 && t.depth[k] < 0.01 && t.ice[k] < 1) { t.ice[k] = Math.min(1, t.ice[k] + POLISH.slide * slip); f.touch(t); }
     }
   }
