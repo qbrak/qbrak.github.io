@@ -38,7 +38,7 @@ export interface Column {
 export const column = (): Column => ({ mass: 0, depth: 0, worked: 0, pack: 0, ice: 0, height: 0, density: 0 });
 
 /** Kilograms that crossed the border of the tiles, by cause. `SnowField.balance()` checks them against what lies there. */
-export interface Ledger { /** Virgin snow that a new tile took over. */ adopted: number; fallen: number; melted: number; /** Put down by `deposit` or a tool. */ deposited: number; /** Removed by `take` or a tool. */ taken: number }
+export interface Ledger { /** Virgin snow that a new tile took over. */ adopted: number; fallen: number; melted: number; /** Put down by `deposit` or a tool. */ deposited: number; /** Removed by `take` or a tool. */ taken: number; /** Lay in tiles that `forget` let go. */ forgotten: number }
 
 export class Tile {
   readonly mass: Float64Array; readonly depth: Float32Array; readonly worked: Float32Array; readonly pack: Float64Array; readonly ice: Float32Array;
@@ -58,7 +58,7 @@ const HOT = 30;
 export class SnowField {
   readonly p: SnowParams;
   /** What lies on ground that nothing has touched. */ readonly virgin = { mass: 0, depth: 0, pack: 0, ice: 0 };
-  readonly ledger: Ledger = { adopted: 0, fallen: 0, melted: 0, deposited: 0, taken: 0 };
+  readonly ledger: Ledger = { adopted: 0, fallen: 0, melted: 0, deposited: 0, taken: 0, forgotten: 0 };
   readonly barriers = new Set<Barrier>();
   private map = new Map<number, Tile>(); private last: Tile | null = null; private hot = new Set<Tile>();
   private due = { fall: 0, volume: 0, melt: 0 }; private slide = 0; private flip = 0; private weights: Float32Array; private near: Float32Array; private wide: Float32Array;
@@ -110,7 +110,7 @@ export class SnowField {
   /** Kilograms of snow, loose and packed, in all tiles. */
   liveMass(): number { let s = 0; for (const t of this.map.values()) for (let k = 0; k < t.mass.length; k++) s += t.mass[k] + t.pack[k]; return s * this.p.cell * this.p.cell; }
   /** Kilograms that are unaccounted for: what lies in the tiles against what the ledger says should lie there. Zero but for rounding. */
-  balance(): number { const l = this.ledger; return this.liveMass() - (l.adopted + l.fallen - l.melted + l.deposited - l.taken); }
+  balance(): number { const l = this.ledger; return this.liveMass() - (l.adopted + l.fallen - l.melted + l.deposited - l.taken - l.forgotten); }
   /** Kilograms inside a rectangle of whole cells, virgin ground included. For tests and counters. */
   massIn(x0: number, z0: number, x1: number, z1: number): number {
     const c = this.p.cell, i0 = Math.round(x0 / c), i1 = Math.round(x1 / c), j0 = Math.round(z0 / c), j1 = Math.round(z1 / c), v = this.virgin.mass + this.virgin.pack; let s = 0;
@@ -143,7 +143,14 @@ export class SnowField {
   /** Lay the same snow everywhere, replacing what is there, and forget all tiles. For the start of a scene. */
   reset(depth = 0, density = this.p.fresh, pack = 0, ice = 0) {
     this.map.clear(); this.hot.clear(); this.last = null; this.barriers.clear(); const v = this.virgin; v.depth = depth; v.mass = depth * density; v.pack = pack; v.ice = ice;
-    const l = this.ledger; l.adopted = l.fallen = l.melted = l.deposited = l.taken = 0; this.due.fall = this.due.volume = this.due.melt = 0; this.slide = 0;
+    const l = this.ledger; l.adopted = l.fallen = l.melted = l.deposited = l.taken = l.forgotten = 0; this.due.fall = this.due.volume = this.due.melt = 0; this.slide = 0;
+  }
+
+  /** Let go of every tile further than `beyond` metres from a point. The ground there is virgin snow again: tracks are gone. Returns how many went. */
+  forget(x: number, z: number, beyond: number): number {
+    const side = this.p.tile * this.p.cell, A = this.p.cell ** 2; let n = 0;
+    for (const [key, t] of this.map) { if (Math.hypot(t.x0 + side / 2 - x, t.z0 + side / 2 - z) <= beyond) continue; let m = 0; for (let k = 0; k < t.mass.length; k++) m += t.mass[k] + t.pack[k]; this.ledger.forgotten += m * A; this.map.delete(key); this.hot.delete(t); n++; }
+    if (n) this.last = null; return n;
   }
 
   /** Snow falls: `mass` in kg/m2 on all open ground. 1 cm of fresh snow is about 1 kg/m2. Call as often as you like. */

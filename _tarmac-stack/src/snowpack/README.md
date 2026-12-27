@@ -88,9 +88,12 @@ Less than feared in its imports, more in its ideas. `src/snow/layer.ts` imports 
 ## Moving the game onto it, in steps that each keep the game working
 
 1. Done: the model, its tests and the bench, beside the game. Nothing in the game uses it yet.
-2. Ordinary weather first (`weather-snow.ts`): it is the smallest user. Wheels and boots call `Tyre.roll` and `step`,
-   the surface for tyres comes from `sample` and `footing`, and the drawing reads heights by tile and `worked` as
-   "disturbed", and feeds its 3 cm detail picture from `Trace` events. Snowfall then builds up for real, in kg/m2.
+2. Ordinary weather (`weather-snow.ts`), in two halves.
+   Done: the new model runs under every wheel and boot through `src/snow/weather-field.ts`, snowfall and thaw reach it
+   in kg/m2, and the grip the towing physics feels comes from it. `WeatherSnow.model` hands out the field (heights,
+   `worked` as "disturbed") and `model.watch` the `Trace` events. The old `SnowLayer` still runs beside it, only for the picture.
+   Open: the drawing reads the new model, and then the old layer goes from weather snow. Cars on foot trips
+   (`ROAD.mu` in `main.ts`) still read the old layer too.
 3. The snow jobs: `digger.ts` becomes a `Blade` (the loader's bucket is `room`), the blower is `take` and `deposit`,
    and "cleared" is judged from `sample`.
 4. Delete `layer.ts`, and let the weather speak in kg/m2.
@@ -100,6 +103,6 @@ Less than feared in its imports, more in its ideas. `src/snow/layer.ts` imports 
 - The film a blade leaves is even. The streaks of a worn edge would be drawn from a blade `Trace`, which does not exist yet.
 - Side plates on a blade, and an angled blade that casts snow to one side.
 - Walls of buildings: `barriers` takes fixed lines already, but nothing sets them.
-- Tiles far away are kept for ever. A long drive across the airfield costs about 30 KB a tile.
+- Tiles far away are let go only when the caller asks (`forget`); their tracks are then gone for good.
 - Wind drift, and fresh snow getting denser as it ages.
 - Densities, the pressure curve and friction are estimates.

@@ -7,13 +7,13 @@ import proofs from '../scripts/jobs/proofs.json' with { type: 'json' };
 import { driveJob, planJob } from '../scripts/jobs/solve.ts';
 import { SnowLayer } from '../src/snow/layer.ts';
 import { rolling, WeatherSnow } from '../src/snow/weather-snow.ts';
-import { Tracks } from '../src/snow/tracks.ts';
+import { WeatherField } from '../src/snow/weather-field.ts';
 import { Drive, DRIVEN, ROAD, wrap } from '../src/walk/rides.ts';
 
 /** As slippery as snow from the weather ever gets, everywhere. */
 const WORST: Surface = { id: 'snow', name: 'Snow', mu: 0.2, rolling: 0.018, slide: 0.9 };
 /** The real thing, on 9 cm of snow. */
-const lie = () => { const q = new WeatherSnow(); q.layer = new SnowLayer(-48, -48, 96, 96); q.layer.fill({ powder: 0.09 }); return q; };
+const lie = () => { const q = new WeatherSnow(); q.layer = new SnowLayer(-48, -48, 96, 96); q.layer.fill({ powder: 0.09 }); q.model = new WeatherField(x => x <= 30 || x > 48, 0.09); return q; };
 
 declare const process: { env: Record<string, string | undefined> };
 describe('jobs on a snowy ramp', () => {
@@ -31,8 +31,8 @@ describe('jobs on a snowy ramp', () => {
 });
 describe('grip on the weather\'s snow', () => {
   it('is lower where wheels have been, never as low as bare ice, and dry under a roof', () => {
-    const q = lie(), at = (x: number, z: number) => ({ ...q.surface.at!(x, z) }), t = new Tracks(); q.layer!.shelter((x, z) => x > 30); const fresh = at(0, 0); expect(fresh.mu).toBeCloseTo(0.34, 2); expect(at(35, 0).mu).toBe(0.8); expect(at(500, 0).mu).toBeCloseTo(0.34, 2);
-    for (let n = 0; n < 60; n++) for (let x = -5; x < 5; x += 0.1) t.tread(q.layer!, 1 / 60, [], [{ key: 'w', x: n % 2 ? -x : x, z: 0, wide: 0.3, load: 15000 }]); const worn = at(0, 0); expect(worn.mu).toBeLessThan(fresh.mu - 0.02); expect(worn.mu).toBeGreaterThanOrEqual(0.2);
+    const q = lie(), at = (x: number, z: number) => ({ ...q.surface.at!(x, z) }); q.layer!.shelter((x, z) => x > 30); const fresh = at(0, 0); expect(fresh.mu).toBeCloseTo(0.34, 2); expect(at(35, 0).mu).toBe(0.8); expect(at(500, 0).mu).toBeCloseTo(0.34, 2);
+    for (let n = 0; n < 60; n++) for (let x = -5; x < 5; x += 0.1) q.model!.tread(1 / 60, [], [{ key: 'w', x: n % 2 ? -x : x, z: 0, wide: 0.3, load: 15000 }]); const worn = at(0, 0); expect(worn.mu).toBeLessThan(fresh.mu - 0.02); expect(worn.mu).toBeGreaterThanOrEqual(0.2);
   });
   it('makes a tow longer to stop', async () => {
     const stop = async (s?: Surface) => { const w = await TowWorld.create(), at: Pose = { x: 0, z: 0, yaw: 0 }, t = TUGS.open5, a = w.addAircraft('a', 'b350', at); if (s) w.surface = s; w.setTug(t, tugPoseFor(a.spec, t, at, 0, 1)); for (let i = 0; i < 60; i++) w.step(); w.hook(); a.parkingBrake = false; w.tug.gear = 2; for (let i = 0; i < 7 * 60; i++) { w.tug.throttle = -Math.min(0.9, i / 120); w.advance(1 / 60); } const v = a.speed, x = a.pose.x; expect(w.hooked).toBeTruthy(); w.tug.throttle = 0; w.tug.brake = 0.8; for (let i = 0; i < 600 && a.speed > 0.05; i++) w.advance(1 / 60); w.dispose(); return Math.abs(a.pose.x - x) / v ** 2; };

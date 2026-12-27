@@ -83,5 +83,6 @@ describe('snow model', () => {
     const ms = (performance.now() - t0) / steps; blade.lift(); rest(f); f.flush();
     console.log(`two minutes of everything: ${f.tileCount} tiles, ${f.liveMass().toFixed(0)} kg, worst unaccounted ${worstBalance.toExponential(1)} kg, ${ms.toFixed(2)} ms a step, highest ${highest(f).toFixed(2)} m, worst step ${(worstStep(f) * 1000).toFixed(1)} mm over`);
     expect(worstBalance).toBeLessThan(1e-5); expect(f.check()).toEqual([]); expect(highest(f)).toBeLessThan(3); expect(worstStep(f)).toBeLessThan(0.01);
+    const tiles = f.tileCount; expect(f.forget(10, 10, 6)).toBeGreaterThan(0); expect(f.tileCount).toBeLessThan(tiles); expect(Math.abs(f.balance())).toBeLessThan(1e-5); // Far tiles can be let go without losing count.
   });
 });
