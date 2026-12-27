@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { plowFittings } from '../render/fittings.ts';
 import { PRESS } from '../render/contact.ts';
 import type { Tug } from '../engine/index.ts';
 import { std } from '../render/aircraft-mesh.ts';
@@ -82,6 +83,8 @@ export class LoaderMesh {
     { const g = new Kit(), w = 0.745, y = 3.2; for (const s of [-1, 1]) g.add(glass, pane([V(-1.47, 2.05, s * w), V(-0.09, 1.5, s * w), V(-0.26, y, s * (w - 0.06)), V(-1.47, y, s * (w - 0.06))])); g.add(glass, pane([V(-1.47, 2.18, -w), V(-1.47, 2.18, w), V(-1.47, y, w - 0.06), V(-1.47, y, -w + 0.06)])); const q = new THREE.Group(); g.build(q); q.traverse(o => { o.castShadow = false; o.renderOrder = 2; }); this.root.add(q); }
     this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.15, 14).translate(-1.2, 3.42, 0.4), tag(new THREE.MeshBasicMaterial({ color: '#ff9a1e' }), 'glass')); this.root.add(this.beacon); shade(this.root);
     this.driver = new DriverMesh(); this.driver.root.position.copy(this.seat); this.root.add(this.driver.root); this.dash.root.position.set(this.seat.x + 0.66, this.seat.y + 0.3, 0); this.dash.root.rotation.z = 0.72; this.dash.root.traverse(q => { const m = (q as THREE.Mesh).material as THREE.Material | undefined; if (m) tag(m, 'keep'); }); this.root.add(this.dash.root);
+    // Inside the cab, where no snow lies: not on the floor, the instruments or the wheel either. The mirrors have glass.
+    const cab = plowFittings(-1.5, -0.06, 1.5, 0.74, 3.2, this.seat); cab.userData.moves = true; this.root.add(cab); for (const o of [this.dash.root, this.driver.cockpit.root]) o.traverse(q => { const m = (q as THREE.Mesh).material as THREE.Material | undefined; if (m) m.userData.bare = true; }); { const g = new Kit(); for (const e of [-1, 1]) g.box(STEEL, 0.004, 0.0095, 2.58, 2.97, e * 1.16 - 0.1, e * 1.16 + 0.1); g.build(this.root); }
     t.wheels.forEach((_, i) => { const s = i % 2 ? 1 : -1, g = new THREE.Group(), q = bigWheel(WR, WW, s, true); shade(q); g.add(q); g.position.set(i < 2 ? HB - H : -HB, WR * (1 - PRESS), s * TR); (i < 2 ? this.nose : this.root).add(g); this.wheels.push({ m: g, r: WR }); });
     this.root.traverse(o => { const m = o as THREE.Mesh, own = m.isMesh && OWN.get(m.material as THREE.Material); if (own) m.material = own; });
     for (const o of [this.nose, this.arms, this.blade, this.beacon, ...this.wheels.flatMap(w => [w.m, w.m.children[0]])]) o.userData.moves = true;
