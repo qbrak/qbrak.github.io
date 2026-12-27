@@ -250,9 +250,15 @@ To add a lesson: write a film in `films.ts`, then an entry in `LESSONS`, and tak
 - `shade`: the grid of the shadow picture slides along. Where a surface shades itself, stripes run over it.
 - `swap`: everything solid is drawn in the opposite order. Where that shows, nothing says which surface is in front, and a graphics chip may settle it anew in every frame.
 
-It takes 5 to 6 minutes. Run it before every update, after `npm test`. If something differs, open `looks/index.html`: before, now, and where. Changed on purpose? `npm run looks -- --accept name,name` keeps the new pictures, and still fails for every other scene. `--accept all` takes them all, but more flicker than before is only taken with `--accept-flicker`. `npm run looks -- hangar` runs only scenes with that in their name.
+All of it takes about 10 minutes; `npm run looks -- screen-` alone takes one. Run it before every update, after `npm test`. If something differs, open `looks/index.html`: before, now, and where. Changed on purpose? `npm run looks -- --accept name,name` keeps the new pictures, and still fails for every other scene. `--accept all` takes them all, but more flicker than before is only taken with `--accept-flicker`. `npm run looks -- hangar` runs only scenes with that in their name.
 
-People, the crowd and flying snow are left out, because they are never the same twice. The words and buttons on the screen are not looked at either. It draws with Chrome's software renderer, so a fault that only an Apple chip shows can still slip through; `swap` is there for the most common kind. When a player finds a fault in the picture, add a scene that shows it before fixing it.
+Three kinds of scenes work in their own way:
+
+- `people-`: the crew, passengers and the front desk. Everybody is fetched first and set out a second time, so that they stand the same in every run. All other scenes leave people out.
+- `screen-`: words and buttons, without the world behind them and in the real letters (`test/looks/fonts`, SIL Open Font License). Who says what is up to the dice, so for the picture everybody says the same line. Besides the comparison it fails, whatever was accepted, on writing that is cut off or lies on other writing, and on buttons that are covered or off the screen.
+- `flying-`: snow off the blade and from the sky. No two flakes fall alike, so the share of the picture, the brightness and the place are measured (`test/looks/air.json`). Wide limits: this finds snow that is missing, sooty or somewhere else, not small changes. The other snow scenes leave it out.
+
+It draws with Chrome's software renderer, so a fault that only an Apple chip shows can still slip through; `swap` is there for the most common kind. When a player finds a fault in the picture, add a scene that shows it before fixing it.
 
 ## On the website
 

@@ -26,14 +26,14 @@ export const PUBLIC_SOLIDS = [...LAMP.map(([x, z]) => ({ x, z, l: 0.7, w: 0.7, y
 /** Car parks and the docks' concrete, in the painted picture of the ground. */
 export function publicPavement(fill: (a: number[], colour: string) => void) {
   fill([153.4, -43, 153.4, -88, 88, -88, 88, -114, 199, -114, 199, -89, 153.4, -89], '#84817a'); fill([62, -80, 154, -80, 154, -89, 62, -89], '#7f7c75'); fill([176, -92, 190, -92, 194, -104, 184, -113, 172, -108], '#6c6a66'); fill([140, -62, 151, -60, 150, -76, 137, -78], '#7a776f');
+  // Where it was dug up and mended, each time in another gray.
+  for (const [x, z, l, w, turn, c] of [[196, -115.5, 9, 6, 0.3, '#46474a'], [189, -101, 5, 3.4, -0.1, '#4f4f50'], [170, -115, 14, 3, 0.05, '#aaa69b'], [168, -100, 3.6, 7, 0, '#58585a'], [148.6, -86, 8, 4.5, 0.12, '#4c4d4f'], [128, -92, 11, 5, -0.06, '#a7a297'], [121, -101, 4, 9, 0.02, '#525254'], [109, -84, 12, 3.2, 0, '#5a5a5b'], [143, -57, 4, 7, 0.05, '#505153'], [134.4, -72, 3.4, 6, -0.08, '#aaa59a'], [88, -108, 9, 5, 0.1, '#4b4c4e']] as [number, number, number, number, number, string][]) { const k = Math.cos(turn), n = Math.sin(turn); fill([[-l, -w], [l, -w], [l, w], [-l, w]].flatMap(([u, v]) => [x + (u * k - v * n) / 2, z + (u * n + v * k) / 2]), c); }
   fill([PATH.x0, Z, PATH.x1, Z, PATH.x1, PATH.z0 - 2.5, PATH.x0, PATH.z0 - 2.5], '#c4beae'); fill([APRON.x0, Z, APRON.x1, Z, APRON.x1, APRON.z0, APRON.x0, APRON.z0], '#bfb8a6'); fill([153.4, -42.6, 131.2, -42.6, 131.2, -45.2, 153.4, -45.2], '#c4beae'); fill([153.3, -43, 158, -43, 158, -73.5, 153.3, -73.5], '#8a7f66');
 }
-/** Painted places to park, and grass in the joints of the old asphalt. */
+/** Painted places to park. */
 export function publicLines(strip: (p: P2[], w: number, colour: string) => void) {
-  const Y = '#c9a24a', G = '#66693f'; for (let i = 0; i < 9; i++) { strip([[152.6, -50.5 - i * 3.4], [147, -51.3 - i * 3.4]], 0.09, Y); if (i > 3) strip([[136.8, -46 - i * 3.4], [131.8, -46 - i * 3.4]], 0.09, Y); }
+  const Y = '#c9a24a'; for (let i = 0; i < 9; i++) { strip([[152.6, -50.5 - i * 3.4], [147, -51.3 - i * 3.4]], 0.09, Y); if (i > 3) strip([[136.8, -46 - i * 3.4], [131.8, -46 - i * 3.4]], 0.09, Y); }
   for (const x of [178.2, 158.6, 138.8, 99.1]) { strip([[x, -90.4], [x, -112]], 0.09, Y); for (let i = 0; i < 8; i++) strip([[x - 5.4, -90.4 - i * 3.05], [x + 5.4, -90.4 - i * 3.05]], 0.08, Y); }
-  const joint = (a: P2, b: P2, w: number) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.6), nx = (b[1] - a[1]), nz = a[0] - b[0], l = Math.hypot(nx, nz); const at = (i: number): P2 => { const k = i / n, e = Math.sin(i * 12.9 + a[0]) * 0.13 / l; return [a[0] + (b[0] - a[0]) * k + nx * e, a[1] + (b[1] - a[1]) * k + nz * e]; }; /* In tufts, with gaps between them. */ for (let i = 0; i < n; i++) { const q = Math.abs(Math.sin(i * 5.3 + a[1])); if (q > 0.25) strip([at(i), at(i + 1)], w * (0.25 + 0.5 * q), i % 3 ? G : '#7d7b4c'); } };
-  joint([146, -87.4], [146.1, -79.6], 0.13); joint([146.1, -78.6], [146.6, -66], 0.13); joint([152.8, -79.4], [133, -78.6], 0.1); joint([146.8, -70.4], [152.6, -70], 0.09); joint([133, -87], [129.4, -66.8], 0.12); joint([129, -66.4], [114.4, -66], 0.12); joint([152.9, -73.8], [152.9, -87], 0.14);
   for (const z of [-71, -81.3]) strip([[160, z - 4], [160, z + 4]], 0.22, '#d9a32a');
 }
 

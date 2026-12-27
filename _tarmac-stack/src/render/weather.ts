@@ -85,7 +85,7 @@ export class Weather {
   /** Rain is giving way to open sky under a low sun. It takes its time then, for that is when it is worth looking up. */
   private get clearing() { return this.rolling && this.was.rain > 0 && this.next.cover < 0.7 && this.air.sunAlt > 0 && this.air.sunAlt < 32; }
   private pass() { this.was = this.next; this.rolling = false; this.air.front = 20; this.air.kind = this.then; this.left = this.hold(this.then); }
-  private hold(k: Kind) { return ({ clear: 130, fair: 140, storm: 75, blizzard: 80, dust: 55 } as Partial<Record<Kind, number>>)[k] ?? 100; }
+  private hold(k: Kind) { return ({ clear: 280, fair: 300, storm: 100, blizzard: 130, dust: 80 } as Partial<Record<Kind, number>>)[k] ?? 210; }
   /** Turn the calendar to a season and keep the hour. The weather stays if it can happen then. */
   season(s: Season) { this.air.day = SEASONS[s]; const m = this.month, k = this.air.kind; this.jump((ODDS[k]?.[m] ?? 0) > 0.09 ? k : s === 'winter' ? 'clear' : 'fair'); }
   /** Minutes on the clock until it is dark, or null when it is dark already or still before noon. */
@@ -93,9 +93,11 @@ export class Weather {
   private dark = { day: 0, at: 0 };
   time(hour: number) { this.air.hour = ((hour % 24) + 24) % 24; this.step(0); }
   private get month() { return Math.min(11, Math.floor((this.air.day - 1) / 30.42)); }
+  /** Would it take this weather more than one job to get so cold? Then it does not come by itself. Snow and freezing fog wait for a cold night, a cold morning or winter. */
+  private tooWarm(k: Kind) { const s = SKIES[k]; return s.max !== undefined && Math.min(this.heat({ ...s, max: undefined }), this.air.temp) > s.max + 4; }
   /** What may come after the present weather, by month and hour. */
   pick(roll = Math.random()): Kind {
-    const h = this.air.hour, m = this.month, now = this.then, list = (Object.keys(ODDS) as Kind[]).map(k => { let w = ODDS[k]![m]; if (k === now) w = 0; if (k === 'storm') w *= 0.15 + 1.5 * spell(h, 12, 15, 20, 23.5); if (k === 'fog') w *= h < 10 || h > 22 ? 3 : 0.1; if (now === 'storm' && k === 'fair') w *= 5; if (now === 'snow' && k === 'clear') w *= 2; if (k === 'dust') w *= !EXTRAS.dust || this.air.wet > 0.2 || this.air.snowLand > 0.1 ? 0 : h > 10 && h < 21 ? 1.4 : 0.3; if (k === 'blizzard' && now !== 'snow' && now !== 'overcast') w *= 0.3; return [k, w] as const; });
+    const h = this.air.hour, m = this.month, now = this.then, list = (Object.keys(ODDS) as Kind[]).map(k => { let w = ODDS[k]![m]; if (k === now || this.tooWarm(k)) w = 0; if (k === 'storm') w *= 0.15 + 1.5 * spell(h, 12, 15, 20, 23.5); if (k === 'fog') w *= h < 10 || h > 22 ? 3 : 0.1; if (now === 'storm' && k === 'fair') w *= 5; if (now === 'snow' && k === 'clear') w *= 2; if (k === 'dust') w *= !EXTRAS.dust || this.air.wet > 0.2 || this.air.snowLand > 0.1 ? 0 : h > 10 && h < 21 ? 1.4 : 0.3; if (k === 'blizzard' && now !== 'snow' && now !== 'overcast') w *= 0.3; return [k, w] as const; });
     let r = roll * list.reduce((s, q) => s + q[1], 0); for (const [k, w] of list) { r -= w; if (r <= 0 && w > 0) return k; } return 'fair';
   }
   private heat(s: Sky) { const a = this.air, t = 0.5 - 0.5 * Math.cos((((a.hour - 5) % 24 + 24) % 24 < 11 ? ((a.hour - 5 + 24) % 24) / 11 : 1 - ((a.hour - 16 + 24) % 24) / 13) * Math.PI), c = mix(monthly(LOW, a.day), monthly(HIGH, a.day), t) - s.cool; return s.max === undefined ? c : Math.min(c, s.max); }
@@ -117,7 +119,7 @@ export class Weather {
     // Wind: the month's own, the weather's own, and a gust front that runs ahead of a storm.
     const push = this.rolling && this.then === 'storm' ? 7 * Math.exp(-(((a.front - 2.5) / 2.2) ** 2)) : 0; a.wind = Math.max(0.4, monthly(WIND, a.day) * 0.75 + to('blow') + push); a.gust = Math.max(0, a.wind * (1 + to('gusty') * wander(this.t * 0.55) + to('gusty') * 0.35 * wander(this.t * 1.9 + 9)));
     const fw = aim(w.from + 14 * wander(this.t * 0.05), 0), fn = aim(n.from + 14 * wander(this.t * 0.05), 0), bx = mix(fw.x, fn.x, here), bz = mix(fw.z, fn.z, here), bl = Math.hypot(bx, bz) || 1; a.windX = -bx / bl * a.gust; a.windZ = -bz / bl * a.gust;
-    { const goal = mix(this.heat(w), this.heat(n), here); a.temp += (goal - a.temp) * (dt ? 1 - Math.exp(-dt * 0.12) : 1); }
+    { const goal = mix(this.heat(w), this.heat(n), here); /* Cold air arrives with its cloud. Warming up again takes the sun an hour or two on the clock, so snow leaves slowly. */ a.temp += (goal - a.temp) * (dt ? 1 - Math.exp(-dt * (goal < a.temp ? 0.05 : 0.008)) : 1); }
     // Sun and moon.
     const b = bodies(a.day, a.hour); a.sun = b.sun; a.moon = b.moon; a.sunAlt = b.sun.alt; a.moonLit = b.lit;
     const over = mix(w.cover, n.cover, here), thick = mix(a.dark, a.darkIn, here); /* Three depths make the distance at which nothing is left to see. */ a.veil = 3 / a.sight * mix(w.tall, n.tall, late); { /* The edge of a cloud's shadow takes a second or two to cross the ramp. */ const goal = through(a.sunAlt < -5.5 ? a.moon : a.sun, true); a.through += (goal - a.through) * (dt ? 1 - Math.exp(-dt * 1.3) : 1); }

@@ -1,0 +1,14 @@
+{
+ "flying-off-the-blade": {
+  "share": 0.8,
+  "light": 10.1,
+  "x": 55.1,
+  "y": 61.9
+ },
+ "flying-in-a-blizzard": {
+  "share": 4.8,
+  "light": 13.3,
+  "x": 51.1,
+  "y": 52.3
+ }
+}

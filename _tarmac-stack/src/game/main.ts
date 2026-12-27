@@ -428,7 +428,7 @@ class Game {
   }
   /** The words and buttons while the player drives the snow plow. */
   private plowTick() {
-    const s = this.snow, n = s.strip(); if (n) { this.toast(n, 2.2); this.sound.clunk(0.05); } this.say(s.advice()); this.scene.setGap(null); this.nearest = null; this.scene.free = this.clear(); this.scene.close = null; this.showView(); this.offer(undefined, false);
+    const s = this.snow, n = s.strip(); if (n) { this.toast(n, 2.2); this.sound.clunk(0.05); } s.fromAbove(this.scene.view === 'top'); this.say(s.advice()); this.scene.setGap(null); this.nearest = null; this.scene.free = this.clear(); this.scene.close = null; this.showView(); this.offer(undefined, false);
   }
   /** In the snow blower, between the plow and the tug. */ private blower: BlowerCab | null = null;
   /** The plow has left a wall of snow: open it with the snow blower. */
@@ -581,13 +581,14 @@ class Game {
   }
   /** The hangar door on the way to its place, if it goes in straight. */
   private doorOn(to: Pose): Gate | undefined { const d = this.level.door, f = -Math.sin(to.yaw), post = (e: number) => (d!.x - to.x) * f + e * d!.w / 2; return d && Math.abs(f) > 0.98 && (d.z - to.z) * f > 0 ? { front: (d.z - to.z) * f, left: post(1), right: post(-1) } : undefined; }
+  /** Where the frame stands while words lead the aircraft to its place. */ private aimed = 0;
   /** Ask the coach, show the answer on the steering strip, and settle on words that do not flicker. */
   private steerTip(dt: number) {
     const h = this.world.hooked, on = this.lessons.on || !!this.school.task || !!this.turn /* Nobody has pushed a 737 out of here before. */, grown = !on && this.warns, to = on || grown ? this.berth : null; if (!h || !to) this.coach.reset();
     const t = h && to ? this.coach.advise(h, to, this.level.stack ? 0.8 : Math.max(1, (across(this.level) - h.aircraft.spec.span) / 2), dt, this.doorOn(to)) : null, away = !!h && this.world.tug.throttle * h.end < -0.03;
-    /* A stop from the walkers comes before any hint to push on. */ const halt = !!this.riding && (!!this.walkers.wayOut || this.walkers.walkers.some(m => m.signal === 'stop')); this.tip = t && !halt && !this.call?.out && (t.pull || !away || this.again) ? t : null; if (t?.pull) this.again = true; else if (!away || !t) this.again = false; const e = $('mark'); e.hidden = !this.tip || grown; if (!this.tip) { this.word = ''; return; }
+    /* A stop from the walkers comes before any hint to push on. */ const halt = !!this.riding && (!!this.walkers.wayOut || this.walkers.walkers.some(m => m.signal === 'stop')); this.tip = t && !halt && !this.call?.out && (t.pull || !away || this.again) ? t : null; if (t?.pull) this.again = true; else if (!away || !t) this.again = false; const e = $('mark'), strip = $('steer').clientWidth / 2 - 36, /* Being led to its place by words: the same frame, for the same wheel. */ aim = h && !this.tip && this.world.tug.throttle * (this.school.aim?.drive ?? 0) > -0.03 ? this.school.aim : null; this.school.aim = null; e.hidden = !aim && (!this.tip || grown); if (aim) { this.aimed += (aim.wheel - this.aimed) * 0.6; e.style.transform = `translateX(${-onStrip(this.aimed) * strip}px)`; } else this.aimed = 0; if (!this.tip) { this.word = ''; return; }
     if (grown) { /* After the first pushes the driver steers alone. Only when the bar is well on its way to folding does somebody call out. */ const now = Math.max(Math.abs(h!.limit.angle) / h!.limit.max, Math.abs(h!.tugAngle) / FOLD), rising = now > this.bent + 0.002; this.bent = now; this.word = now > (this.word ? 0.4 : 0.55) && (rising || this.word) && !this.tip.pull ? `The bar is folding. ${say(this.tip.wheel)}.` : ''; return; }
-    const w = this.tip.wheel, span = $('steer').clientWidth / 2 - 36; e.style.transform = `translateX(${-onStrip(w) * span}px)`;
+    e.style.transform = `translateX(${-onStrip(this.tip.wheel) * strip}px)`;
     const word = this.tip.pull ? 'Off line. Pull back with the wheel straight, until this says push.' : this.again ? 'Good. Now push again, with the diamond in the yellow frame.' : 'Push slowly, with the diamond in the yellow frame.'; if (word === this.word) this.wordAge = 0; else if (!this.word || (this.wordAge += dt) > 0.3) { this.word = word; this.wordAge = 0; }
   }
   /** It stopped by its tie-downs, but crooked or to one side: first out again, for `OUT` metres past them, and then back. */ private redo = false;

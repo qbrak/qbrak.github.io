@@ -5,9 +5,13 @@ import type { TowScene } from '../render/scene.ts';
 import type { Weather } from '../render/weather.ts';
 import type { Walk } from '../walk/walk.ts';
 import type { Practice, Tally } from './course.ts';
+import { onStrip } from '../game/coach.ts';
 import { Pilot } from './pilot.ts';
 
 const say = (v: number) => (Math.abs(v) < 0.13 ? 'Steer straight.' : `Steer ${Math.abs(v) < 0.4 ? 'a little ' : Math.abs(v) > 0.75 ? 'hard ' : ''}${v > 0 ? 'left' : 'right'}.`);
+
+/** The same with an aircraft on the bar, by the place on the steering line, so that "a little" is as much as people give when they read it. */
+const sayTow = (v: number) => { const s = Math.abs(onStrip(v)); return `Steer ${s < 0.2 ? 'straight' : `${s < 0.5 ? 'a little ' : s < 0.85 ? '' : 'hard '}${v > 0 ? 'left' : 'right'}`}.`; };
 
 /** What the training needs from the game round it. `S` is a saved place in a job. */
 export interface Campus<S> { readonly scene: TowScene; readonly world: TowWorld; readonly sound: Sound; readonly weather: Weather; readonly level: Level; readonly stats: Tally & object; done: boolean; snapshot(): S; start(id: string, snap?: S): Promise<void>; hold(on: boolean): void; fit(): void }
@@ -45,7 +49,8 @@ export class School<S extends { level: string } = { level: string }> {
   /** The plane has been moved from where the practice began. */ private get away() { const L = this.task!.level, a = this.game.world.aircraft[0].pose, s = L.aircraft[0].pose; return !!L.plan[0] && Math.hypot(a.x - s.x, a.z - s.z) > 1; }
   /** The bar was dropped too soon. */ get again() { return this.task && this.away ? 'Not all in the box yet. Tap Drop pin to hook up again.' : null; }
   /** What to do with the lever and the wheel to bring the aircraft on the bar to `to`, and how far it still is. */
-  lead(a: Aircraft, to: Pose) { const q = new Pilot(this.game.world).advise(to); /* A small correction is not worth another word. */ if (Math.abs(q.wheel - this.told) > 0.12) this.told = q.wheel; const Z = (this.task?.level ?? this.game.level).zone, out = Z.ties ? Math.abs(q.left) : overhang(a.spec, a.pose, Z); return `${q.drive > 0 ? 'Forward' : 'Reverse'}, slowly. ${say(this.told)} ${out < 1 ? Z.ties ? 'Almost there.' : 'Almost in.' : `${Math.round(out)} m to go.`}`; }
+  lead(a: Aircraft, to: Pose) { const q = new Pilot(this.game.world).advise(to); /* A small correction is not worth another word. */ if (Math.abs(onStrip(q.wheel) - onStrip(this.told)) > 0.12) this.told = q.wheel; this.aim = { drive: q.drive, wheel: this.told }; const Z = (this.task?.level ?? this.game.level).zone, out = Z.ties ? Math.abs(q.left) : overhang(a.spec, a.pose, Z); return `${q.drive > 0 ? 'Forward' : 'Reverse'}, slowly. ${sayTow(this.told)} ${out < 1 ? Z.ties ? 'Almost there.' : 'Almost in.' : `${Math.round(out)} m to go.`}`; }
+  /** What `lead` said last, for the yellow frame on the steering line. The game takes it away once it is shown. */ aim: { drive: 1 | -1; wheel: number } | null = null;
   private told = 0; private short = false; /** The instructor: what to do this moment, for the yellow line. Null leaves the line to the game. */
   coach(): string | null {
     const w = this.game.world, p = new Pilot(w); if (!this.task) return null;

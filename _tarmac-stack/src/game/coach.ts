@@ -29,8 +29,8 @@ export class Coach {
   static nose = 1.2; static tug = 2.5; static plane = 2;
   /** How it comes onto its line: within so many wheelbases, or this share of the way that is left, whichever is shorter. */ static soft = 3; static share = 0.3;
   /** Turns no tighter than this many bar lengths, since the tug has to keep up, and comes in at no more than this angle to the line. */ static wide = 2; static cap = 0.8;
-  private pulling = false; private doubt = 0; private from = 0; private due = 0; private smooth = 0; private rest = 0;
-  reset() { this.pulling = false; this.doubt = 0; this.due = 0; this.smooth = this.rest = 0; }
+  private pulling = false; private doubt = 0; private from = 0; /** How far out it said to push again. Going back once more is only worth saying after a try. */ private back = Infinity; private due = 0; private smooth = 0; private rest = 0;
+  reset() { this.pulling = false; this.back = Infinity; this.doubt = 0; this.due = 0; this.smooth = this.rest = 0; }
 
   /** Offsets from the space: `left` of its line, `front` still to go, and heading error, all seen along the nose. */
   static off(a: Pose, to: Pose) { const f = heading(to.yaw), dx = a.x - to.x, dz = a.z - to.z; return { front: dx * f.x + dz * f.z, left: dx * f.z - dz * f.x, turn: wrap(a.yaw - to.yaw) }; }
@@ -75,7 +75,8 @@ export class Coach {
       this.due = 0.5; const miss = Coach.rollout(bar, to, now, gate); /* One bad look is often a wheel that is still on its way. */ this.doubt = miss > room ? this.doubt + 1 : 0;
       // Close to the space there is nothing left to gain by going back, and far from it there is room to come right on the way in. Once back, it has to be well on its line, or with the rig straight and a fair run-up, or the driver is sent to and fro.
       const near = o.front > Math.max(3, a.spec.wheelbase * 0.6) && o.front < FAR, straight = Math.abs(a.steer) < bar.limit.max * 0.35 && Math.abs(bar.tugAngle) < rad(15);
-      if (!this.pulling && this.doubt >= 3 && near) { this.pulling = true; this.from = o.front; } else if (this.pulling && (miss < room * 0.35 || straight && o.front > this.from + BACK)) { this.pulling = false; this.doubt = 0; }
+      if (!this.pulling && this.doubt >= 3 && near && o.front < this.back - 1.5) { this.pulling = true; this.from = o.front; } else if (this.pulling && (miss < room * 0.35 || straight && o.front > this.from + BACK)) { this.pulling = false; this.doubt = 0; this.back = o.front; }
+      /* Still rolling back: the try has not begun yet. */ if (!this.pulling && this.back < Infinity) this.back = Math.max(this.back, o.front);
     }
     /* A faster tug needs to hear it earlier. */ const lead = clamp(Math.abs(bar.tug.forwardSpeed) * 0.5, LEAD, 1); const wheel = this.pulling ? 0 : Coach.wheel(bar, predictPath(bar, bar.tug.steerAngle, bar.end as 1 | -1, lead, lead / 3, true, now).at(-1)!, to, gate); if (this.pulling || Math.abs(onStrip(wheel) - onStrip(this.rest)) > REST) this.rest = wheel; this.smooth += (this.rest - this.smooth) * Math.min(1, dt * 8);
     return { wheel: this.smooth, pull: this.pulling };

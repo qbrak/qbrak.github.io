@@ -11,6 +11,8 @@ import type { Cell, Soup } from './soup.ts';
 type Bounds = { x0: number; x1: number; z0: number; z1: number }; type Ground = (x: number, z: number) => number;
 const TAN = '#d6cab0', TRIM = '#54463a', VENT = '#37332e', PANE = '#2c363c', ROOF = '#e4e5e3', BLUE = '#2d4568', PIPE = '#8d9395';
 /** The south half is the tall one. Eaves above the ground, how much higher the ridges are, and how far the roof reaches out. */ export const LONG = { south: 8.9, north: 6.5, rise: 0.95, over: 0.4 };
+/** Pavement round the tan hangar, and patches in it and in the road, in the painted picture of the ground. */
+export const EAST_LOT = [-182, -72, -240, -72, -240, -153, -236, -172, -184, -162], EAST_PATCHES: [number[], string][] = [[[-190, -128, -199, -127, -200, -138, -191, -139], '#4d4e50'], [[-206, -146, -224, -144, -225, -150, -207, -152], '#aaa69b'], [[-214, -121, -226, -121, -226, -126, -214, -126], '#525254'], [[-66, -156.5, -84, -160, -83.4, -163, -65.4, -159.5], '#454649'], [[-112, -162.6, -126, -165.2, -125.6, -168, -111.6, -165.4], '#a5a196'], [[-60, -140, -72, -139, -72, -134, -61, -134], '#58585a']];
 /** A small flat-roofed room on the west wall of the north half. */ const ANNEX = { x: -125.9, z0: -52, z1: -41.2, h: 3 };
 /** The watered lawn south of the long hangar, and the strip of grass behind it. */ export const LAWNS = [[-131, -109.4, -156, -109.4, -156, -131, -131, -131], [-152.2, -36, -157.8, -36, -157.8, -66, -152.2, -66]];
 
@@ -54,7 +56,10 @@ export const EAST_CARS: Car[] = ([
   [-124.6, -54.6, EAST, 'suv', GREY], [-124.4, -57.9, EAST, 'sedan', RED], [-124.7, -61.2, EAST, 'suv', NAVY], [-124.5, -64.6, EAST, 'sedan', BLACK], [-124.3, -81.2, EAST, 'sedan', WHITE], [-124.6, -84.6, EAST, 'suv', SILVER],
   [-124.2, -92.4, EAST, 'pickup', BLACK], [-124.5, -95.9, EAST, 'suv', GREY], [-124.2, -99.4, EAST, 'pickup', WHITE], [-124.4, -102.9, EAST, 'pickup', SILVER], [-124.3, -111.6, EAST, 'pickup', WHITE], [-124.7, -114.9, EAST, 'suv', '#2b4680'], [-124.6, -118.2, EAST, 'sedan', RED], [-124.5, -125.4, EAST, 'sedan', NAVY], [-124.3, -128.7, EAST, 'suv', WHITE],
   [-94.6, -111.6, 0, 'suv', GREY], [-94.8, -114.9, 0, 'sedan', BLACK], [-94.5, -118.3, 0, 'pickup', NAVY], [-94.7, -121.6, 0, 'suv', WHITE], [-94.8, -124.9, 0, 'sedan', WHITE], [-94.6, -128.3, 0, 'sedan', RED], [-94.7, -131.6, 0, 'suv', BLACK], [-94.6, -135, 0, 'sedan', WHITE],
-  [-101.6, -118.2, EAST, 'suv', BLACK], [-101.8, -121.5, EAST, 'pickup', WHITE], [-101.7, -124.8, EAST, 'sedan', SILVER], [-101.6, -128.2, EAST, 'suv', NAVY], [-134.6, -143.4, 1.5, 'pickup', WHITE], [-138.4, -144.4, 1.45, 'pickup', SILVER]
+  [-101.6, -118.2, EAST, 'suv', BLACK], [-101.8, -121.5, EAST, 'pickup', WHITE], [-101.7, -124.8, EAST, 'sedan', SILVER], [-101.6, -128.2, EAST, 'suv', NAVY], [-134.6, -143.4, 1.5, 'pickup', WHITE], [-138.4, -144.4, 1.45, 'pickup', SILVER],
+  // South of the tan hangar: a row along the edge, one in the middle and one below the airplanes.
+  [-186.6, -123.8, 0, 'pickup', WHITE], [-186.8, -127.2, 0, 'sedan', GREY], [-186.5, -133.9, 0, 'suv', BLACK], [-186.7, -137.2, 0, 'pickup', SILVER], [-186.6, -143.9, 0, 'suv', RED], [-186.8, -150.4, 0, 'sedan', WHITE], [-198.4, -133.6, EAST, 'suv', NAVY], [-198.2, -140.2, EAST, 'pickup', BLACK],
+  [-217.6, -130.6, 0, 'pickup', NAVY], [-217.8, -134, 0, 'suv', WHITE], [-217.5, -140.6, 0, 'sedan', SILVER], [-231.6, -119.4, 0, 'sedan', RED], [-231.8, -122.8, 0, 'suv', GREY], [-231.5, -129.4, 0, 'pickup', WHITE], [-231.7, -132.8, 0, 'suv', BLACK], [-231.6, -142.6, 0, 'sedan', WHITE]
 ] as [number, number, number, Kind, string][]).map(([x, z, yaw, kind, paint]) => ({ x, z, yaw, kind, paint }));
 /** A white fuel tank lying behind the barriers. */ export const DRUM = { x: -104.6, z: -154.9, yaw: 0.18, l: 3, r: 0.72 };
 /** What somebody on foot walks round here, with its length and width on the ground. The cars are in west-ramp.ts with all the others. */

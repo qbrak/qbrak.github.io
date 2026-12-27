@@ -28,3 +28,9 @@ describe('weather', () => {
   it('keeps dust off wet and snowy ground', () => { const w = new Weather(); w.season('summer'); w.time(15); w.jump('fair'); const any = () => Array.from({ length: 401 }, (_, i) => w.pick(i / 400)).includes('dust'); AIR.wet = 0; expect(any()).toBe(true); AIR.wet = 0.6; expect(any()).toBe(false); });
   it('lets mist lie in the valley at sunrise only', () => { const w = new Weather(); w.auto = false; w.season('autumn'); w.jump('clear'); w.time(sunAt(AIR.day, 1, false)); expect(AIR.valley).toBeGreaterThan(0.3); w.time(13); expect(AIR.valley).toBe(0); w.time(sunAt(AIR.day, 1, true)); expect(AIR.valley).toBe(0); });
 });
+
+it('snow does not follow a warm afternoon, and it does not melt away within one short job', () => {
+  const w = new Weather(); w.air.day = 281; w.air.hour = 14; w.jump('fair'); for (let r = 0; r < 1; r += 0.005) expect(['snow', 'flurries', 'blizzard', 'fog']).not.toContain(w.pick(r));
+  w.air.day = 20; w.jump('fair'); expect(Array.from({ length: 200 }, (_, i) => w.pick(i / 200))).toContain('snow');
+  w.air.day = 281; w.air.hour = 9; w.rate = 0.4; w.auto = false; w.jump('snow'); const t0 = w.air.temp; w.bring('fair', 50); for (let i = 0; i < 120 * 5; i++) w.step(0.2); expect(w.air.temp - t0).toBeLessThan(11); expect(w.air.snowRamp).toBeGreaterThan(0.2);
+});

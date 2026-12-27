@@ -1,3 +1,4 @@
+import { SNOW } from '../snow/look.ts';
 import * as THREE from 'three';
 import { AIRCRAFT, collisionParts, fuselageRings, mainGearX, noseX, panels, propX, rad, ringAngle, ringPoint, sectionPoints, stationRings, type AircraftSpec, type Panel, type Ring, type Section } from '../engine/index.ts';
 import { drawEmblem } from './sign.ts';
@@ -47,10 +48,9 @@ export const PARKED: Parked[] = [
   // The visiting jet on the light concrete by the flight school, and the school's own row: six Archers and, at the north end, the Cessna.
   { type: 'c750', paint: 'ink', line: 'west', x: 186, z: 69.5, yaw: 0.02 },
   ...SCHOOL.z.map((z, i): Parked => ({ type: i < 6 ? 'p28a' : 'c172', paint: i < 6 ? 'archer' : 'school', line: 'school', x: SCHOOL.x, z, yaw: [0.02, -0.03, 0.01, 0.03, -0.01, 0.02, -0.02][i] })),
-  { type: 'g58', paint: 'forest', line: 'east', x: -236, z: -64, yaw: 0.03, covers: true },
-  { type: 'v35', paint: 'plum', line: 'east', x: -240, z: -83, yaw: 0.02, shades: true },
-  { type: 'c172', paint: 'sky', line: 'east', x: -244, z: -102, yaw: 0.04 },
-  { type: 'p28a', paint: 'maple', line: 'east', x: -222, z: -44, yaw: 0.03 },
+  // Round the tan hangar in the east, after a satellite picture: a row on its far side, and visitors on the pavement in front of it.
+  { type: 'g58', paint: 'forest', line: 'east', x: -232, z: -53, yaw: 0.03, covers: true }, { type: 'v35', paint: 'plum', line: 'east', x: -232.4, z: -68.5, yaw: 0.02, shades: true }, { type: 'c172', paint: 'sky', line: 'east', x: -232, z: -86, yaw: 0.04 }, { type: 'p28a', paint: 'maple', line: 'east', x: -231.6, z: -101, yaw: -0.02 },
+  { type: 'c172', paint: 'school', line: 'east', x: -172, z: -46, yaw: 0.03 }, { type: 'b350', paint: 'ink', line: 'east', x: -186, z: -33, yaw: -0.03, covers: true }, { type: 'pc12', paint: 'glacier', line: 'east', x: -206, z: -46, yaw: 0.02, covers: true }, { type: 'p28a', paint: 'maple', line: 'east', x: -200, z: -64, yaw: 0.02 }, { type: 'v35', paint: 'plum', line: 'east', x: -172, z: -121, yaw: -0.03, shades: true },
   { type: 'b738', paint: 'dusk', line: 'gates', x: 470, z: 152, yaw: 1.9 }, { type: 'a20n', paint: 'brick', line: 'gates', x: 420, z: 128, yaw: 1.9 },
   { type: 'q400', paint: 'pine', line: 'gates', x: 560, z: 150, yaw: 1.6 }, { type: 'atr72', paint: 'violet', line: 'gates', x: 860, z: 90, yaw: 0.4 },
 ];
@@ -153,6 +153,7 @@ function paintSkins(g: CanvasRenderingContext2D) {
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** Triangles for one mesh: position, normal, place in the picture and tint. */
 export class Kit {
+  /** Half as many facets on everything round, for what is seen from afar. */ coarse = false; private facets(n: number, least: number) { return this.coarse ? Math.max(least, Math.round(n / 2)) : n; }
   pos: number[] = []; nor: number[] = []; uv: number[] = []; col: number[] = []; idx: number[] = []; private c = new THREE.Color(); /** Where the plane being built stands. */ at = new THREE.Matrix4(); private n3 = new THREE.Matrix3(); private v = new THREE.Vector3();
   add(g: THREE.BufferGeometry, color: string, uv?: (i: number) => P2) {
     const base = this.pos.length / 3, p = g.attributes.position, n = g.attributes.normal, v = this.v; this.c.set(color); this.n3.setFromMatrix4(this.at);
@@ -170,18 +171,18 @@ export class Kit {
   }
   /** Turned shape along x: distance forward and radius, front to back. */
   turned(at: THREE.Vector3, p: P2[], color: string, seg = 12, sy = 1, sz = 1, uv?: (t: number, deg: number) => P2) {
-    const rows = p.map(([x, r]) => Array.from({ length: seg + 1 }, (_, i) => { const a = i / seg * Math.PI * 2; return V(at.x + x, at.y + Math.sin(a) * r * sy, at.z + Math.cos(a) * r * sz); })), l = p[0][0] - p[p.length - 1][0]; this.skin(rows, color, uv && ((j, i) => uv((p[0][0] - p[j][0]) / l, Math.asin(Math.sin(i / seg * Math.PI * 2)) * 180 / Math.PI)), true);
+    seg = this.facets(seg, 5); const rows = p.map(([x, r]) => Array.from({ length: seg + 1 }, (_, i) => { const a = i / seg * Math.PI * 2; return V(at.x + x, at.y + Math.sin(a) * r * sy, at.z + Math.cos(a) * r * sz); })), l = p[0][0] - p[p.length - 1][0]; this.skin(rows, color, uv && ((j, i) => uv((p[0][0] - p[j][0]) / l, Math.asin(Math.sin(i / seg * Math.PI * 2)) * 180 / Math.PI)), true);
   }
-  rod(a: THREE.Vector3, b: THREE.Vector3, r: number, color: string, seg = 6, r2 = r) { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r2, r, d.length(), seg, 1, seg < 5); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())).setPosition(a.clone().addScaledVector(d, 0.5))); this.add(g, color); }
+  rod(a: THREE.Vector3, b: THREE.Vector3, r: number, color: string, seg = 6, r2 = r) { seg = this.facets(seg, 3); const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r2, r, d.length(), seg, 1, seg < 5); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())).setPosition(a.clone().addScaledVector(d, 0.5))); this.add(g, color); }
   box(c: THREE.Vector3, w: number, h: number, d: number, color: string, ry = 0) { const g = new THREE.BoxGeometry(w, h, d); g.rotateY(ry); g.translate(c.x, c.y, c.z); this.add(g, color); }
-  disc(c: THREE.Vector3, r: number, color: string, back = false, sy = 1) { const g = new THREE.CircleGeometry(r, 14); g.scale(1, sy, 1); g.rotateY(back ? -Math.PI / 2 : Math.PI / 2); g.translate(c.x, c.y, c.z); this.add(g, color); }
+  disc(c: THREE.Vector3, r: number, color: string, back = false, sy = 1) { const g = new THREE.CircleGeometry(r, this.facets(14, 6)); g.scale(1, sy, 1); g.rotateY(back ? -Math.PI / 2 : Math.PI / 2); g.translate(c.x, c.y, c.z); this.add(g, color); }
 }
 
 export const RED = '#c4231c', RUBBER = '#1a1b1d', METAL = '#b4b9be', LEG = '#d9dcde', DARK = '#0d0f11', ROPE = '#cdbb8f';
 const N = 6, chordAt = (i: number) => (1 - Math.cos((i <= N ? N - i : i - N) / N * Math.PI)) / 2;
 const cut = (p: Panel, t: number): Section => ({ le: { x: mix(p.root.le.x, p.tip.le.x, t), y: mix(p.root.le.y, p.tip.le.y, t), z: mix(p.root.le.z, p.tip.le.z, t) }, chord: mix(p.root.chord, p.tip.chord, t), thick: mix(p.root.thick, p.tip.thick, t), up: p.root.up });
 function surface(k: Kit, p: Panel, color: string, place?: (u: number, t: number) => P2, ts = [0, 0.5, 1]) {
-  const rows = ts.map(t => { const r = sectionPoints(cut(p, t), N).map(q => V(q.x, q.y, q.z)); r.push(r[0].clone()); return r; }), end = rows[rows.length - 1], m = end.reduce((a, q) => a.addScaledVector(q, 1 / end.length), V(0, 0, 0)), out = V(0, p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z).normalize();
+  if (k.coarse && ts.length > 2) ts = [0, 1]; const rows = ts.map(t => { const r = sectionPoints(cut(p, t), N).map(q => V(q.x, q.y, q.z)); r.push(r[0].clone()); return r; }), end = rows[rows.length - 1], m = end.reduce((a, q) => a.addScaledVector(q, 1 / end.length), V(0, 0, 0)), out = V(0, p.tip.le.y - p.root.le.y, p.tip.le.z - p.root.le.z).normalize();
   // A narrower last row rounds the tip.
   rows.push(end.map(q => V(mix(m.x, q.x, 0.86), mix(m.y, q.y, 0.45), mix(m.z, q.z, 0.45)).addScaledVector(out, p.tip.chord * 0.05))); const all = [...ts, 1]; k.skin(rows, color, place && ((j, i) => place(chordAt(i), all[j])), false, true);
 }
@@ -270,7 +271,7 @@ export function dressing(k: Kit, s: AircraftSpec, h: Hull, dress: Dress) {
   if (dress.cones) for (const side of [-1, 1]) { const x = s.wing.rootLeX - 0.4, z = side * (s.span / 2 + 0.9); k.rod(V(x, 0.03, z), V(x, 0.7, z), 0.17, '#e8622a', 9, 0.03); k.rod(V(x, 0.34, z), V(x, 0.48, z), 0.112, '#f1efe9', 9, 0.084); k.box(V(x, 0.02, z), 0.4, 0.04, 0.4, '#e8622a'); }
 }
 function build(k: Kit, s: AircraftSpec, c: Scheme, row: number, dress: Dress) {
-  const h = new Hull(s), L = s.length, y0 = row * ROW + PAD, hh = ROW - 2 * PAD, big = L > 25, seg = 20, flat = panels(s), body = (d: number, deg: number): P2 => [PAD + clamp(d / L) * (BODY - 2 * PAD), y0 + (0.5 - deg / 180) * hh], art = (t: number, deg: number): P2 => [COWL + clamp(t) * SQ, y0 + (0.5 - deg / 180) * hh];
+  const h = new Hull(s), L = s.length, y0 = row * ROW + PAD, hh = ROW - 2 * PAD, big = L > 25, seg = k.coarse ? 10 : 20, flat = panels(s), body = (d: number, deg: number): P2 => [PAD + clamp(d / L) * (BODY - 2 * PAD), y0 + (0.5 - deg / 180) * hh], art = (t: number, deg: number): P2 => [COWL + clamp(t) * SQ, y0 + (0.5 - deg / 180) * hh];
   { // Body, with a small dome on the nose. It starts at the keel so that each side reads the picture from bottom to top.
     const ring = (r: Ring, q = 1, x = 0) => Array.from({ length: seg + 1 }, (_, i) => { const a = (i / seg - 0.25) * Math.PI * 2; const p = ringPoint(r, a); return V(r.x + x, r.y + (p.y - r.y) * q, p.z * q); }), f = h.rings[0], rows = [ring(f, 0.05, f.ry * 0.3), ring(f, 0.7, f.ry * 0.2), ...h.rings.map(r => ring(r))];
     k.skin(rows, '#fff', (j, i) => body(h.nx - rows[j][i].x, 90 - Math.abs(i / seg - 0.5) * 360), true, true);
@@ -306,7 +307,7 @@ function build(k: Kit, s: AircraftSpec, c: Scheme, row: number, dress: Dress) {
 // ---- On the airport ----------------------------------------------------------------------------------------------------------------
 
 /** A stretch of ramp in airport coordinates. */ export interface Area { x0: number; x1: number; z0: number; z1: number }
-interface One { p: Parked; /** Index range in its line's mesh. */ from: number; count: number; /** Where the indices of its shadow start. */ quad: number }
+interface One { p: Parked; /** Index range in its line's mesh. */ from: number; count: number; /** The same with less detail, for when it is far off. */ far: number; less: number; /** Where the indices of its shadow start. */ quad: number }
 const hullOf = (p: P2[]) => { const q = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (r: P2[]) => { const o: P2[] = []; for (const c of r) { while (o.length > 1) { const [a, b] = o.slice(-2); if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) break; o.pop(); } o.push(c); } o.pop(); return o; }; return [...half(q), ...half(q.reverse())]; };
 
 export class ParkedPlanes {
@@ -315,16 +316,20 @@ export class ParkedPlanes {
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!; paintSkins(g); const rows = new Map<string, number>(), kits = new Map<Line, Kit>(), ones = new Map<Line, One[]>();
     list.forEach((p, i) => {
       const s = specOf(p.type), scheme: Scheme = PAINTS[p.paint], key = `${p.type} ${p.paint} ${!!p.shades}`; let row = rows.get(key); if (row === undefined) { row = rows.size + 1; if ((row + 1) * ROW > H) throw new Error('No room for another paint scheme: share one, or make the picture taller.'); rows.set(key, row); paintRow(g, row, s, scheme, new Hull(s), p); }
-      const k = kits.get(p.line) ?? new Kit(), o = ones.get(p.line) ?? []; kits.set(p.line, k); ones.set(p.line, o); const from = k.idx.length; k.at.makeRotationFromEuler(new THREE.Euler(0, p.yaw, pitchOf(p, ground))).setPosition(p.x, ground(p.x, p.z), p.z); if (s.taildragger) { /* Sits on its tail wheel. */ const t = rad(s.taildragger); k.at.multiply(new THREE.Matrix4().makeRotationZ(t).setPosition(Math.sin(t) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(t)), 0)); } build(k, s, scheme, row, p); o.push({ p, from, count: k.idx.length - from, quad: i * SIDES * 3 }); this.sizes.push(Math.max(s.span, s.length) + 2 * s.height + 4);
+      const k = kits.get(p.line) ?? new Kit(), o = ones.get(p.line) ?? []; kits.set(p.line, k); ones.set(p.line, o); const from = k.idx.length; k.at.makeRotationFromEuler(new THREE.Euler(0, p.yaw, pitchOf(p, ground))).setPosition(p.x, ground(p.x, p.z), p.z); if (s.taildragger) { /* Sits on its tail wheel. */ const t = rad(s.taildragger); k.at.multiply(new THREE.Matrix4().makeRotationZ(t).setPosition(Math.sin(t) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(t)), 0)); } build(k, s, scheme, row, p); const far = k.idx.length; k.coarse = true; build(k, s, scheme, row, p); k.coarse = false; o.push({ p, from, count: far - from, far, less: k.idx.length - far, quad: i * SIDES * 3 }); this.sizes.push(Math.max(s.span, s.length) + 2 * s.height + 4);
     });
     const map = new THREE.CanvasTexture(c); map.onUpdate = () => { c.width = c.height = 1; }; /* On the graphics chip now, so the canvas gives its memory back. */ map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.36, metalness: 0.04 }); mat.userData.finish = 'paint'; this.paint = mat;
-    for (const [line, k] of kits) { const q = new THREE.BufferGeometry(), index = new Uint32Array(k.idx); for (const [n, a, m] of [['position', k.pos, 3], ['normal', k.nor, 3], ['uv', k.uv, 2], ['color', k.col, 3]] as const) q.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); q.setIndex(new THREE.BufferAttribute(index.slice(), 1)); q.computeBoundingSphere(); const mesh = new THREE.Mesh(q, mat); mesh.name = `parked ${line}`; this.lines.set(line, { mesh, index, planes: ones.get(line)! }); this.root.add(mesh); }
+    for (const [line, k] of kits) { const q = new THREE.BufferGeometry(), index = new Uint32Array(k.idx); for (const [n, a, m] of [['position', k.pos, 3], ['normal', k.nor, 3], ['uv', k.uv, 2], ['color', k.col, 3]] as const) q.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); /* Room for each plane once, in full: write() fills it. */ q.setIndex(new THREE.BufferAttribute(new Uint32Array(ones.get(line)!.reduce((n, o) => n + o.count, 0)), 1)); q.computeBoundingSphere(); const mesh = new THREE.Mesh(q, mat); mesh.name = `parked ${line}`; this.lines.set(line, { mesh, index, planes: ones.get(line)! }); this.root.add(mesh); }
     // Shadows are a picture on the ground: these planes don't move, and it is drawn again when the sun has.
     this.paper.width = this.paper.height = SHADE * GRID; this.tex = new THREE.CanvasTexture(this.paper); this.tex.flipY = false; const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     list.forEach((_, i) => { for (let k = 0; k < SIDES; k++) { pos.push(0, 0, 0); uv.push(0, 0); if (k > 1) idx.push(i * SIDES, i * SIDES + k, i * SIDES + k - 1); else idx.push(0, 0, 0); } });
-    this.shadeAt = new Uint16Array(idx); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(new THREE.BufferAttribute(this.shadeAt.slice(), 1)); this.shade = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color: '#14213a', map: this.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); (this.shade.material as THREE.Material).onBeforeCompile = m => { Object.assign(m.uniforms, { tCast: { value: this.casts.target.texture }, hard: this.hard }); m.fragmentShader = m.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCast; uniform float hard;')
+    this.shadeAt = new Uint16Array(idx); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(new THREE.BufferAttribute(this.shadeAt.slice(), 1)); this.shade = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color: '#14213a', map: this.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); (this.shade.material as THREE.Material).onBeforeCompile = m => { Object.assign(m.uniforms, { tCast: { value: this.casts.target.texture }, hard: this.hard, tSnow: SNOW.tSnow, snowK: SNOW.snowK, snowR: SNOW.snowR, snowW: SNOW.snowW });
+      // On snow it lies on top. The layer's outer rim runs down to the ground, and so does this.
+      m.vertexShader = m.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D tSnow; uniform vec4 snowK, snowR, snowW;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (snowK.x > .5) { vec2 W = (modelMatrix * vec4(position, 1.)).xz, rim = min(W - snowW.xy, snowW.zw - (W - snowW.xy)); transformed.y += textureLod(tSnow, (W - snowR.xy) * snowR.zw, 0.).r * smoothstep(.2, 5., min(rim.x, rim.y)); }`);
+      m.fragmentShader = m.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCast; uniform float hard;')
       // Soft shade from the sky and the sharp shadow of the sun, one through the other. The edge of a shadow is a few centimetres wide.
-      .replace('#include <map_fragment>', `float lit = 1.; if (hard > .02) { vec2 e = vec2(.45, .45) / ${(SHARP * GRID).toFixed(1)}; lit -= .5 * hard * .5 * (texture2D(tCast, vMapUv + e).r + texture2D(tCast, vMapUv - e).r); } diffuseColor.a *= 1. - (1. - texture2D(map, vMapUv).a * (1. - .43 * hard)) * lit;`); }; this.soft(); this.shade.name = 'parked shadows'; this.shade.renderOrder = -1; this.root.add(this.shade); this.trim(0, list.length);
+      .replace('#include <map_fragment>', `float lit = 1.; if (hard > .02) { vec2 e = vec2(.45, .45) / ${(SHARP * GRID).toFixed(1)}; lit -= .5 * hard * .5 * (texture2D(tCast, vMapUv + e).r + texture2D(tCast, vMapUv - e).r); } diffuseColor.a *= 1. - (1. - texture2D(map, vMapUv).a * (1. - .43 * hard)) * lit;`); }; this.soft(); this.shade.name = 'parked shadows'; this.shade.renderOrder = -1; this.root.add(this.shade); this.trim(0, list.length); this.write();
   }
   /** Lay each plane's shadow on an outline with eight sides that fits it closely. A full square would be mostly empty, and a phone pays for every empty pixel of it. */
   private trim(from: number, to: number, lean = new THREE.Vector2()) {
@@ -360,6 +365,9 @@ export class ParkedPlanes {
     this.tex.needsUpdate = true;
   }
   /** Those that are there now. */ standing: Parked[] = [];
+  /** Far enough from the camera to be drawn with less detail. */ private distant = new Set<Parked>();
+  /** Sort them by how far they are from `x`, `z`: past `reach` metres, with a margin before one changes back. */
+  sort(x: number, z: number, reach: number) { let changed = false; for (const p of this.list) { const was = this.distant.has(p), is = Math.hypot(p.x - x, p.z - z) > (was ? reach - 10 : reach); if (is === was) continue; changed = true; if (is) this.distant.add(p); else this.distant.delete(p); } if (changed) this.write(); }
   /** Drawn by something else for now. Their shadows stay. */ private away = new Set<Parked>();
   /** Leave the drawing of these planes to someone else. */ yield(list: Set<Parked>) { this.away = new Set(list); this.write(); }
   /** Leave out planes that would stand in a job's way. `seed` decides who is visiting. */
@@ -370,13 +378,13 @@ export class ParkedPlanes {
     const shade: number[] = [], here = new Set(this.standing);
     for (const { mesh, index, planes } of this.lines.values()) {
       const at = mesh.geometry.index!, out = at.array as Uint32Array; let n = 0;
-      for (const o of planes) if (here.has(o.p)) { shade.push(...this.shadeAt.subarray(o.quad, o.quad + SIDES * 3)); if (this.away.has(o.p)) continue; out.set(index.subarray(o.from, o.from + o.count), n); n += o.count; }
+      for (const o of planes) if (here.has(o.p)) { shade.push(...this.shadeAt.subarray(o.quad, o.quad + SIDES * 3)); if (this.away.has(o.p)) continue; const [a, l] = this.distant.has(o.p) ? [o.far, o.less] : [o.from, o.count]; out.set(index.subarray(a, a + l), n); n += l; }
       at.needsUpdate = true; mesh.geometry.setDrawRange(0, n); mesh.visible = n > 0;
     }
     const q = this.shade.geometry.index!; (q.array as Uint16Array).set(shade); q.needsUpdate = true; this.shade.geometry.setDrawRange(0, shade.length); this.shade.visible = shade.length > 0;
   }
 }
-/** Pixels across each plane's square in the picture of soft shade, squares in a row, and pixels across a square of the sharp one. */ const SHADE = 100, GRID = 6, FARAWAY = 5000, SHARP = 400, /** Corners of a shadow's outline. */ SIDES = 8, /** How far the soft shade reaches past the plane, in metres. */ SOFT = 2.6;
+/** Pixels across each plane's square in the picture of soft shade, squares in a row, and pixels across a square of the sharp one. */ const SHADE = 100, GRID = 7, FARAWAY = 5000, SHARP = 342, /** Corners of a shadow's outline. */ SIDES = 8, /** How far the soft shade reaches past the plane, in metres. */ SOFT = 2.6;
 /**
  * The shadows that the sun throws from the parked planes, in their true shape: each plane is flattened onto the ground along the sunlight and drawn
  * into its own square of one picture. That is done by the graphics chip, and only when the sun has moved.
