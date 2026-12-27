@@ -1,3 +1,4 @@
+import { caterCab } from '../render/fittings.ts';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Soup } from '../render/soup.ts';
@@ -104,7 +105,7 @@ export class CaterMesh implements Rig {
   readonly root = new THREE.Group(); readonly seat = V(3.0, 1.12, -0.6); readonly eye = V(3.12, 1.86, -0.6); private wheels: Wheels; private hull = new Hull(this.root, 'cater', 0.9); readonly body = this.hull.group; private post: Post; private box = new THREE.Group(); private plate = new THREE.Group(); private slider = new THREE.Group(); private bars: THREE.Mesh[] = []; private legs: THREE.Group[] = []; private shown = 0;
   h = PLATFORM.low; slide = 0; /** Stabilizers, 0 up to 1 down. */ down = 0; /** Trolleys on the platform, by how far along they are: 0 in the box, 1 through the door. */ readonly trolleys: THREE.Mesh[] = [];
   constructor() {
-    const W = 2.4; this.body.add(truckFrame(), truckCab(), truckGlass()); this.post = new Post(this.body, this.seat, V(3.583, 1.308, -0.6), 1.02); this.wheels = new Wheels(this.root, 'cater', 0.27, WHITE, 0.31); for (const o of [this.box, this.plate, this.slider]) o.userData.moves = true;
+    const W = 2.4; this.body.add(truckFrame(), truckCab(), truckGlass()); { const f = caterCab(); f.userData.moves = true; this.body.add(f); } this.post = new Post(this.body, this.seat, V(3.583, 1.308, -0.6), 1.02); this.wheels = new Wheels(this.root, 'cater', 0.27, WHITE, 0.31); for (const o of [this.box, this.plate, this.slider]) o.userData.moves = true;
     this.box.add(truckBox()); { const w = 4.4, h = 1.5, m = new THREE.MeshStandardMaterial({ map: livery(w, h), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); for (const e of [1, -1]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); q.position.set(-0.95, 1.34, e * (W / 2 - 0.0035)); if (e < 0) q.rotation.y = Math.PI; this.box.add(q); } }
     // Platform: hinged at the box, standing up while the box is low.
     const L = PLATFORM.x - PLATFORM.back, p = new Build(); p.box(L / 2, -0.05, 0, L, 0.1, PLATFORM.half * 2, PAINT.steel, 0.02).box(L - 0.02, -0.05, 0, 0.06, 0.13, PLATFORM.half * 2 + 0.01, PAINT.yellow, 0.02); for (const k of [-1, 1]) { for (let i = 0; i <= 3; i++) p.bar(V(0.1 + i * (L - 0.2) / 3, 0, k * 1.1), V(0.1 + i * (L - 0.2) / 3, 1.05, k * 1.1), 0.02, PAINT.yellow); for (const y of [0.5, 1.05]) p.bar(V(0.1, y, k * 1.1), V(L - 0.1, y, k * 1.1), 0.022, PAINT.yellow); } this.plate.add(p.done()); this.plate.position.set(PLATFORM.back, 0.12, 0); this.box.add(this.plate);

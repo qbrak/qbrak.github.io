@@ -4,6 +4,7 @@ import { MAP } from '../render/billings-data.ts';
 import { CARS, PARK_LAMPS } from '../render/car-park.ts';
 import { SIZE } from '../render/cars.ts';
 import { EAST_SOLIDS } from '../render/east-side.ts';
+import { WALL_SOLIDS } from '../render/walls.ts';
 import { TANKER } from '../render/fuel-truck.ts';
 import { BACK, onWalk, STEP, WALK } from '../render/stoop.ts';
 import { PARKED, specOf, type Parked } from '../render/parked-planes.ts';
@@ -53,7 +54,7 @@ export function survey(planes: readonly Aircraft[], tug: { pose: Pose; length: n
   for (const a of planes) plane(a.spec.id, { x: a.pose.x - at.x, z: a.pose.z - at.z, yaw: a.pose.yaw });
   if (tug) out.push(box(tug.pose.x - at.x, tug.pose.z - at.z, tug.length, tug.width, tug.pose.yaw));
   // Fuel trucks, light poles and fences, as `ramp()` in billings.ts puts them up.
-  for (const x of FUEL) out.push(box(x, FUEL_Z, TANKER.l, TANKER.w, Math.PI / 2)); for (const x of CARTS) out.push(box(x, -12.7, 1.4, 3.3)); out.push(box(PYLON.x + 0.3, -15.5, 2.2, 1.2)); for (const c of CARS) out.push(box(c.x, c.z, ...SIZE[c.kind], c.yaw)); for (const [x, z] of PARK_LAMPS) out.push(box(x, z, 0.6, 0.6)); for (const e of [-1, 1]) out.push(box(PYLON.x + e * (PYLON.w / 2 + 0.2), PYLON.z, 0.4, 0.4)); for (const f of [...FOOTPRINTS, ...WEST_SOLIDS, ...EAST_SOLIDS]) out.push(box(f.x, f.z, f.l, f.w, f.yaw));
+  for (const x of FUEL) out.push(box(x, FUEL_Z, TANKER.l, TANKER.w, Math.PI / 2)); for (const x of CARTS) out.push(box(x, -12.7, 1.4, 3.3)); out.push(box(PYLON.x + 0.3, -15.5, 2.2, 1.2)); for (const c of CARS) out.push(box(c.x, c.z, ...SIZE[c.kind], c.yaw)); for (const [x, z] of PARK_LAMPS) out.push(box(x, z, 0.6, 0.6)); for (const e of [-1, 1]) out.push(box(PYLON.x + e * (PYLON.w / 2 + 0.2), PYLON.z, 0.4, 0.4)); for (const f of [...FOOTPRINTS, ...WEST_SOLIDS, ...EAST_SOLIDS, ...WALL_SOLIDS]) out.push(box(f.x, f.z, f.l, f.w, f.yaw));
   for (const [x, z] of [...LAMPS, CORNER.hydrant, ...CORNER.posts]) out.push(box(x, z, 0.8, 0.8)); out.push(box(CORNER.cabinet[0], CORNER.cabinet[1], 1, 2));
   /* The gates for trucks. */ out.push(box(ISLAND.x, ISLAND.z, ISLAND.w, ISLAND.l)); for (const [x, z] of [...BOLLARDS, ...SIDE_BOLLARDS]) out.push(box(x, z, 0.2, 0.2));
   // The fence, the gate's posts, the annex and sign of the line crew's building, and the barriers by the road.

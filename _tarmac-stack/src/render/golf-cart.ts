@@ -4,6 +4,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { arc, clearMesh, pad, slab, underShade, type P2 } from './slab.ts';
 import { Soup, type P3 } from './soup.ts';
 import { finish, tinted } from './gfx/finish.ts';
+import { cartFittings } from './fittings.ts';
 
 /** Where the line crew's golf cart stands: at the metal wall between the shack and the entry, nose west. `l` and `w` are for walking round it. */
 export const CART = { x: -20.3, z: -12.75, l: 2.8, w: 1.25 };
@@ -95,5 +96,5 @@ export function golfCart(apart = false): THREE.Mesh {
 
   const shade: number[] = []; underShade(under, shade, 2.6, 1.1, new THREE.Matrix4().makeTranslation(MIDDLE, 0, 0));
   const m = tinted(new THREE.Mesh(s.geometry(), paint), MADE, apart ? DRIVEN : PARKED), panes = clearMesh([[under, shade], [glass, 0.2]]);
-  for (const q of [m, panes]) q.geometry.translate(-MIDDLE, 0, 0); m.name = 'golf-cart'; m.castShadow = m.receiveShadow = true; m.position.set(CART.x, lay(CART.x, CART.z), CART.z); m.add(panes); for (const w of wheels) m.add(w.m); m.userData.wheels = wheels; return m;
+  for (const q of [m, panes]) q.geometry.translate(-MIDDLE, 0, 0); m.name = 'golf-cart'; m.castShadow = m.receiveShadow = true; m.position.set(CART.x, lay(CART.x, CART.z), CART.z); m.add(panes); if (apart) { const f = cartFittings(); f.position.x = -MIDDLE; m.add(f); } for (const w of wheels) m.add(w.m); m.userData.wheels = wheels; return m;
 }
