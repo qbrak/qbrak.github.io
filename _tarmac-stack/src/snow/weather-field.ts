@@ -27,7 +27,7 @@ export class WeatherField {
       if (!p) { this.feet.set(f.key, { x: f.x, z: f.z, side: 1 }); continue; }
       const dx = f.x - p.x, dz = f.z - p.z, l = Math.hypot(dx, dz); if (l < 0.66) continue; if (l < 2) step(F, f.x - dz / l * 0.11 * p.side, f.z + dx / l * 0.11 * p.side, dx / l, dz / l, undefined, undefined, undefined, this.relay); p.x = f.x; p.z = f.z; p.side = -p.side;
     }
-    for (const q of wheels) { let t = this.tyres.get(q.key); if (!t) this.tyres.set(q.key, t = new Tyre(F, q.wide, this.relay)); t.roll(q.x, q.z, Math.min(PRESSURE.most, Math.max(PRESSURE.least, q.load / (q.wide * PATCH)))); }
+    for (const q of wheels) { let t = this.tyres.get(q.key); if (!t) this.tyres.set(q.key, t = new Tyre(F, q.wide, this.relay)); const yaw = q.yaw; t.roll(q.x, q.z, Math.min(PRESSURE.most, Math.max(PRESSURE.least, q.load / (q.wide * PATCH))), q.slip ?? 0, yaw === undefined ? NaN : Math.cos(yaw), yaw === undefined ? NaN : -Math.sin(yaw)); }
     if (dt > 0) F.settle(dt); if (at && F.tileCount > TILES) F.forget(at.x, at.z, NEAR);
   }
 }

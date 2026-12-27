@@ -92,8 +92,8 @@ Less than feared in its imports, more in its ideas. `src/snow/layer.ts` imports 
    Done: the new model runs under every wheel and boot through `src/snow/weather-field.ts`, snowfall and thaw reach it
    in kg/m2, and the grip the towing physics feels comes from it. `WeatherSnow.model` hands out the field (heights,
    `worked` as "disturbed") and `model.watch` the `Trace` events. The old `SnowLayer` still runs beside it, only for the picture.
-   Open: the drawing reads the new model, and then the old layer goes from weather snow. Cars on foot trips
-   (`ROAD.mu` in `main.ts`) still read the old layer too.
+   Open: the drawing reads the new model, and then the old layer goes from weather snow.
+   Cars that are driven about get their grip from it too, and their sliding wheels smear, dig and polish it.
 3. The snow jobs: `digger.ts` becomes a `Blade` (the loader's bucket is `room`), the blower is `take` and `deposit`,
    and "cleared" is judged from `sample`.
 4. Delete `layer.ts`, and let the weather speak in kg/m2.

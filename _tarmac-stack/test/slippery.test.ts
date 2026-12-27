@@ -8,7 +8,8 @@ import { driveJob, planJob } from '../scripts/jobs/solve.ts';
 import { SnowLayer } from '../src/snow/layer.ts';
 import { rolling, WeatherSnow } from '../src/snow/weather-snow.ts';
 import { WeatherField } from '../src/snow/weather-field.ts';
-import { Drive, DRIVEN, ROAD, wrap } from '../src/walk/rides.ts';
+import { Tracks } from '../src/snow/tracks.ts';
+import { CARTED, clash, Drive, DRIVEN, gap, outline, ROAD, wrap } from '../src/walk/rides.ts';
 
 /** As slippery as snow from the weather ever gets, everywhere. */
 const WORST: Surface = { id: 'snow', name: 'Snow', mu: 0.2, rolling: 0.018, slide: 0.9 };
@@ -45,4 +46,19 @@ describe('driving about on snow', () => {
   it('the Subaru does donuts', () => { const q = run(0.34, 12, () => ({ go: 0.6, turn: 1, brake: false })); expect(q.slid).toBeGreaterThan(1); expect(q.turned).toBeGreaterThan(2 * Math.PI); expect(Math.hypot(q.d.at.x, q.d.at.z)).toBeLessThan(45); });
   it('takes longer to stop, and on dry ground nothing slides', () => { const b = () => ({ go: 0, turn: 0, brake: true }), snow = run(0.34, 20, b, 12), dry = run(null, 20, b, 12); expect(snow.d.at.x).toBeGreaterThan(dry.d.at.x * 2); expect(run(null, 8, () => ({ go: 1, turn: 1, brake: false })).slid).toBe(0); });
   it('catches itself once the wheel is straight', () => { const q = run(0.34, 9, t => ({ go: t < 5 ? 0.6 : 0.2, turn: t < 5 ? 1 : 0, brake: false })); expect(Math.abs(q.d.slide)).toBeLessThan(0.1); });
+
+  // Friction and rolling drag of what can lie there.
+  const LIES = { loose: [0.36, 0.05], packed: [0.31, 0.018], ice: [0.15, 0.014] } as const, on = (k: keyof typeof LIES | 'plowed') => { ROAD.mu = k === 'plowed' ? () => 0.8 : () => LIES[k][0]; ROAD.drag = k === 'plowed' ? null : () => LIES[k][1]; }, off = () => { ROAD.mu = ROAD.drag = null; };
+  const lean = (d: Drive) => Math.atan2(d.slide, Math.abs(d.v)) * 180 / Math.PI, car = (v: number, k = DRIVEN) => { const d = new Drive(k, { x: 0, z: 0, yaw: 0 }); d.v = v; return d; }, go = (d: Drive, secs: number, a: { go?: number; turn?: number; brake?: boolean }, hz = 60, each = () => {}, solid: Parameters<Drive['step']>[2] = [], people: Parameters<Drive['step']>[3] = []) => { for (let i = 0; i < Math.round(secs * hz); i++) { d.step(1 / hz, { go: 0, turn: 0, brake: false, ...a }, solid, people); each(); } return d; };
+  it('brakes longer on loose snow, longer still on packed snow, and longest on ice', () => { const far = (['plowed', 'loose', 'packed', 'ice'] as const).map(k => { on(k); const d = go(car(9), 30, { brake: true }); expect(d.v).toBe(0); return d.at.x; }); off(); for (let i = 1; i < 4; i++) expect(far[i]).toBeGreaterThan(far[i - 1] * 1.15); expect(far[1]).toBeGreaterThan(far[0] * 1.8); expect(far[3]).toBeLessThan(40); });
+  it('spins its wheels with the pedal down, and hardly with a soft foot', () => { on('loose'); const most = (p: number) => { let w = 0; const d = car(0); go(d, 2.5, { go: p }, 60, () => { w = Math.max(w, d.tread[1] - d.v); }); return w; }; expect(most(1)).toBeGreaterThan(3); expect(most(0.35)).toBeLessThan(1); off(); });
+  it('steps out with the tail under power, is caught by steering into it, and stays calm without power', () => { for (const k of ['loose', 'packed'] as const) { on(k); let out = 0; const d = car(7); go(d, 2.2, { go: 0.75, turn: 0.75 }, 60, () => { out = Math.min(out, lean(d)); }); expect(out, k).toBeLessThan(-18); expect(out, k).toBeGreaterThan(-70); go(d, 2.2, { go: 0.3, turn: -0.3 }); expect(Math.abs(lean(d)), k).toBeLessThan(8); expect(d.v, k).toBeGreaterThan(1); const e = car(9); go(e, 2, { turn: 0.5 }, 60, () => expect(Math.abs(lean(e)), k).toBeLessThan(8)); } off(); });
+  it('grips again on plowed pavement', () => { ROAD.mu = x => (x > 14 ? 0.8 : 0.31); const d = car(9); go(d, 1.6, { go: 1, turn: 1 }); expect(Math.abs(d.slide)).toBeGreaterThan(1); go(d, 2.5, { go: 0.2 }); expect(d.at.x).toBeGreaterThan(16); expect(d.slide).toBe(0); expect(d.slid).toBeNull(); off(); });
+  it('drives the same at 30 and at 120 pictures a second', () => { on('packed'); const [a, b] = [30, 120].map(hz => go(car(8), 3, { go: 1, turn: 0.6 }, hz).at); off(); expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.5); expect(Math.abs(wrap(a.yaw - b.yaw))).toBeLessThan(0.1); });
+  it('never slides through a wall or into somebody, and no number goes bad', () => {
+    const wall = { pts: [{ x: 14, z: -30 }, { x: 14, z: 30 }, { x: 15, z: 30 }, { x: 15, z: -30 }], x: 14.5, z: 0, r: 31 }; for (const k of ['loose', 'ice'] as const) for (const kind of [DRIVEN, CARTED]) for (let i = 0; i < 6; i++) { on(k); const d = car(5, kind); go(d, 6, { go: 1, turn: i / 5 - 0.5 }, 60, () => { expect(Number.isFinite(d.at.x + d.at.z + d.at.yaw + d.v + d.slide)).toBe(true); expect(clash(outline(kind, d.at), wall)?.d ?? 0).toBeLessThan(0.05); }, [wall]); }
+    on('packed'); const d = car(9), man = { x: 40, z: 0 }; let near = 99; go(d, 12, { go: 0.8 }, 60, () => { near = Math.min(near, gap(DRIVEN, d.at, man)); }, [], [man]); expect(near).toBeGreaterThan(0.4); expect(Math.abs(d.v)).toBeLessThan(0.1); off();
+  });
+  it('the golf cart spins its rear wheels on ice and stays easy to hold', () => { on('ice'); const d = car(3, CARTED); let w = 0, out = 0; go(d, 4, { go: 1, turn: 0.5 }, 60, () => { w = Math.max(w, d.tread[1] - d.v); out = Math.max(out, Math.abs(lean(d))); }); off(); expect(w).toBeGreaterThan(1); expect(out).toBeLessThan(45); });
+  it('a tread that slides digs the snow up', () => { const lies = (slip: number) => { const q = lie(), t = new Tracks(); for (let x = -3; x < 3; x += 0.1) t.tread(q.layer!, 1 / 60, [], [{ key: 'w', x, z: 0, wide: 0.2, load: 3800, slip, yaw: 0 }]); let left = 0; for (let x = -2; x < 2; x += 0.2) left += q.layer!.depthAt(x, 0); return left; }; expect(lies(0.15)).toBeLessThan(lies(0)); });
 });
