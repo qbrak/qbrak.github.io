@@ -15,7 +15,7 @@ export const SEASONS: Record<Season, number> = { winter: 20, spring: 135, summer
 interface Sky { cover: number; depth: number; base: number; tall: number; rain: number; snow: number; sight: number; smoke: number; dust?: number; /** Wind on top of the month's own, and how much it gusts. */ blow: number; gusty: number; /** Where it comes from, degrees from north. */ from: number; /** Degrees taken off, or a ceiling on the temperature. */ cool: number; max?: number }
 const SKIES: Record<Kind, Sky> = {
   clear: { cover: 0.06, depth: 2, base: 6000, tall: 0, rain: 0, snow: 0, sight: 90000, smoke: 0, blow: -1, gusty: 0.2, from: 245, cool: 0 },
-  fair: { cover: 0.54, depth: 7, base: 1800, tall: 0, rain: 0, snow: 0, sight: 90000, smoke: 0, blow: 0.5, gusty: 0.35, from: 245, cool: 0 },
+  fair: { cover: 0.47, depth: 7, base: 1800, tall: 0, rain: 0, snow: 0, sight: 90000, smoke: 0, blow: 0.5, gusty: 0.35, from: 245, cool: 0 },
   overcast: { cover: 0.92, depth: 15, base: 1300, tall: 0, rain: 0, snow: 0, sight: 45000, smoke: 0, blow: 0, gusty: 0.25, from: 280, cool: 3 },
   rain: { cover: 0.98, depth: 35, base: 900, tall: 1000, rain: 0.42, snow: 0, sight: 9000, smoke: 0, blow: 1, gusty: 0.3, from: 290, cool: 7 },
   storm: { cover: 1, depth: 150, base: 1000, tall: 1200, rain: 1, snow: 0, sight: 4200, smoke: 0, blow: 9, gusty: 0.6, from: 262, cool: 11 },

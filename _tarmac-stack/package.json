@@ -1,6 +1,6 @@
 {
   "name": "tarmac-engine",
-  "version": "1.9.0",
+  "version": "1.13.4",
   "description": "High-fidelity aircraft towing physics: tug, towbar, loose hook, nose gear steering.",
   "type": "module",
   "main": "src/engine/index.ts",
@@ -8,6 +8,7 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs --serve",
     "test": "vitest run",
+    "looks": "node scripts/looks.mjs",
     "site": "npm run build && node scripts/site.mjs",
     "check-site": "node scripts/check-site.mjs",
     "typecheck": "tsc --noEmit"

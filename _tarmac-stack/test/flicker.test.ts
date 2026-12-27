@@ -25,7 +25,11 @@ it.each(Object.keys(AIRCRAFT))('airplane %s and its towbars', async id => {
 }, LONG);
 it('loader, plows, golf cart and snow blowers', async () => {
   const { LoaderMesh, stillPlow } = await import('../src/snow/loader.ts'), { golfCart } = await import('../src/render/golf-cart.ts'), T = await import('../src/blowers/truck-mesh.ts');
-  clean(new LoaderMesh((await alone({ ...TUGS.open8, id: 'loader' })).tug).root, NEAR); for (const o of [true, false]) clean(stillPlow(o), NEAR); clean(golfCart(), NEAR); for (const far of [true, false]) for (const n of [0, 1, 2] as const) clean(painted(T.body(n, far)), far ? FAR : NEAR); clean(painted(T.cutters(false)), NEAR); clean(painted(T.chute()), NEAR);
+  clean(new LoaderMesh((await alone({ ...TUGS.open8, id: 'loader' })).tug).root, NEAR); for (const o of [true, false]) clean(stillPlow(o), NEAR); clean(golfCart(), NEAR); for (const n of [0, 1, 2] as const) clean(painted(T.body(n)), FAR); clean(new (await import('../src/blowers/rig.ts')).BlowerRig(1).root, NEAR); clean(painted(T.cutters()), NEAR); clean(painted(T.chute()), NEAR);
+}, LONG);
+it('belt loader, bag tug, bag carts, catering truck and fuel truck', async () => {
+  const L = await import('../src/load/mesh.ts'), { JetTruck } = await import('../src/fuel/jet-truck.ts'), { TRUCKS } = await import('../src/fuel/trucks.ts'), jet = new JetTruck(TRUCKS['JET A']); clean(jet.root, NEAR); clean(new L.TugRig().root, NEAR); clean(new L.CartMesh(1, []).root, NEAR);
+  for (const h of [1.1, 2.2, 4.5]) { const b = new L.LoaderMesh(), c = new L.CaterMesh(); b.h = h; b.railUp = 1; c.h = Math.max(1.15, h); c.down = 1; for (let i = 0; i < 30; i++) { b.update(0.1, 0, 0); c.update(0.1, 0, 0); } clean(b.root, NEAR); clean(c.root, NEAR); }
 }, LONG);
 it('cockpit, dashboard, tools and the person on foot', async () => {
   const { Cockpit } = await import('../src/render/cockpit.ts'), { Dash } = await import('../src/render/dash.ts'), { Tools } = await import('../src/walk/tools.ts'), { WalkerFigure } = await import('../src/render/walker/figure.ts');
@@ -80,6 +84,16 @@ it('with depth turned round, the lobby stays in front of the airport and glass i
   /* The rooms get the front half, which is now the upper one. */ D.range(r, 0, 0.5); expect(calls.pop()).toEqual([0.5, 1]); D.range(r, 0.5, 1); expect(calls.pop()).toEqual([0, 0.5]); D.range(r, 0, 1); expect(calls.pop()).toEqual([0, 1]);
   const thing = (id: number, z: number, renderOrder = 0) => ({ id, z, renderOrder, groupOrder: 0, material: { id: 1 }, materialVariant: 0 }) as never, near = thing(1, 0.1), far = thing(2, 0.001), last = thing(3, 0.0001, 5);
   expect([last, near, far].sort(sorts.glass)).toEqual([far, near, last]); expect([last, far, near].sort(sorts.solid)).toEqual([near, far, last]);
+});
+/* With the bias turned the wrong way each surface stands in its own shadow, and white paint shows it as stripes that creep about while the tug moves. This runs the very lines of the shader that decide it. */
+it('nothing throws a shadow on itself, on both kinds of chip', async () => {
+  const { finer } = await import('../src/render/gfx/depth.ts'), gl = nothing({ getParameter: () => [0, 0, 0, 0], readPixels() {} }); finer({ capabilities: { reversedDepthBuffer: true }, getContext: () => gl, setOpaqueSort() {}, setTransparentSort() {} } as unknown as THREE.WebGLRenderer);
+  const scene = readFileSync('src/render/scene.ts', 'utf8'), bias = Number(/sun\.shadow\.bias = ([-.\d]+)/.exec(scene)?.[1]), text: string = THREE.ShaderChunk.shadowmap_pars_fragment, from = text.indexOf('float getShadow( sampler2DShadow shadowMap'), pcf = text.slice(from, text.indexOf('SHADOWMAP_TYPE_VSM', from)); expect(from).toBeGreaterThan(0); expect(bias).not.toBe(0);
+  /** The lines that are left for this kind of chip, and what they make of a depth: where it is compared, and whether it is looked up at all. */
+  const run = (turned: boolean, z: number) => { const on: boolean[] = []; let look = true; for (const l of pcf.split('\n').map(q => q.trim())) { if (l === '#ifdef USE_REVERSED_DEPTH_BUFFER') on.push(turned); else if (l === '#else') on.push(!on.pop()); else if (l === '#endif') on.pop(); else if (!on.every(Boolean)) continue; const add = /^shadowCoord\.z ([-+])= shadowBias;/.exec(l), test = /frustumTest = inFrustum && shadowCoord\.z (<=|>=) ([\d.]+)/.exec(l); if (on.every(Boolean) && add) z += add[1] === '+' ? bias : -bias; if (on.every(Boolean) && test) look = test[1] === '<=' ? z <= +test[2] : z >= +test[2]; } return { z, look }; };
+  /* Depth grows away from the sun on a plain chip and towards it on a turned one, and a place is lit if it is no farther than what the sun sees. */
+  for (const depth of [0.2, 0.45, 0.8]) { const plain = run(false, depth), turned = run(true, depth); expect(plain.z).toBeLessThan(depth); expect(turned.z).toBeGreaterThan(depth); expect(plain.look && turned.look).toBe(true); expect(turned.z - depth).toBeCloseTo(depth - plain.z, 9); }
+  /* Beyond the shadow picture the sun shines. */ expect(run(false, 1.2).look).toBe(false); expect(run(true, -0.2).look).toBe(false);
 });
 it('nothing reckons with plain depth behind the back of gfx/depth.ts', () => {
   const raw = /gl_Position\.z\s*[-+*]?=|gl_FragDepth|gl_FragCoord\.z|\.depthRange\(|\.clearDepth\(|THREE\.(Always|Equal|Greater|NotEqual)Depth\b|new THREE\.Camera\(\)|setOpaqueSort|setTransparentSort/, all = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e: { name: string; isDirectory(): boolean }) => (e.isDirectory() ? all(`${dir}/${e.name}`) : e.name.endsWith('.ts') ? [`${dir}/${e.name}`] : []));

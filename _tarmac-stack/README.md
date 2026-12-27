@@ -5,6 +5,7 @@ A physics engine for towing real aircraft with a tug and towbar, and a small gam
     npm install
     npm run dev        # http://localhost:5173
     npm test           # physics, data and level checks
+    npm run looks      # compares pictures of the built game, see "Looking at the picture"
     npm run typecheck
     npm run build      # static site in dist/
 
@@ -240,6 +241,18 @@ films, which are scripts for the real tug and physics and are played live, so th
 While the computer is on, the player's job and weather are put aside, and both come back at log off.
 
 To add a lesson: write a film in `films.ts`, then an entry in `LESSONS`, and take its name off `LATER`. The tests play every film to its end and check that it does what its captions say.
+
+## Looking at the picture
+
+`npm test` checks rules, physics and shapes. It never sees a finished picture, so `npm run build && npm run looks` does: it plays fixed scenes in the built game (`scripts/looks/scenes.mjs`), compares each with the one kept in `test/looks`, and looks for flicker in three ways:
+
+- `creep`: the camera moves by less than a pixel at a time. Edges change once, surfaces that fight change back and forth.
+- `shade`: the grid of the shadow picture slides along. Where a surface shades itself, stripes run over it.
+- `swap`: everything solid is drawn in the opposite order. Where that shows, nothing says which surface is in front, and a graphics chip may settle it anew in every frame.
+
+It takes 5 to 6 minutes. Run it before every update, after `npm test`. If something differs, open `looks/index.html`: before, now, and where. Changed on purpose? `npm run looks -- --accept name,name` keeps the new pictures, and still fails for every other scene. `--accept all` takes them all, but more flicker than before is only taken with `--accept-flicker`. `npm run looks -- hangar` runs only scenes with that in their name.
+
+People, the crowd and flying snow are left out, because they are never the same twice. The words and buttons on the screen are not looked at either. It draws with Chrome's software renderer, so a fault that only an Apple chip shows can still slip through; `swap` is there for the most common kind. When a player finds a fault in the picture, add a scene that shows it before fixing it.
 
 ## On the website
 

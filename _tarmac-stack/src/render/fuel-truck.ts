@@ -6,7 +6,7 @@ import type { P3, Soup } from './soup.ts';
 /** Length and width, for walking round one. */ export const TANKER = { l: 8.9, w: 2.35 };
 /** Middle of the tank's side, its height and how far out it is: where the emblem and the labels go. */ export const TANK = { x: -0.1, y: 1.93, out: 1.075, front: 1.95, back: -2.2, ry: 0.68 };
 
-/** Where the axles are, and the size of the wheels. */ export const AXLE = { front: 3.65, rear: -1.25, r: 0.5 }; const DARK = '#1c1e20', GLASS = '#25313a', BLACK = '#141517', STEEL = '#a7adb0', RED = '#a3231d';
+/** Where the axles are, and the size of the wheels. */ export const AXLE = { front: 3.65, rear: -1.25, r: 0.5 }; /** Colour of its painted windows. */ export const GLASS = '#25313a'; const DARK = '#1c1e20', BLACK = '#141517', STEEL = '#a7adb0', RED = '#a3231d';
 const crease = (g: THREE.BufferGeometry, a = 0.6) => { const q = toCreasedNormals(g, a); if (q !== g) g.dispose(); return q; };
 const lathe = (p: P2[], n: number) => crease(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), n));
 

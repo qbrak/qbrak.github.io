@@ -5,6 +5,7 @@ import type { Sound } from '../game/sound.ts';
 import { stood } from '../render/billings.ts';
 import { Clocks } from '../render/clocks.ts';
 import type { DashReading } from '../render/dash.ts';
+import { Springs, sway } from './springs.ts';
 import { DriverMesh } from '../render/driver.ts';
 import { golfCart, HELM } from '../render/golf-cart.ts';
 import { dress } from '../render/gfx/finish.ts';
@@ -31,7 +32,9 @@ function tugRig(style: TugStyle): Rig {
 }
 function cartRig(): Rig {
   const root = golfCart(true), driver = new DriverMesh(), c = driver.cockpit; c.bare(); driver.root.position.copy(HELM).sub(c.centre); /* His feet are on the floor of the cart. */ c.floor = 0.325 - driver.root.position.y; root.add(driver.root);
-  return { root, wheels: (root.userData.wheels as { m: THREE.Object3D; r: number }[]).map((w, i) => ({ ...w, front: i > 1 })), driver, lamps: { x: 1.36, y: 0.566, z: 0.33, backX: -1.36, backY: 0.55, backZ: 0.47 }, engine: null };
+  // The body is the root's own mesh, so it goes into a group that can lean, and the wheels stay under the root.
+  const wheels = root.userData.wheels as { m: THREE.Object3D; r: number }[], body = new THREE.Group(), shell = new THREE.Mesh(root.geometry, root.material), all = new THREE.Group(); shell.castShadow = shell.receiveShadow = true; all.name = root.name; body.add(shell); for (const o of [...root.children]) (wheels.some(w => w.m === o) ? all : body).add(o); all.add(body);
+  return { root: all, body, wheels: wheels.map((w, i) => ({ ...w, front: i > 1 })), driver, lamps: { x: 1.36, y: 0.566, z: 0.33, backX: -1.36, backY: 0.55, backZ: 0.47 }, engine: null };
 }
 /** An old flat four with an uneven beat. The numbers are estimates. */ const BOXER: EngineSound = { cylinders: 4, idle: 760, governed: 3600, sag: 0.08, up: 0.16, down: 0.4, lump: 0.5, hunt: 0.01, pipe: [82, 195], loud: 0.75 };
 function wagonRig(): Rig {
@@ -40,13 +43,6 @@ function wagonRig(): Rig {
   const body = new THREE.Group(); for (const o of [...root.children]) if (o.name !== 'wagon shade' && !wheels.some(w => w.m === o)) body.add(o); root.add(body);
   return { root, wheels, driver, body, dash, lamps: { x: WAGON.l / 2 - 0.1, y: 0.78, z: 0.58, backX: 0.07 - WAGON.l / 2, backY: 0.975, backZ: 0.75 }, engine: BOXER, gears: [0, 5, 10, 16.8] };
 }
-/** A soft body on four springs: it leans out of the bend, squats when it pulls away and dips when it brakes, and swings once or so afterwards. */
-export class Springs {
-  /** Right side down, and nose up, radians. */ roll = 0; pitch = 0; private dr = 0; private dp = 0; private pull = 0;
-  /** `bend` is how hard it goes round to the left and `push` how hard it gathers speed, m/s². */
-  step(dt: number, bend: number, push: number) { const n = Math.max(1, Math.ceil(dt / 0.01)), h = dt / n, f = 9, lim = (v: number, m: number) => clamp(v, -m, m); for (let i = 0; i < n; i++) { /* A knock is no pull: it goes through a little at a time. */ this.pull += (lim(push, 9) - this.pull) * Math.min(1, h * 14); this.dr += (f * f * (0.0105 * lim(bend, 8) - this.roll) - 2 * 0.42 * f * this.dr) * h; this.dp += (f * f * (0.0042 * this.pull - this.pitch) - 2 * 0.42 * f * this.dp) * h; this.roll += this.dr * h; this.pitch += this.dp * h; } }
-}
-/** Lean a body about a point just above the axles. */ const sway = (o: THREE.Object3D, roll: number, pitch: number) => { o.rotation.set(roll, 0, pitch); o.position.set(0, -0.38, 0).applyEuler(o.rotation).y += 0.38; o.updateMatrix(); o.updateMatrixWorld(); };
 const rigOf = (r: Ride): Rig => (r.style ? tugRig(r.style) : r.id === 'wagon' ? wagonRig() : cartRig());
 /** How far up its range the engine is at this speed, 0 to 1. */ const pull = (g: Rig, v: number, top: number) => { if (!g.gears) return 0.72 * v / top; const i = Math.max(1, g.gears.findIndex(q => v < q)), a = g.gears[i - 1], b = g.gears[i]; return (i > 1 ? 0.24 : 0) + (i > 1 ? 0.26 : 0.5) * (v - a) / (b - a); };
 

@@ -96,10 +96,10 @@ export function hitchPin(radius: number) {
 /** A steel eye lying flat, `inner` and `outer` across its radius and `half` as thick as it is high. A worn eye has a bigger hole, not a bigger outside. */
 export const eyeShape = (inner: number, outer: number, half: number) => { const w = (outer - inner) / 2; return new THREE.TorusGeometry((inner + outer) / 2, w, 16, 64).scale(1, 1, half / w).rotateX(Math.PI / 2); };
 /** Road wheel lying across z: rounded tyre with tread blocks, black steel rim and hub. `out` is the side the hub faces. */
-export function roadWheel(r: number, w: number, out: number, face: THREE.Material = BLACK) {
+export function roadWheel(r: number, w: number, out: number, face: THREE.Material = BLACK, /** Rows of tread blocks: a plainer tyre has two, for what is seen from further off. */ rows: 2 | 3 = 3) {
   const g = new THREE.Group(), k = new Kit(), h = w / 2, rim = r * 0.6, turn = (pts: [number, number][], seg: number) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), seg).rotateX(out * Math.PI / 2);
-  k.add(TYRE, turn([[rim, -h * 0.8], [rim * 1.12, -h * 0.96], [r * 0.86, -h], [r * 0.955, -h * 0.84], [r * 0.975, -h * 0.6], [r * 0.975, h * 0.6], [r * 0.955, h * 0.84], [r * 0.86, h], [rim * 1.12, h * 0.96], [rim, h * 0.8]], 40));
-  const n = 30; for (let i = 0; i < n; i++) for (const [z, d, o] of [[-0.62, 0.42, 0], [0, 0.5, 0.5], [0.62, 0.42, 0]]) { const a = (i + o) / n * Math.PI * 2; k.add(TYRE, new THREE.BoxGeometry(r * 0.05, r * 2 * Math.PI / n * 0.72, d * w * 0.9).translate(r * 0.975, 0, z * h).rotateZ(a)); }
+  k.add(TYRE, turn([[rim, -h * 0.8], [rim * 1.12, -h * 0.96], [r * 0.86, -h], [r * 0.955, -h * 0.84], [r * 0.975, -h * 0.6], [r * 0.975, h * 0.6], [r * 0.955, h * 0.84], [r * 0.86, h], [rim * 1.12, h * 0.96], [rim, h * 0.8]], rows > 2 ? 40 : 30));
+  const n = rows > 2 ? 30 : 18; for (let i = 0; i < n; i++) for (const [z, d, o] of rows > 2 ? [[-0.62, 0.42, 0], [0, 0.5, 0.5], [0.62, 0.42, 0]] : [[-0.45, 0.8, 0], [0.45, 0.8, 0.5]]) { const a = (i + o) / n * Math.PI * 2; k.add(TYRE, new THREE.BoxGeometry(r * 0.05, r * 2 * Math.PI / n * 0.72, d * w * 0.9).translate(r * 0.975, 0, z * h).rotateZ(a)); }
   k.add(face, turn([[rim * 1.02, h * 0.82], [rim * 0.93, h * 0.86], [rim * 0.88, h * 0.35], [rim * 0.62, h * 0.2], [rim * 0.5, h * 0.5], [rim * 0.28, h * 0.52], [rim * 0.25, h * 0.85], [0.001, h * 0.88]], 32)); k.add(face, new THREE.CylinderGeometry(rim, rim, w * 0.7, 24).rotateX(Math.PI / 2).translate(0, 0, -out * h * 0.2));
   for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, x = Math.cos(a) * rim * 0.4, y = Math.sin(a) * rim * 0.4; k.rod(STEEL, r * 0.03, V(x, y, out * h * 0.45), V(x, y, out * h * 0.62), 6); }
   k.build(g); return g;

@@ -8,8 +8,8 @@ export const LOADER: TugSpec = {
   maxForce: 118000, power: 170000, maxSpeed: 11.5, brakeForce: 140000, maxSteer: 38, pedals: { press: 1.6, lift: 4, brake: 4, against: 0.35, rolls: 0.3, pickUp: 1.7 }, pintle: 0.05, ringBore: 0.064, hitchHeight: 0.6,
 };
 /** The box blade: a wall of steel with side plates that reach ahead and keep the snow in. */
-export const BLADE = { /** 23 feet, measured from a photo of the real one. */ wide: 7, tall: 1.42, /** Metres from the middle of the machine to the wall, with the machine straight. */ reach: 3.3, /** Length of the side plates. */ plate: 1.05, /** Height of the edge while driving about. */ carry: 0.42 };
-/** Newtons that snow can hold against the blade, at most. Beyond that it gives way and rolls off to the sides, so a full blade slows the plow but never stops it in an old pile. */ const MOST = 40000;
+export const BLADE = { /** 23 feet, measured from a photo of the real one. */ wide: 7, tall: 1.42, /** Metres from the middle of the machine to the wall, with the machine straight. */ reach: 3.3, /** Length of the side plates. */ plate: 1.05, /** Height of the edge while driving about. */ carry: 0.62 };
+/** Newtons that snow can hold against the blade, at most. Beyond that it gives way and rolls off to the sides, so a full blade slows the plow but never stops it in an old pile. */ const MOST = 32000;
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
 
 /** Joins a `SnowLayer` to a `TowWorld`: every tyre finds its own grip and presses its own rut. */
@@ -79,8 +79,14 @@ export class Digger {
   /** Is it low enough to move snow? */ get working() { return this.lift < 0.12; }
   /** Turn the front half's boxes with the steering. */
   private swing() { const a = this.ramp.world.tug.steerAngle, h = LOADER.hinge!, c = Math.cos(a), n = Math.sin(a), q = { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }; for (const p of this.parts) { const x = p.x - h; p.c.setTranslationWrtParent({ x: h + x * c + p.z * n, y: p.y + (p.x > 2 ? this.lift : 0), z: -x * n + p.z * c }); p.c.setRotationWrtParent(q); } }
+  /** The ground of the job. The plow is held back a few metres outside it, so that nobody backs it into a car park. */ fence: { x: number; z: number; w: number; d: number } | null = null; /** Which way it is out, 1 or -1 along x and z, or 0. */ readonly far = { x: 0, z: 0 };
+  private hold() {
+    const A = this.fence, b = this.ramp.world.tug.body, f = this.far; if (!A) return; const x = b.pos.x - A.x, z = b.pos.z - A.z; f.x = Math.abs(x) > A.w / 2 + 5 ? Math.sign(x) : 0; f.z = Math.abs(z) > A.d / 2 + 5 ? Math.sign(z) : 0; if (!f.x && !f.z) return;
+    const v = b.vel, k = 0.12 * b.mass, u = f.x && v.x * f.x > 0 ? -v.x * k : 0, w = f.z && v.z * f.z > 0 ? -v.z * k : 0; if (u || w) b.impulse({ x: u, y: 0, z: w }, b.com);
+  }
   /** Snow leaning on the blade, felt by the machine in every physics step. */
   private push(dt: number) {
+    this.hold();
     const F = this.drag.force, t = this.ramp.world.tug, b = t.body, v = t.forwardSpeed; if (F < 1 || Math.abs(v) < 1e-4) return; const yaw = b.yaw + t.steerAngle, f = Math.min(F, Math.abs(v) * b.mass / dt * 0.5) * -Math.sign(v); b.impulse({ x: Math.cos(yaw) * f * dt, y: 0, z: -Math.sin(yaw) * f * dt }, { x: b.com.x, y: b.com.y, z: b.com.z }); if (v > 0.05) b.yawImpulse(clamp(this.drag.turn, -F, F) * 0.35 * dt);
   }
   /** Once a frame, before the ramp's own `step`. */

@@ -204,7 +204,7 @@ export class Airfield {
     const k = DUSK.value = AIR.lamps; this.night.visible = k > 0.01; this.glow.value = k; this.wall.emissiveIntensity = k; if (this.summer) this.summer.visible = AIR.season === 'summer'; this.rooms.look(k > 0.5); this.load.value = AIR.snowLand; DEEP.value = Math.min(1, Math.max(0, (AIR.snowLand - 0.4) / 0.5)); for (const m of this.heaps) m.visible = DEEP.value > 0.02; this.slush.value = AIR.snowRamp * 0.8; season(); this.prairie.season(AIR.green, AIR.leaf, AIR.snowLand);
     if (now || !this.thrift || (this.beat = !this.beat)) this.dome.paint(now); const t = this.dome.reflect(dt, now); if (t) { this.scene.environment = t; this.above.draw(this.renderer); }
     this.shadeK.value = Math.min(1, Math.max(0, (AIR.sunAlt - 2) / 6)) * AIR.through; if (this.shadeK.value > 0.02 && (now || this.shadeAt.angleTo(SUN) > 0.025) && AIR.flash < 0.2) this.shadows();
-    this.parked.thrift = this.thrift; this.parked.look(SUN, this.shadeK.value, Math.min(1, Math.max(0, (AIR.sunAlt + 8) / 12)), now);
+    this.parked.thrift = this.thrift; this.parked.look(this.renderer, SUN, this.shadeK.value, Math.min(1, Math.max(0, (AIR.sunAlt + 8) / 12)), now);
   }
   /**
    * The jobs are worked out and drawn on a flat ground, and that is the plane of the ramp. So it is the airport and its sky that lean, by the ramp's slope, and the camera with them:
@@ -226,7 +226,7 @@ export class Airfield {
 
   private land(tex: THREE.Texture) {
     // Once the picture is on the graphics chip, the canvas gives back its 16 MB. Painting sets its size again.
-    this.pic.onUpdate = () => { this.paper.width = this.paper.height = 1; }; this.pic.colorSpace = THREE.SRGBColorSpace; this.pic.flipY = false; this.pic.anisotropy = 4; this.picture(); this.shadePic.flipY = false; this.shadePic.generateMipmaps = false; this.shadePic.minFilter = THREE.LinearFilter; this.shadows();
+    this.pic.onUpdate = () => { this.paper.width = this.paper.height = 1; }; this.pic.colorSpace = THREE.SRGBColorSpace; this.pic.flipY = false; this.pic.anisotropy = 2; this.picture(); this.shadePic.flipY = false; this.shadePic.generateMipmaps = false; this.shadePic.minFilter = THREE.LinearFilter; this.shadows();
     const uvAt = (a: number, r: number) => [a, Math.log(r / COLOUR.r0) / Math.log(COLOUR.r1 / COLOUR.r0)];
     const mesh = (g: typeof NEAR, h: Int16Array, y: (v: number, x: number, z: number, r: number) => number, fill?: number[]) => {
       const pos: number[] = [], uv: number[] = [], idx: number[] = [], w = g.az + 1, rings = fill ?? Array.from({ length: g.rings }, (_, i) => ring(g, i));

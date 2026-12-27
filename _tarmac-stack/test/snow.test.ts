@@ -109,4 +109,10 @@ describe('boots and snow from the weather', () => {
     const { s, w, d } = await plow({ powder: 0.22 }, 9), e = d.here; let m3 = 0; for (let u = 0.1; u < 4; u += CELL) for (let q = -3.4; q < 3.5; q += CELL) { const k = s.index(e.x + u, e.z + q); if (s.heap[k] > 0.02) m3 += (s.powder[k] + s.heap[k]) * CELL * CELL; }
     expect(m3).toBeGreaterThan(12); for (const q of [-2.6, 0, 2.6]) expect(s.depthAt(e.x + 0.45, e.z + q)).toBeGreaterThan(1.2); expect(w.tug.forwardSpeed).toBeGreaterThan(1.8);
   });
+  it('starts again with a full blade, in third gear too', async () => {
+    const { w, d, run } = await plow({ powder: 0.28 }, 12); run(4, 0); w.tug.gear = 3; const x = w.tug.body.pos.x; run(6, 1); expect(d.full).toBeGreaterThan(0.85); expect(w.tug.body.pos.x - x).toBeGreaterThan(1.5);
+  });
+  it('is held back a few metres outside the ground of the job, and drives in again', async () => {
+    const { w, d, run } = await plow({ powder: 0.05 }, 0); d.down = false; d.fence = { x: 0, z: 0, w: 50, d: 40 }; w.tug.gear = 3; run(12, -1); expect(w.tug.body.pos.x).toBeGreaterThan(-33); expect(d.far.x).toBe(-1); run(6, 1); expect(w.tug.body.pos.x).toBeGreaterThan(-28); expect(d.far.x).toBe(0);
+  });
 });

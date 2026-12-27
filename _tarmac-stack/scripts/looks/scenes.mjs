@@ -1,0 +1,27 @@
+/* The fixed scenes. Each runs in the game's page, with `looks` from page.js. Add one here, run `npm run looks -- --accept <name>`, and look at the picture.
+   A name says what a player would call it. `screen` is phone (upright), side (a phone held sideways) or desk. */
+export const SCENES = [
+  { name: 'first-screen', screen: 'phone', set: async () => { looks.reset(); looks.run(20); } },
+  { name: 'hookup-over-the-rings', screen: 'phone', set: () => looks.job('shift-g36') },
+  { name: 'hookup-white-tug-in-the-sun', screen: 'phone', set: () => looks.job('shift-g36', { tug: 'white', sky: { kind: 'clear', hour: 10 }, put: s => { const t = s.world.tug.pose; t.x += Math.cos(t.yaw) * 0.8; t.z -= Math.sin(t.yaw) * 0.8; } }) },
+  { name: 'hookup-from-the-seat', screen: 'phone', set: () => looks.job('shift-g36', { view: 'pov' }) },
+  { name: 'tow-from-the-seat', screen: 'phone', set: () => looks.job('shift-c208', { view: 'pov', hooked: true }) },
+  { name: 'tow-from-behind-green-tug', screen: 'phone', set: () => looks.job('shift-c208', { hooked: true, tug: 'green' }) },
+  { name: 'tow-from-above', screen: 'phone', set: () => looks.job('shift-c208', { hooked: true, view: 'top' }) },
+  { name: 'into-the-hangar-from-the-seat', screen: 'phone', set: () => looks.hall('pov') },
+  { name: 'into-the-hangar-from-behind', screen: 'side', set: () => looks.hall('chase') },
+  { name: 'hangar-from-above', screen: 'side', set: () => looks.hall('top') },
+  { name: 'jet-tow-sideways-phone', screen: 'side', set: () => looks.job('jets', { hooked: true }) },
+  { name: 'plow-first-snow', screen: 'side', set: () => looks.job('snow-first') },
+  { name: 'plow-after-a-long-push', screen: 'side', set: async () => { await looks.job('snow-first'); await looks.pushOn(); } },
+  { name: 'plow-blizzard', screen: 'side', set: async () => { await looks.job('snow-storm'); looks.push(80); } },
+  { name: 'tow-in-the-hangar-door-desk', screen: 'desk', set: () => looks.hall('chase') },
+  { name: 'ramp-by-day', screen: 'desk', set: async () => { await looks.job('shift-c208', { hooked: true }); looks.look([-14, 4, 22], [4, 1.5, -10]); } },
+  { name: 'ramp-at-night', screen: 'desk', set: async () => { await looks.job('shift-c208', { hooked: true, sky: { hour: 21.5 } }); looks.look([-14, 4, 22], [4, 1.5, -10]); } },
+  { name: 'ramp-in-the-rain', screen: 'desk', set: async () => { await looks.job('shift-c208', { hooked: true, sky: { kind: 'rain', hour: 14 } }); looks.look([-14, 4, 22], [4, 1.5, -10]); } },
+  { name: 'ramp-at-sunset', screen: 'phone', set: () => looks.job('shift-c208', { hooked: true, sky: { hour: 18.4 } }) },
+  { name: 'on-foot-by-the-shack', screen: 'phone', set: () => looks.foot({ x: 13, z: 1 }, Math.PI / 2) },
+  { name: 'on-foot-at-the-lobby-door', screen: 'phone', set: () => looks.foot({ x: -6.5, z: 3 }, Math.PI / 2 + 0.2) },
+  { name: 'in-the-lobby', screen: 'phone', set: () => looks.foot({ x: -9, z: -18 }, Math.PI / 2) },
+  { name: 'turnaround-737', screen: 'side', set: () => looks.job('turnaround') },
+];

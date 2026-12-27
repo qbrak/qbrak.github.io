@@ -1,0 +1,117 @@
+{
+ "first-screen": {
+  "creep": 0,
+  "shade": 0,
+  "swap": 2
+ },
+ "hookup-over-the-rings": {
+  "creep": 0,
+  "shade": 115,
+  "swap": 0
+ },
+ "hookup-white-tug-in-the-sun": {
+  "creep": 0,
+  "shade": 206,
+  "swap": 0
+ },
+ "hookup-from-the-seat": {
+  "creep": 0,
+  "shade": 212,
+  "swap": 0
+ },
+ "tow-from-the-seat": {
+  "creep": 3,
+  "shade": 29,
+  "swap": 0
+ },
+ "tow-from-behind-green-tug": {
+  "creep": 1,
+  "shade": 128,
+  "swap": 0
+ },
+ "tow-from-above": {
+  "creep": 69,
+  "shade": 77,
+  "swap": 0
+ },
+ "into-the-hangar-from-the-seat": {
+  "creep": 1,
+  "shade": 0,
+  "swap": 0
+ },
+ "into-the-hangar-from-behind": {
+  "creep": 14,
+  "shade": 56,
+  "swap": 0
+ },
+ "hangar-from-above": {
+  "creep": 47,
+  "shade": 115,
+  "swap": 0
+ },
+ "jet-tow-sideways-phone": {
+  "creep": 10,
+  "shade": 2,
+  "swap": 0
+ },
+ "plow-first-snow": {
+  "creep": 6,
+  "shade": 0,
+  "swap": 0
+ },
+ "plow-after-a-long-push": {
+  "creep": 41,
+  "shade": 0,
+  "swap": 0
+ },
+ "plow-blizzard": {
+  "creep": 9,
+  "shade": 0,
+  "swap": 0
+ },
+ "tow-in-the-hangar-door-desk": {
+  "creep": 9,
+  "shade": 0,
+  "swap": 0
+ },
+ "ramp-by-day": {
+  "creep": 2,
+  "shade": 0,
+  "swap": 43
+ },
+ "ramp-at-night": {
+  "creep": 0,
+  "shade": 0,
+  "swap": 0
+ },
+ "ramp-in-the-rain": {
+  "creep": 3,
+  "shade": 0,
+  "swap": 0
+ },
+ "ramp-at-sunset": {
+  "creep": 0,
+  "shade": 0,
+  "swap": 0
+ },
+ "on-foot-by-the-shack": {
+  "creep": 7,
+  "shade": 1,
+  "swap": 0
+ },
+ "on-foot-at-the-lobby-door": {
+  "creep": 0,
+  "shade": 0,
+  "swap": 0
+ },
+ "in-the-lobby": {
+  "creep": 2,
+  "shade": 0,
+  "swap": 0
+ },
+ "turnaround-737": {
+  "creep": 52,
+  "shade": 0,
+  "swap": 0
+ }
+}

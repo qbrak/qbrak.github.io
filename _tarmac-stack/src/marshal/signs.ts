@@ -11,7 +11,7 @@ const ALL: How[] = [
   ['left', 'Turn', 'One thumb out to that side, the other up and down', 'Finger to that side, up and down', 'Hold A or D'],
   ['stop', 'Stop', 'Both thumbs to the top', 'Finger to the top', 'Hold Space'],
   ['slow', 'Slow down', 'Both thumbs low, small moves', 'Finger low, small moves', 'Hold S'],
-  ['brakes', 'Set the brakes', 'Lift one thumb, hold the other still', 'Hold still in the middle', 'Hold B'],
+  ['brakes', 'Set the brakes', 'Lift one thumb, hold the other still in its ring', 'Hold still in the middle', 'Hold B'],
   ['cut', 'Engine off', 'Slide one thumb from side to side', 'Slide from side to side', 'Hold E'],
 ];
 const SEEN = 'tarmac-wands'; export const met = () => { try { return !!localStorage.getItem(SEEN); } catch { return false; } };

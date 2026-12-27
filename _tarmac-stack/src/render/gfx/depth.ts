@@ -20,9 +20,19 @@ function probe(g: WebGL2RenderingContext) {
 interface Item { id: number; groupOrder: number; renderOrder: number; z: number; material: { id: number }; materialVariant: number }
 /** Solid things: like with like, and the nearest first, so that what is hidden costs nothing. */ export const solidFirst = (a: Item, b: Item) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.materialVariant - b.materialVariant || b.z - a.z || a.id - b.id;
 /** Glass and such: the farthest first, so that it shows through what is nearer. */ export const farFirst = (a: Item, b: Item) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
+/**
+ * three.js 0.184 also forgets to turn the shadow's bias round. The bias is there so that a surface does not throw a shadow on itself; turned the wrong way it made sure that
+ * it did, in stripes that crept over the paint as a tug or the camera moved, plainest on the white tug. And what lies beyond the reach of the shadow picture was in shade.
+ * This mends the text that all shaders are built from, so `shadow.bias` means the same on every chip: below 0 is less shadow. Without reversed depth the text comes out as it was.
+ */
+export function mendShadows() {
+  /* Once is enough, for however many renderers. */ if (mended) return; mended = true;
+  THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/shadowCoord\.z \+= shadowBias;/g, m => `\n#ifdef USE_REVERSED_DEPTH_BUFFER\nshadowCoord.z -= shadowBias;\n#else\n${m}\n#endif\n`).replace(/bool frustumTest = inFrustum && shadowCoord\.z <= 1\.0;/g, m => `\n#ifdef USE_REVERSED_DEPTH_BUFFER\nbool frustumTest = inFrustum && shadowCoord.z >= 0.0;\n#else\n${m}\n#endif\n`);
+}
+let mended = false;
 /** Call once for the renderer that was made with `DEPTH`. */
 export function finer(r: THREE.WebGLRenderer) {
-  if (!r.capabilities.reversedDepthBuffer) return; gl = r.getContext() as WebGL2RenderingContext; floats = probe(gl); if (floats) pull = PULL; r.setOpaqueSort(solidFirst as never); r.setTransparentSort(farFirst as never); const real = gl.polygonOffset.bind(gl); put = (f, u) => real(f, u * pull);
+  if (!r.capabilities.reversedDepthBuffer) return; mendShadows(); gl = r.getContext() as WebGL2RenderingContext; floats = probe(gl); if (floats) pull = PULL; r.setOpaqueSort(solidFirst as never); r.setTransparentSort(farFirst as never); const real = gl.polygonOffset.bind(gl); put = (f, u) => real(f, u * pull);
   // three.js 0.184 turns the factor round, and forgets the units.
   gl.polygonOffset = (f, u) => { last = [f, -u]; put!(f, -u); };
 }

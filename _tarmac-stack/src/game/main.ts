@@ -596,7 +596,7 @@ class Game {
   /** What still keeps an aircraft from standing right on the tie-downs, once it is close to them. Null if nothing does, or if the job has a box. */
   private offTies(a: Aircraft) {
     const t = tiesOf(this.level, a.spec.id, a.pose), w = t?.worst; if (!t || !w || Math.max(...t.at.map(q => q.off)) > 3) return null; const cm = (v: number) => (v < 0.995 ? `${Math.max(1, Math.round(v * 20)) * 5} cm` : `${v.toFixed(1)} m`);
-    if (w === 'ahead') return `${t.ahead > 0 ? 'Pull it forward' : 'Push it back'} ${cm(Math.abs(t.ahead))} more.`; if (w === 'turn') return `It stands ${Math.round(t.turn)}° crooked. Pull it out ${OUT} meters, then push it back.`;
+    if (w === 'ahead') { /* Said by the lever when it is on the bar: "pull it forward" with the lever in Reverse sent people the wrong way. */ const h = this.world.hooked, pull = t.ahead > 0; return h?.aircraft === a ? `${cm(Math.abs(t.ahead))} more, lever ${pull === (h.end === 1) ? 'to Reverse' : 'Forward'}.` : `${pull ? 'Pull it forward' : 'Push it back'} ${cm(Math.abs(t.ahead))} more.`; } if (w === 'turn') return `It stands ${Math.round(t.turn)}° crooked. Pull it out ${OUT} meters, then push it back.`;
     return `The ${this.side(w.part, this.world.hooked?.aircraft === a ? this.world.hooked.end : 1)} is ${cm(w.off)} off its tie-down. Pull it out ${OUT} meters, then push it back.`;
   }
   /** Which end of an aircraft is still outside, and how far, or null when it is all inside or not near yet. */
