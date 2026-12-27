@@ -114,8 +114,8 @@ export class Turnaround {
     this.radio(time); this.slow -= dt; if (this.slow <= 0) { this.slow = 0.2; this.read(); this.bar(); }
   }
   private sit(drive: string, dt: number) {
-    const l = this.looks.get(drive) as (Look & { seat?: THREE.Vector3 }) | undefined, m = this.man, on = !!l?.seat && !!this.part && !(drive === 'bagtug' && this.part.foot) && this.drives(this.seat) === this.g.world.driving; m.root.visible = on; if (!on) return;
-    if (m.root.parent !== l!.root) { l!.root.add(m.root); m.root.position.copy(l!.seat!); } const t = this.g.world.tug, s = m.scene; s.steer = t.steerAngle; s.drive = t.throttle; s.brake = t.brake; s.speed = t.forwardSpeed; m.update(dt);
+    const l = this.looks.get(drive) as (Look & { seat?: THREE.Vector3; body?: THREE.Object3D }) | undefined, m = this.man, on = !!l?.seat && !!this.part && !(drive === 'bagtug' && this.part.foot) && this.drives(this.seat) === this.g.world.driving; m.root.visible = on; if (!on) return;
+    const to = l!.body ?? l!.root; if (m.root.parent !== to) { to.add(m.root); m.root.position.copy(l!.seat!); /* Each machine has a seat and a wheel of its own, for when nobody drives it. */ m.cockpit.root.visible = false; } const t = this.g.world.tug, s = m.scene; s.steer = t.steerAngle; s.drive = t.throttle; s.brake = t.brake; s.speed = t.forwardSpeed; /* From the seat the camera is inside his head, which is not drawn then. */ m.pov = this.g.scene.view === 'pov'; m.update(dt);
   }
   /** Where a machine that is done here goes, chosen once for each job. */ private exit: { key: string; at: { x: number; z: number } | null } = { key: '', at: null };
   /** The first of these places where nothing stands. */

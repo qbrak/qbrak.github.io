@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Soup } from '../render/soup.ts';
+import { dress } from '../render/gfx/finish.ts';
+import { STEEL, Kit, roadWheel, dark } from '../render/tug-mesh.ts';
+import { Springs, sway } from '../walk/springs.ts';
+import { Post, WHITE, boomFrame, cartBody, cartTongue, cartWheels, livery, loaderBody, truckBox, truckCab, truckFrame, truckGlass, tugBody } from './bodies.ts';
 import type { Door } from '../render/plane/skin.ts';
 import { BELT, PLATFORM, SPECS, beltEnd, type Gate, type Kind } from './gear.ts';
 import { CART } from './train.ts';
@@ -30,54 +34,53 @@ export function sign(text: string, w: number, h: number, ink: string, back: stri
 }
 const both = (root: THREE.Object3D, text: string, w: number, h: number, x: number, y: number, z: number, ink: string, back: string | null = null) => { for (const k of [1, -1]) { const m = sign(text, w, h, ink, back); m.position.set(x, y, k * z); if (k < 0) m.rotation.y = Math.PI; root.add(m); } };
 
-/** Front wheels steer, all wheels roll. */
+/** Front wheels steer, all wheels roll. A heavy truck has them double at the back. */
 class Wheels {
   readonly front: THREE.Group[] = []; private roll: THREE.Object3D[] = []; private a = 0;
-  constructor(root: THREE.Group, private kind: Kind, width: number) { const s = SPECS[kind]; for (const x of [1, -1]) for (const z of [-1, 1]) { const g = new THREE.Group(), m = new Build().wheel(0, 0, 0, s.wheelR, width).done(mats.tyre); g.position.set((s.axle ?? 0) + x * s.wheelbase / 2, s.wheelR, z * s.track / 2); g.add(m); this.roll.push(m); if (x > 0) this.front.push(g); root.add(g); } }
+  constructor(root: THREE.Group, private kind: Kind, width: number, face: THREE.Material, twin = 0) { const s = SPECS[kind]; for (const x of [1, -1]) for (const z of [-1, 1]) { const g = new THREE.Group(), m = roadWheel(s.wheelR, width, z, face, 2); g.userData.moves = m.userData.moves = true; if (twin && x < 0) { const q = roadWheel(s.wheelR, width, z, face, 2); q.position.z = -z * twin; m.add(q); } g.position.set((s.axle ?? 0) + x * s.wheelbase / 2, s.wheelR, z * s.track / 2); g.add(m); this.roll.push(m); if (x > 0) this.front.push(g); root.add(g); } }
   update(dt: number, v: number, steer: number) { this.a -= v * dt / SPECS[this.kind].wheelR; for (const m of this.roll) m.rotation.z = this.a; for (const g of this.front) g.rotation.y = steer; }
 }
-/** Something the player drives. `lift` is the height of the belt end or of the box floor. */
-export interface Rig { root: THREE.Group; seat: THREE.Vector3; eye: THREE.Vector3; update(dt: number, v: number, steer: number, brake: boolean): void }
-const tail = (b: Build, x: number, y: number, z: number) => { for (const k of [-1, 1]) b.box(x, y, k * z, 0.03, 0.09, 0.16, PAINT.red, 0.01); };
+/** What sits on the wheels gives a little: out of the bend, back when it pulls away and down in front when it brakes. `soft` is 1 for a car. */
+class Hull {
+  readonly group = new THREE.Group(); private springs = new Springs(); private was = 0;
+  constructor(root: THREE.Group, private kind: Kind, private soft: number) { this.group.userData.moves = true; root.add(this.group); }
+  update(dt: number, v: number, steer: number) { if (dt <= 0) return; this.springs.step(dt, v * v * Math.tan(steer) / SPECS[this.kind].wheelbase, (v - this.was) / dt); this.was = v; sway(this.group, this.springs.roll * this.soft, this.springs.pitch * this.soft); }
+}
+/** Something the player drives. `lift` is the height of the belt end or of the box floor. `body` is what leans; the driver sits in it. */
+export interface Rig { root: THREE.Group; body: THREE.Object3D; seat: THREE.Vector3; eye: THREE.Vector3; update(dt: number, v: number, steer: number, brake: boolean, rpm?: number): void }
 
 const beltPicture = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d')!; g.fillStyle = '#1d1f20'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#34383a'; for (let i = 0; i < 4; i++) g.fillRect(i * 16, 0, 5, 64); g.fillStyle = '#4b5052'; g.fillRect(0, 0, 3, 64); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+/** A ram between two points: the barrel keeps its length and the bright rod comes out of it. */
+class Ram {
+  readonly root = new THREE.Group(); private rod: THREE.Mesh;
+  constructor(r: number, private barrel: number) { const k = new Kit(); k.rod(dark, r, V(), V(0, barrel, 0), 18); k.rod(dark, r * 1.18, V(0, barrel - 0.05, 0), V(0, barrel, 0), 18); k.build(this.root); this.rod = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 1, 14).translate(0, 0.5, 0), STEEL); this.rod.castShadow = true; this.root.userData.moves = this.rod.userData.moves = true; this.root.add(this.rod); }
+  span(a: THREE.Vector3, b: THREE.Vector3) { const d = b.clone().sub(a), l = Math.max(0.05, d.length()); this.root.position.copy(a); this.root.quaternion.setFromUnitVectors(V(0, 1, 0), d.divideScalar(l)); this.rod.scale.y = l; this.rod.visible = l > this.barrel; }
+}
 export class LoaderMesh implements Rig {
-  readonly root = new THREE.Group(); readonly seat = V(0.55, 0.95, -0.66); readonly eye = V(0.5, 1.82, -0.66); private wheels: Wheels; private boom = new THREE.Group(); private rail = new THREE.Group(); private tex = beltPicture(); private rams: THREE.Mesh[] = []; private chocks: THREE.Mesh;
+  readonly root = new THREE.Group(); readonly seat = V(0.55, 0.95, -0.66); readonly eye = V(0.5, 1.82, -0.66); private wheels: Wheels; private hull = new Hull(this.root, 'loader', 0.35); readonly body = this.hull.group; private post: Post; private boom = new THREE.Group(); private rail = new THREE.Group(); private tex = beltPicture(); private rams: Ram[] = []; private chocks: THREE.Mesh;
   h = BELT.low; /** Handrail, 0 folded to 1 up. */ railUp = 0; run = 0; chocked = false; private shownRail = 0;
   constructor() {
-    const b = new Build(), L = BELT.length;
-    // A low deck: engine at the back left, the driver ahead of it, and the belt down the right side.
-    b.box(0, 0.52, 0, 6.1, 0.24, 1.9, PAINT.white, 0.05).box(0, 0.38, 0, 5.4, 0.12, 0.9, PAINT.dark).box(-1.75, 0.86, -0.66, 1.9, 0.48, 0.7, PAINT.white, 0.07).box(-1.75, 0.8, -1.02, 1.5, 0.05, 0.02, PAINT.wine, 0).box(2.45, 0.74, -0.62, 1.1, 0.26, 0.76, PAINT.white, 0.06);
-    for (let i = 0; i < 6; i++) b.box(-2.35 + i * 0.12, 1.105, -0.66, 0.05, 0.012, 0.5, PAINT.dark, 0);
-    b.box(0.5, 0.79, -0.66, 0.5, 0.3, 0.52, PAINT.dark, 0.05).box(0.27, 1.2, -0.66, 0.1, 0.5, 0.48, PAINT.dark, 0.04, 0.12).bar(V(1.5, 0.75, -0.66), V(1.13, 1.33, -0.66), 0.025, PAINT.dark); b.box(1.72, 0.92, -0.66, 0.2, 0.5, 0.62, PAINT.white, 0.05);
-    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.016, 8, 24), new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.6 })); wheel.position.set(1.11, 1.36, -0.66); wheel.rotation.set(0, Math.PI / 2, 0); wheel.rotateX(-0.55); this.root.add(wheel);
-    for (const k of [-1, 1]) { b.box(3.08, 0.5, k * 0.78, 0.06, 0.1, 0.18, PAINT.lamp, 0.02).box(0, 0.665, k * 0.9, 5.6, 0.03, 0.09, PAINT.yellow, 0); } tail(b, -3.07, 0.52, 0.8); b.box(3.1, 0.36, 0, 0.1, 0.12, 1.8, PAINT.rubber, 0.04);
-    b.bar(V(-0.9, 1.1, -0.98), V(-0.9, 1.75, -0.98), 0.02, PAINT.dark).box(-0.9, 1.8, -0.98, 0.09, 0.1, 0.09, '#e0851a', 0.03); this.root.add(b.done()); this.wheels = new Wheels(this.root, 'loader', 0.24); both(this.root, "JACOB'S", 1.2, 0.2, -1.75, 0.95, 1.018, PAINT.wine);
+    const L = BELT.length, w = BELT.frame / 2; this.body.add(loaderBody()); this.post = new Post(this.body, this.seat, V(1.285, 1.118, -0.66), 0.85); this.wheels = new Wheels(this.root, 'loader', 0.22, WHITE);
+    const name = sign("JACOB'S", 0.86, 0.15, PAINT.wine); name.position.set(-1.38, 0.82, -0.996); name.rotation.y = Math.PI; this.body.add(name); const other = sign("JACOB'S", 0.62, 0.1, PAINT.wine); other.position.set(0, 0.42, 0.985); this.body.add(other);
     // The belt frame, hung on its foot.
-    this.boom.position.set(BELT.foot.x, BELT.foot.y, BELT.z); this.root.add(this.boom); const f = new Build(), w = BELT.frame / 2;
-    for (const k of [-1, 1]) f.box(L / 2, -0.09, k * (w - 0.05), L, 0.19, 0.1, PAINT.white, 0.02).box(L / 2, 0.02, k * (w - 0.05), L, 0.05, 0.05, PAINT.steel, 0.01); f.box(L / 2, -0.12, 0, L - 0.3, 0.08, 0.6, PAINT.deck, 0).box(L - 0.02, -0.09, 0, 0.1, 0.17, BELT.frame + 0.06, PAINT.rubber, 0.04).box(0.03, -0.09, 0, 0.1, 0.17, BELT.frame, PAINT.dark, 0.04).box(L / 2 - 0.4, -0.09, -w - 0.005, 5.6, 0.07, 0.012, PAINT.wine, 0); for (const e of [0.06, L - 0.09]) f.bar(V(e, -0.03, -BELT.width / 2), V(e, -0.03, BELT.width / 2), 0.05, PAINT.steel, 14); this.boom.add(f.done());
+    this.boom.position.set(BELT.foot.x, BELT.foot.y, BELT.z); this.boom.userData.moves = true; this.body.add(this.boom); this.boom.add(boomFrame());
     this.tex.repeat.set(L / 0.6, 1); const top = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.12, BELT.width).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.tex, roughness: 0.9 })); top.position.set(L / 2, 0.022, 0); top.receiveShadow = true; this.boom.add(top);
-    const r = new Build(); for (let i = 0; i <= 4; i++) r.bar(V(1.6 + i * 1.3, 0, 0), V(1.6 + i * 1.3, 0.95, 0), 0.02, PAINT.yellow); for (const y of [0.5, 0.95]) r.bar(V(1.6, y, 0), V(6.8, y, 0), 0.022, PAINT.yellow); this.rail.position.set(0, 0, -w - 0.03); this.rail.add(r.done()); this.boom.add(this.rail);
-    for (const k of [-1, 1]) { const m = new Build().bar(V(0, 0, 0), V(0, 1, 0), 0.05, PAINT.dark).done(); m.userData.k = k; this.rams.push(m); this.root.add(m); }
-    const c = new Build(); for (const x of [-1, 1]) for (const e of [-1, 1]) c.box(x * 0 - SPECS.loader.wheelbase / 2 + e * 0.42, 0.09, x * 0.92, 0.2, 0.17, 0.2, PAINT.yellow, 0.03, e * -0.35); this.chocks = c.done(); this.root.add(this.chocks);
+    const r = new Build(); for (let i = 0; i <= 4; i++) r.bar(V(1.6 + i * 1.3, 0, 0), V(1.6 + i * 1.3, 0.95, 0), 0.02, PAINT.yellow); for (const y of [0.5, 0.95]) r.bar(V(1.6, y, 0), V(6.8, y, 0), 0.022, PAINT.yellow); this.rail.position.set(0, 0, -w - 0.03); this.rail.userData.moves = true; this.rail.add(r.done()); this.boom.add(this.rail);
+    for (let i = 0; i < 2; i++) { const m = new Ram(0.052, 0.62); this.rams.push(m); this.body.add(m.root); }
+    const c = new Build(); for (const x of [-1, 1]) for (const e of [-1, 1]) c.box(-SPECS.loader.wheelbase / 2 + e * 0.42, 0.09, x * 0.92, 0.2, 0.17, 0.2, PAINT.yellow, 0.03, e * -0.35); this.chocks = c.done(); this.chocks.userData.moves = true; this.root.add(this.chocks); this.update(0, 0, 0); dress(this.root);
   }
   /** A place on the belt, `s` metres from its foot. */
   on(s: number, out = V()) { const a = Math.asin((this.h - BELT.foot.y) / BELT.length); return out.set(BELT.foot.x + Math.cos(a) * s, BELT.foot.y + Math.sin(a) * s + 0.03, BELT.z); }
-  update(dt: number, v: number, steer: number) {
-    this.wheels.update(dt, v, steer); const a = Math.asin((this.h - BELT.foot.y) / BELT.length); this.boom.rotation.z = a; this.shownRail += (this.railUp - this.shownRail) * (1 - Math.exp(-dt * 5)); this.rail.rotation.x = (1 - this.shownRail) * 1.52; this.rail.position.y = 0.02 + (1 - this.shownRail) * 0.05; this.tex.offset.x -= this.run * BELT.speed * dt / 0.6; this.chocks.visible = this.chocked;
-    for (const m of this.rams) { const k = m.userData.k as number, p = V(-0.6, 0.6, BELT.z + k * 0.3), e = this.on(4.6).setZ(BELT.z + k * 0.3); e.y -= 0.16; const d = e.clone().sub(p), l = Math.max(0.05, d.length()); m.position.copy(p); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.divideScalar(l)); m.scale.set(1, l, 1); }
+  update(dt: number, v: number, steer: number, brake = false, rpm = 0) {
+    this.wheels.update(dt, v, steer); this.hull.update(dt, v, steer); this.post.update(dt, steer, brake, rpm); const a = Math.asin((this.h - BELT.foot.y) / BELT.length); this.boom.rotation.z = a; this.shownRail += (this.railUp - this.shownRail) * (1 - Math.exp(-dt * 5)); this.rail.rotation.x = (1 - this.shownRail) * 1.52; this.rail.position.y = 0.02 + (1 - this.shownRail) * 0.05; this.tex.offset.x -= this.run * BELT.speed * dt / 0.6; this.chocks.visible = this.chocked;
+    this.rams.forEach((m, i) => { const z = BELT.z + (i ? 0.3 : -0.3), e = this.on(4.6).setZ(z); e.y -= 0.16; m.span(V(-0.6, 0.6, z), e); });
   }
 }
 
 export class TugRig implements Rig {
-  readonly root = new THREE.Group(); readonly seat = V(-0.42, 0.93, -0.02); readonly eye = V(-0.35, 1.7, -0.02); private wheels: Wheels;
-  constructor() {
-    const b = new Build(); b.box(0.72, 0.66, 0, 1.42, 0.62, 1.3, PAINT.wine, 0.1).box(-0.75, 0.52, 0, 1.4, 0.34, 1.42, PAINT.wine, 0.07).box(-1.28, 0.8, 0, 0.36, 0.3, 1.4, PAINT.wine, 0.07).box(0, 0.36, 0, 2.7, 0.16, 1.0, PAINT.dark).box(1.44, 0.44, 0, 0.12, 0.3, 1.4, PAINT.dark, 0.05).box(-1.46, 0.44, 0, 0.1, 0.26, 1.4, PAINT.dark, 0.04);
-    for (let i = 0; i < 6; i++) b.box(1.44, 0.63 + i * 0.05, 0, 0.02, 0.018, 0.8, PAINT.dark, 0); for (const k of [-1, 1]) { b.box(1.44, 0.8, k * 0.54, 0.05, 0.13, 0.15, PAINT.lamp, 0.03); for (const x of [-1, 1]) b.box(x * SPECS.tug.wheelbase / 2, 0.72, k * 0.7, 0.86, 0.05, 0.2, PAINT.dark, 0.02); } tail(b, -1.47, 0.82, 0.55);
-    b.box(-0.45, 0.79, 0, 0.5, 0.18, 1.1, PAINT.dark, 0.05).box(-0.74, 1.1, 0, 0.1, 0.48, 1.1, PAINT.dark, 0.05, 0.14).bar(V(0.1, 0.9, -0.02), V(0.0, 1.22, -0.02), 0.025, PAINT.dark); b.bar(V(-1.2, 0.95, -0.6), V(-1.2, 1.48, -0.6), 0.02, PAINT.dark).box(-1.2, 1.52, -0.6, 0.09, 0.1, 0.09, '#e0851a', 0.03); b.box(-1.52, 0.42, 0, 0.2, 0.08, 0.14, PAINT.steel, 0.02); this.root.add(b.done());
-    const w = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.016, 8, 24), new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.6 })); w.position.set(-0.01, 1.24, -0.02); w.rotation.set(0, Math.PI / 2, 0); w.rotateX(-0.7); this.root.add(w); this.wheels = new Wheels(this.root, 'tug', 0.22); both(this.root, "JACOB'S", 0.8, 0.16, 0.75, 0.78, 0.655, '#efe7d2');
-  }
-  update(dt: number, v: number, steer: number) { this.wheels.update(dt, v, steer); }
+  readonly root = new THREE.Group(); readonly seat = V(-0.42, 0.93, -0.02); readonly eye = V(-0.35, 1.7, -0.02); private wheels: Wheels; private hull = new Hull(this.root, 'tug', 0.4); readonly body = this.hull.group; private post: Post;
+  constructor() { this.body.add(tugBody()); this.post = new Post(this.body, this.seat, V(0.29, 1.103, -0.02), 0.81); this.wheels = new Wheels(this.root, 'tug', 0.21, WHITE); both(this.body, "JACOB'S", 0.62, 0.13, 0.9, 0.79, 0.774, '#efe7d2'); dress(this.root); }
+  update(dt: number, v: number, steer: number, brake = false, rpm = 0) { this.wheels.update(dt, v, steer); this.hull.update(dt, v, steer); this.post.update(dt, steer, brake, rpm); }
 }
 
 const TOTE: Record<Bag['kind'], { l: number; h: number; w: number; colors: string[] }> = { case: { l: 0.7, h: 0.3, w: 0.46, colors: ['#20262c', '#7a2230', '#24476b', '#4c5a3c', '#8d8f8c'] }, duffel: { l: 0.74, h: 0.32, w: 0.36, colors: ['#3c4a2c', '#1f2f4d', '#5a3a22'] }, skis: { l: 1.75, h: 0.14, w: 0.26, colors: ['#14171a', '#8a1f26'] }, box: { l: 0.55, h: 0.4, w: 0.42, colors: ['#a67c4d'] } };
@@ -86,41 +89,35 @@ export function bagMesh(b: Bag, i: number) { const t = TOTE[b.kind], q = new Bui
 
 /** A covered bag cart, curtains drawn back on both sides. */
 export class CartMesh {
-  readonly root = new THREE.Group(); private tongue = new THREE.Group(); readonly bags: THREE.Mesh[] = [];
+  readonly root = new THREE.Group(); private tongue = new THREE.Group(); private axles: { turn: THREE.Group; spin: THREE.Group; front: boolean }[] = []; readonly bags: THREE.Mesh[] = [];
   constructor(n: number, load: { bag: Bag; i: number }[]) {
-    const b = new Build(), L = CART.length, W = CART.width, H = CART.height, f = CART.floor; b.box(0, f - 0.05, 0, L, 0.1, W, PAINT.grey, 0.02).box(0, H - 0.03, 0, L, 0.06, W, PAINT.white, 0.02).box(0, f - 0.14, 0, L - 0.4, 0.1, 0.5, PAINT.dark, 0);
-    for (const x of [-1, 1]) { b.box(x * (L / 2 - 0.02), (f + H) / 2, 0, 0.04, H - f, W - 0.02, PAINT.navy, 0); for (const z of [-1, 1]) { b.box(x * (L / 2 - 0.04), (f + H) / 2, z * (W / 2 - 0.04), 0.07, H - f, 0.07, PAINT.steel, 0.01); for (let i = 0; i < 4; i++) b.box(x * (L / 2 - 0.12 - i * 0.055), (f + H) / 2, z * (W / 2 - 0.02 - (i % 2) * 0.03), 0.05, H - f - 0.08, 0.03, i % 2 ? '#c9503a' : '#a93f2d', 0.012); } }
-    for (const x of [-1, 1]) for (const z of [-1, 1]) b.wheel(x * CART.base / 2, 0.2, z * (W / 2 - 0.16), 0.2, 0.12); this.root.add(b.done()); const no = sign(String(n), 0.3, 0.3, '#f4f2ea'); no.position.set(-L / 2 - 0.004, 1.3, 0); no.rotation.y = -Math.PI / 2; this.root.add(no);
-    const t = new Build().bar(V(0, 0.32, -0.25), V(CART.tongue - 0.1, 0.38, 0), 0.028, PAINT.yellow).bar(V(0, 0.32, 0.25), V(CART.tongue - 0.1, 0.38, 0), 0.028, PAINT.yellow).box(CART.tongue - 0.03, 0.38, 0, 0.16, 0.05, 0.12, PAINT.steel, 0.02).done(); this.tongue.add(t); this.tongue.position.x = CART.base / 2; this.root.add(this.tongue);
+    const L = CART.length, f = CART.floor; this.root.add(cartBody()); for (const [i, x] of [CART.base / 2, -CART.base / 2].entries()) { const g = new THREE.Group(), w = cartWheels(); g.position.set(x, 0.2, 0); g.userData.moves = w.userData.moves = true; g.add(w); this.root.add(g); this.axles.push({ turn: g, spin: w, front: !i }); }
+    const no = sign(String(n), 0.3, 0.3, '#f4f2ea'); no.position.set(-L / 2 + 0.014, 1.18, 0); no.rotation.y = -Math.PI / 2; this.root.add(no); this.tongue.add(cartTongue()); this.tongue.userData.moves = true; this.tongue.position.x = CART.base / 2; this.root.add(this.tongue);
     // Stacked across the floor, three layers at most.
-    load.forEach(({ bag, i }, k) => { const m = bagMesh(bag, i), long = bag.kind === 'skis'; m.position.set(long ? 0 : -1 + (k % 3) * 0.95, f + (long ? 0.72 : Math.floor(k / 3) * 0.34), long ? 0.5 : (Math.floor(k / 3) % 2 ? 0.1 : -0.08)); m.rotation.y = long ? 0 : ((k * 7) % 5 - 2) * 0.06; this.bags.push(m); this.root.add(m); });
+    load.forEach(({ bag, i }, k) => { const m = bagMesh(bag, i), long = bag.kind === 'skis'; m.position.set(long ? 0 : -1 + (k % 3) * 0.95, f + (long ? 0.72 : Math.floor(k / 3) * 0.34), long ? 0.5 : (Math.floor(k / 3) % 2 ? 0.1 : -0.08)); m.rotation.y = long ? 0 : ((k * 7) % 5 - 2) * 0.06; m.userData.moves = true; this.bags.push(m); this.root.add(m); }); dress(this.root);
   }
-  set steer(a: number) { this.tongue.rotation.y = a; }
+  /** The front axle goes round with the tongue. */ set steer(a: number) { this.tongue.rotation.y = a; for (const w of this.axles) if (w.front) w.turn.rotation.y = a; }
+  /** Rolled this far, metres. */ roll(d: number) { for (const w of this.axles) w.spin.rotation.z -= d / 0.2; }
 }
 
 export class CaterMesh implements Rig {
-  readonly root = new THREE.Group(); readonly seat = V(3.0, 1.12, -0.6); readonly eye = V(3.12, 1.86, -0.6); private wheels: Wheels; private box = new THREE.Group(); private plate = new THREE.Group(); private slider = new THREE.Group(); private bars: THREE.Mesh[] = []; private legs: THREE.Group[] = []; private shown = 0; private cab: THREE.Group;
+  readonly root = new THREE.Group(); readonly seat = V(3.0, 1.12, -0.6); readonly eye = V(3.12, 1.86, -0.6); private wheels: Wheels; private hull = new Hull(this.root, 'cater', 0.9); readonly body = this.hull.group; private post: Post; private box = new THREE.Group(); private plate = new THREE.Group(); private slider = new THREE.Group(); private bars: THREE.Mesh[] = []; private legs: THREE.Group[] = []; private shown = 0;
   h = PLATFORM.low; slide = 0; /** Stabilizers, 0 up to 1 down. */ down = 0; /** Trolleys on the platform, by how far along they are: 0 in the box, 1 through the door. */ readonly trolleys: THREE.Mesh[] = [];
   constructor() {
-    const b = new Build(), W = 2.4; b.box(-0.2, 0.72, 0, 7.6, 0.26, 0.95, PAINT.dark, 0.02).box(-0.9, 0.98, 0, 5.9, 0.1, 2.2, PAINT.grey, 0.02);
-    for (const k of [-1, 1]) b.box(0.2, 0.55, k * 0.95, 1.3, 0.4, 0.4, PAINT.steel, 0.06).box(-2.2, 1.0, k * 1.0, 1.3, 0.05, 0.42, PAINT.dark, 0.02); tail(b, -3.98, 0.8, 0.95); b.box(-3.95, 0.55, 0, 0.12, 0.16, 2.2, PAINT.yellow, 0.03); this.root.add(b.done());
-    // Low cab-over, so the platform passes above its roof.
-    const c = new Build(); c.box(3.12, 0.78, 0, 1.75, 0.62, W - 0.06, PAINT.white, 0.1).box(3.05, 2.21, 0, 1.6, 0.1, W - 0.12, PAINT.white, 0.04).box(2.3, 1.6, 0, 0.08, 1.2, W - 0.14, PAINT.white, 0.02).box(3.97, 0.55, 0, 0.12, 0.28, W - 0.02, PAINT.dark, 0.05).box(3.99, 0.98, 0, 0.03, 0.14, 1.3, PAINT.dark, 0.01);
-    for (const k of [-1, 1]) { c.box(4.0, 0.82, k * 0.93, 0.05, 0.16, 0.26, PAINT.lamp, 0.03).bar(V(3.95, 1.1, k * 1.12), V(3.72, 2.18, k * 1.08), 0.04, PAINT.white).bar(V(2.95, 1.1, k * 1.14), V(2.95, 2.18, k * 1.1), 0.03, PAINT.white).bar(V(3.8, 1.65, k * 1.12), V(3.95, 1.7, k * 1.36), 0.015, PAINT.dark).box(3.95, 1.62, k * 1.38, 0.05, 0.36, 0.18, PAINT.dark, 0.03); } c.box(3.0, 0.98, -0.6, 0.5, 0.2, 0.5, PAINT.dark, 0.05).box(2.72, 1.35, -0.6, 0.1, 0.6, 0.48, PAINT.dark, 0.04).box(3.66, 1.16, 0, 0.3, 0.2, W - 0.3, PAINT.dark, 0.05); this.cab = new THREE.Group(); this.cab.add(c.done()); this.root.add(this.cab);
-    const glass = new THREE.MeshStandardMaterial({ color: '#0e1a20', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }), pane = (a: THREE.Vector3, d: THREE.Vector3[]) => { const g = new THREE.BufferGeometry().setFromPoints([a, d[0], d[1], a, d[1], d[2]]); g.computeVertexNormals(); const m = new THREE.Mesh(g, glass); m.renderOrder = 1; this.cab.add(m); }; pane(V(3.95, 1.1, -1.1), [V(3.95, 1.1, 1.1), V(3.72, 2.16, 1.06), V(3.72, 2.16, -1.06)]); for (const k of [-1, 1]) pane(V(2.34, 1.1, k * 1.15), [V(3.94, 1.1, k * 1.15), V(3.71, 2.16, k * 1.1), V(2.34, 2.16, k * 1.1)]);
-    const w = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.017, 8, 24), new THREE.MeshStandardMaterial({ color: '#111' })); w.position.set(3.5, 1.38, -0.6); w.rotation.set(0, Math.PI / 2, 0); w.rotateX(-0.75); this.cab.add(w); this.wheels = new Wheels(this.root, 'cater', 0.28);
-    const x = new Build(); x.box(-0.95, 0.05, 0, 6.1, 0.12, W, PAINT.steel, 0.02).box(-0.95, 2.35, 0, 6.1, 0.08, W, PAINT.white, 0.03).box(-3.97, 1.2, 0, 0.06, 2.3, W, PAINT.white, 0.02); for (const k of [-1, 1]) x.box(-0.95, 1.2, k * (W / 2 - 0.03), 6.1, 2.26, 0.06, PAINT.white, 0.02).box(-0.95, 0.34, k * (W / 2 + 0.003), 6.05, 0.16, 0.008, PAINT.wine, 0).box(2.08, 1.2, k * 0.92, 0.06, 2.3, 0.52, PAINT.white, 0.02); x.box(2.08, 2.18, 0, 0.06, 0.3, 1.4, PAINT.white, 0.02).box(-1, 0.13, 0, 5.8, 0.02, 2.2, '#5b5f60', 0); this.box.add(x.done()); both(this.box, 'RIMROCK CATERING', 4.6, 0.52, -0.95, 1.45, W / 2 + 0.006, PAINT.wine);
+    const W = 2.4; this.body.add(truckFrame(), truckCab(), truckGlass()); this.post = new Post(this.body, this.seat, V(3.583, 1.308, -0.6), 1.02); this.wheels = new Wheels(this.root, 'cater', 0.27, WHITE, 0.31); for (const o of [this.box, this.plate, this.slider]) o.userData.moves = true;
+    this.box.add(truckBox()); { const w = 4.4, h = 1.5, m = new THREE.MeshStandardMaterial({ map: livery(w, h), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); for (const e of [1, -1]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); q.position.set(-0.95, 1.34, e * (W / 2 - 0.0035)); if (e < 0) q.rotation.y = Math.PI; this.box.add(q); } }
     // Platform: hinged at the box, standing up while the box is low.
-    const L = PLATFORM.x - PLATFORM.back, p = new Build(); p.box(L / 2, -0.05, 0, L, 0.1, PLATFORM.half * 2, PAINT.steel, 0.02).box(L - 0.02, -0.05, 0, 0.06, 0.13, PLATFORM.half * 2, PAINT.yellow, 0.02); for (const k of [-1, 1]) { for (let i = 0; i <= 3; i++) p.bar(V(0.1 + i * (L - 0.2) / 3, 0, k * 1.1), V(0.1 + i * (L - 0.2) / 3, 1.05, k * 1.1), 0.02, PAINT.yellow); for (const y of [0.5, 1.05]) p.bar(V(0.1, y, k * 1.1), V(L - 0.1, y, k * 1.1), 0.022, PAINT.yellow); } this.plate.add(p.done()); this.plate.position.set(PLATFORM.back, 0.12, 0); this.box.add(this.plate);
-    const s = new Build(), R = PLATFORM.reach + 0.1; s.box(-R / 2, 0.02, 0, R, 0.035, PLATFORM.bridge * 2, '#9aa0a2', 0.01).box(-0.02, 0.012, 0, 0.05, 0.05, PLATFORM.bridge * 2, PAINT.rubber, 0.015); for (const k of [-1, 1]) for (const y of [0.5, 0.98]) s.bar(V(-R, y, k * 0.52), V(-0.12, y, k * 0.52), 0.016, PAINT.yellow); for (const k of [-1, 1]) s.bar(V(-0.12, 0, k * 0.52), V(-0.12, 0.98, k * 0.52), 0.016, PAINT.yellow); this.slider.add(s.done()); this.plate.add(this.slider); this.root.add(this.box);
-    for (const k of [-1, 1]) for (const e of [-1, 1]) { const m = new Build().box(0, 0, 0, 1, 0.1, 0.07, PAINT.steel, 0.01).done(); m.userData = { k, e }; this.bars.push(m); this.root.add(m); }
-    for (const X of [1.95, -3.4]) for (const k of [-1, 1]) { const g = new THREE.Group(); g.add(new Build().bar(V(0, 0, 0), V(0, 0.62, 0), 0.045, PAINT.steel).box(0, 0.02, 0, 0.26, 0.04, 0.26, PAINT.dark, 0.01).done()); g.position.set(X, 0, k * 1.08); this.legs.push(g); this.root.add(g); }
-    for (let i = 0; i < 4; i++) { const m = new Build().box(0, 0.55, 0, 0.8, 0.9, 0.3, '#c3c8c9', 0.02).box(0, 0.55, 0.153, 0.7, 0.78, 0.006, '#aab0b1', 0).box(0.405, 0.6, 0, 0.012, 0.5, 0.22, PAINT.wine, 0).wheel(0.3, 0.06, 0, 0.06, 0.2).wheel(-0.3, 0.06, 0, 0.06, 0.2).done(); m.visible = false; this.trolleys.push(m); this.box.add(m); }
+    const L = PLATFORM.x - PLATFORM.back, p = new Build(); p.box(L / 2, -0.05, 0, L, 0.1, PLATFORM.half * 2, PAINT.steel, 0.02).box(L - 0.02, -0.05, 0, 0.06, 0.13, PLATFORM.half * 2 + 0.01, PAINT.yellow, 0.02); for (const k of [-1, 1]) { for (let i = 0; i <= 3; i++) p.bar(V(0.1 + i * (L - 0.2) / 3, 0, k * 1.1), V(0.1 + i * (L - 0.2) / 3, 1.05, k * 1.1), 0.02, PAINT.yellow); for (const y of [0.5, 1.05]) p.bar(V(0.1, y, k * 1.1), V(L - 0.1, y, k * 1.1), 0.022, PAINT.yellow); } this.plate.add(p.done()); this.plate.position.set(PLATFORM.back, 0.12, 0); this.box.add(this.plate);
+    const s = new Build(), R = PLATFORM.reach + 0.1; s.box(-R / 2, 0.02, 0, R, 0.035, PLATFORM.bridge * 2, '#9aa0a2', 0.01).box(-0.02, 0.014, 0, 0.05, 0.056, PLATFORM.bridge * 2 + 0.01, PAINT.rubber, 0.015); for (const k of [-1, 1]) for (const y of [0.5, 0.98]) s.bar(V(-R, y, k * 0.52), V(-0.12, y, k * 0.52), 0.016, PAINT.yellow); for (const k of [-1, 1]) s.bar(V(-0.12, 0, k * 0.52), V(-0.12, 0.98, k * 0.52), 0.016, PAINT.yellow); this.slider.add(s.done()); this.plate.add(this.slider); this.body.add(this.box);
+    for (const k of [-1, 1]) for (const e of [-1, 1]) { const m = new Build().box(0, 0, 0, 1, 0.1, 0.07, PAINT.steel, 0.01).done(); m.userData = { k, e, moves: true }; this.bars.push(m); this.body.add(m); }
+    for (const X of [1.95, -3.4]) for (const k of [-1, 1]) { const g = new THREE.Group(); g.userData.moves = true; g.add(new Build().bar(V(0, 0, 0), V(0, 0.62, 0), 0.045, PAINT.steel).box(0, 0.02, 0, 0.26, 0.04, 0.26, PAINT.dark, 0.01).done()); g.position.set(X, 0, k * 1.08); this.legs.push(g); this.root.add(g); }
+    for (let i = 0; i < 4; i++) { const m = new Build().box(0, 0.55, 0, 0.8, 0.9, 0.3, '#c3c8c9', 0.02).box(0, 0.55, 0.153, 0.7, 0.78, 0.006, '#aab0b1', 0).box(0.405, 0.6, 0, 0.012, 0.5, 0.22, PAINT.wine, 0).wheel(0.3, 0.06, 0, 0.06, 0.2).wheel(-0.3, 0.06, 0, 0.06, 0.2).done(); m.visible = false; m.userData.moves = true; this.trolleys.push(m); this.box.add(m); }
+    this.update(0, 0, 0); dress(this.root);
   }
   /** Put a trolley somewhere between the box (0) and the inside of the aircraft (1). */
   trolley(i: number, u: number, side = 0) { const m = this.trolleys[i]; m.visible = u > 0 && u < 1; m.position.set(1.2 + u * (PLATFORM.x + this.slide - 1.2 + 0.75), 0.14, side); }
-  update(dt: number, v: number, steer: number) {
-    this.wheels.update(dt, v, steer); this.box.position.y = this.h - 0.12; const flat = THREE.MathUtils.smoothstep(this.h, 2.26, 2.4); this.plate.rotation.z = (1 - flat) * 1.55; this.slider.position.x = PLATFORM.x - PLATFORM.back + this.slide; this.slider.visible = flat > 0.5; this.shown += (this.down - this.shown) * (1 - Math.exp(-dt * 4)); for (const g of this.legs) g.position.y = (1 - this.shown) * 0.34;
+  update(dt: number, v: number, steer: number, brake = false, rpm = 0) {
+    this.wheels.update(dt, v, steer); this.hull.update(dt, v, steer); this.post.update(dt, steer, brake, rpm); this.box.position.y = this.h - 0.12; const flat = THREE.MathUtils.smoothstep(this.h, 2.26, 2.4); this.plate.rotation.z = (1 - flat) * 1.55; this.slider.position.x = PLATFORM.x - PLATFORM.back + this.slide; this.slider.visible = flat > 0.5; this.shown += (this.down - this.shown) * (1 - Math.exp(-dt * 4)); for (const g of this.legs) g.position.y = (1 - this.shown) * 0.34;
     const y0 = 1.04, y1 = this.h - 0.14, rise = Math.max(0.02, y1 - y0), l = 4.4, run = Math.sqrt(Math.max(0.5, l * l - rise * rise)); for (const m of this.bars) { const { k, e } = m.userData as { k: number; e: number }; m.visible = rise > 0.08; m.position.set(-1, (y0 + y1) / 2, k * 0.8 + e * 0.04); m.scale.x = l; m.rotation.z = e * Math.atan2(rise, run); }
   }
 }
@@ -135,5 +132,5 @@ export function openDoor(g: Pick<Gate, 'door' | 'skin' | 'side'>) {
 }
 /** A band round a door that shows from afar which one is meant. */
 export function doorMark(g: Gate) { const { door: q, skin, side } = g, group = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: '#f7c61e', side: THREE.DoubleSide }), t = 0.07, strip = (d: number, y: number, w: number, h: number) => { const pos: number[] = [], ix: number[] = [], n = Math.max(1, Math.ceil(h / 0.15)); for (let j = 0; j <= n; j++) for (const i of [-0.5, 0.5]) { const e = d + i * w, v = y + (j / n - 0.5) * h, p = skin.point(e, skin.angle([e, v]), 0.03); pos.push(p.x, p.y, p.z * side); } for (let j = 0; j < n; j++) { const a = j * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setIndex(ix); group.add(new THREE.Mesh(b, mat)); }; for (const k of [-1, 1]) { strip(q.d + k * (q.w / 2 + 0.05), q.y, t, q.h + 0.17); strip(q.d, q.y + k * (q.h / 2 + 0.05), q.w + 0.17, t); } return group; }
-export const freed = (o: THREE.Object3D) => o.traverse(q => { const m = q as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const k = m.material as THREE.MeshStandardMaterial; if (k !== mats.paint && k !== mats.tyre) { k.map?.dispose(); k.dispose(); } });
+export const freed = (o: THREE.Object3D) => o.traverse(q => { const m = q as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const k = m.material as THREE.MeshStandardMaterial; /* Plain colours are shared with other machines. */ if (k.map) { k.map.dispose(); k.dispose(); } });
 export type { Door }; export { beltEnd };

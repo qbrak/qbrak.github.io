@@ -33,8 +33,8 @@ export class Lamps {
 export class SnowTeam {
   readonly root = new THREE.Group(); readonly convoy = new Convoy(); private bodies: THREE.Mesh[] = []; private drums: THREE.InstancedMesh; private chutes: THREE.InstancedMesh; readonly plume = new Plume(TRUCKS, 72, 2); private lamps = new Lamps(TRUCKS * 8); private road: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; private pic: THREE.DataTexture; private stamp = -1; private wait = 0; private time = 0; private turn = 0; private m = TRUCKS_AT();
   constructor(private ground: Ground) {
-    this.root.name = 'snow blowers'; const paint = truckPaint(); for (let i = 0; i < TRUCKS; i++) { const b = new THREE.Mesh(body(i as 0 | 1 | 2, true), paint); b.matrixAutoUpdate = false; this.bodies.push(b); this.root.add(b); }
-    this.drums = new THREE.InstancedMesh(cutters(true), paint, TRUCKS); this.chutes = new THREE.InstancedMesh(chute(), paint, TRUCKS); this.drums.frustumCulled = this.chutes.frustumCulled = false; this.root.add(this.drums, this.chutes); settle(this.root, DUST);
+    this.root.name = 'snow blowers'; const paint = truckPaint(); for (let i = 0; i < TRUCKS; i++) { const b = new THREE.Mesh(body(i as 0 | 1 | 2), paint); b.matrixAutoUpdate = false; this.bodies.push(b); this.root.add(b); }
+    this.drums = new THREE.InstancedMesh(cutters(), paint, TRUCKS); this.chutes = new THREE.InstancedMesh(chute(), paint, TRUCKS); this.drums.frustumCulled = this.chutes.frustumCulled = false; this.root.add(this.drums, this.chutes); settle(this.root, DUST);
     this.pic = new THREE.DataTexture(this.convoy.bare, this.convoy.cols, LANES, THREE.RedFormat); this.pic.magFilter = this.pic.minFilter = THREE.LinearFilter; this.pic.unpackAlignment = 1; this.road = this.strip(); this.root.add(this.road, this.lamps.points, this.plume.mesh);
   }
   /** Bare pavement laid over the snow of the ground picture, shown only where a truck has been. */

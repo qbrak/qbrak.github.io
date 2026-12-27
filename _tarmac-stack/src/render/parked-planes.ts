@@ -303,7 +303,7 @@ function build(k: Kit, s: AircraftSpec, c: Scheme, row: number, dress: Dress) {
 // ---- On the airport ----------------------------------------------------------------------------------------------------------------
 
 /** A stretch of ramp in airport coordinates. */ export interface Area { x0: number; x1: number; z0: number; z1: number }
-interface One { p: Parked; /** Index range in its line's mesh. */ from: number; count: number; /** Six indices of its shadow. */ quad: number }
+interface One { p: Parked; /** Index range in its line's mesh. */ from: number; count: number; /** Where the indices of its shadow start. */ quad: number }
 const hullOf = (p: P2[]) => { const q = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (r: P2[]) => { const o: P2[] = []; for (const c of r) { while (o.length > 1) { const [a, b] = o.slice(-2); if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) break; o.pop(); } o.push(c); } o.pop(); return o; }; return [...half(q), ...half(q.reverse())]; };
 
 export class ParkedPlanes {
@@ -312,37 +312,49 @@ export class ParkedPlanes {
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!; paintSkins(g); const rows = new Map<string, number>(), kits = new Map<Line, Kit>(), ones = new Map<Line, One[]>();
     list.forEach((p, i) => {
       const s = specOf(p.type), scheme: Scheme = PAINTS[p.paint], key = `${p.type} ${p.paint} ${!!p.shades}`; let row = rows.get(key); if (row === undefined) { row = rows.size + 1; if ((row + 1) * ROW > H) throw new Error('No room for another paint scheme: share one, or make the picture taller.'); rows.set(key, row); paintRow(g, row, s, scheme, new Hull(s), p); }
-      const k = kits.get(p.line) ?? new Kit(), o = ones.get(p.line) ?? []; kits.set(p.line, k); ones.set(p.line, o); const from = k.idx.length; k.at.makeRotationY(p.yaw).setPosition(p.x, ground(p.x, p.z), p.z); if (s.taildragger) { /* Sits on its tail wheel. */ const t = rad(s.taildragger); k.at.multiply(new THREE.Matrix4().makeRotationZ(t).setPosition(Math.sin(t) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(t)), 0)); } build(k, s, scheme, row, p); o.push({ p, from, count: k.idx.length - from, quad: i * 6 }); this.sizes.push(Math.max(s.span, s.length) + 2 * s.height + 4);
+      const k = kits.get(p.line) ?? new Kit(), o = ones.get(p.line) ?? []; kits.set(p.line, k); ones.set(p.line, o); const from = k.idx.length; k.at.makeRotationY(p.yaw).setPosition(p.x, ground(p.x, p.z), p.z); if (s.taildragger) { /* Sits on its tail wheel. */ const t = rad(s.taildragger); k.at.multiply(new THREE.Matrix4().makeRotationZ(t).setPosition(Math.sin(t) * s.gear.mainR, s.gear.mainR * (1 - Math.cos(t)), 0)); } build(k, s, scheme, row, p); o.push({ p, from, count: k.idx.length - from, quad: i * SIDES * 3 }); this.sizes.push(Math.max(s.span, s.length) + 2 * s.height + 4);
     });
     const map = new THREE.CanvasTexture(c); map.onUpdate = () => { c.width = c.height = 1; }; /* On the graphics chip now, so the canvas gives its memory back. */ map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.36, metalness: 0.04 }); mat.userData.finish = 'paint'; this.paint = mat;
     for (const [line, k] of kits) { const q = new THREE.BufferGeometry(), index = new Uint32Array(k.idx); for (const [n, a, m] of [['position', k.pos, 3], ['normal', k.nor, 3], ['uv', k.uv, 2], ['color', k.col, 3]] as const) q.setAttribute(n, new THREE.Float32BufferAttribute(a, m)); q.setIndex(new THREE.BufferAttribute(index.slice(), 1)); q.computeBoundingSphere(); const mesh = new THREE.Mesh(q, mat); mesh.name = `parked ${line}`; this.lines.set(line, { mesh, index, planes: ones.get(line)! }); this.root.add(mesh); }
     // Shadows are a picture on the ground: these planes don't move, and it is drawn again when the sun has.
     this.paper.width = this.paper.height = SHADE * GRID; this.tex = new THREE.CanvasTexture(this.paper); this.tex.flipY = false; const pos: number[] = [], uv: number[] = [], idx: number[] = [];
-    list.forEach((p, i) => { const h = this.sizes[i] / 2, u = (i % GRID) / GRID, v = Math.floor(i / GRID) / GRID, e = 1 / GRID; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = p.x + a * h, z = p.z + b * h; pos.push(x, ground(x, z) + 0.03, z); uv.push(u + (a + 1) / 2 * e, v + (b + 1) / 2 * e); } const o = i * 4; idx.push(o, o + 2, o + 1, o, o + 3, o + 2); });
-    this.shadeAt = new Uint16Array(idx); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(new THREE.BufferAttribute(this.shadeAt.slice(), 1)); this.shade = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color: '#14213a', map: this.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); this.shade.name = 'parked shadows'; this.shade.renderOrder = -1; this.root.add(this.shade);
+    list.forEach((_, i) => { for (let k = 0; k < SIDES; k++) { pos.push(0, 0, 0); uv.push(0, 0); if (k > 1) idx.push(i * SIDES, i * SIDES + k, i * SIDES + k - 1); else idx.push(0, 0, 0); } });
+    this.shadeAt = new Uint16Array(idx); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(new THREE.BufferAttribute(this.shadeAt.slice(), 1)); this.shade = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color: '#14213a', map: this.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); (this.shade.material as THREE.Material).onBeforeCompile = m => { Object.assign(m.uniforms, { tCast: { value: this.casts.target.texture }, hard: this.hard }); m.fragmentShader = m.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tCast; uniform float hard;')
+      // Soft shade from the sky and the sharp shadow of the sun, one through the other. The edge of a shadow is a few centimetres wide.
+      .replace('#include <map_fragment>', `float lit = 1.; if (hard > .02) { vec2 e = vec2(.45, .45) / ${(SHARP * GRID).toFixed(1)}; lit -= .5 * hard * .5 * (texture2D(tCast, vMapUv + e).r + texture2D(tCast, vMapUv - e).r); } diffuseColor.a *= 1. - (1. - texture2D(map, vMapUv).a * (1. - .43 * hard)) * lit;`); }; this.soft(); this.shade.name = 'parked shadows'; this.shade.renderOrder = -1; this.root.add(this.shade); this.trim(0, list.length);
   }
-  /** Follow the sun in bigger steps and draw one plane a frame. */ thrift = false; private parts = new Map<string, ReturnType<typeof collisionParts>>();
-  private sun = new THREE.Vector3(); private hard = -1; private next = Infinity; private readonly tint = new THREE.Color('#14213a');
+  /** Lay each plane's shadow on an outline with eight sides that fits it closely. A full square would be mostly empty, and a phone pays for every empty pixel of it. */
+  private trim(from: number, to: number, lean = new THREE.Vector2()) {
+    const at = this.shade.geometry.attributes.position as THREE.BufferAttribute, uv = this.shade.geometry.attributes.uv as THREE.BufferAttribute, far = new Float32Array(SIDES), D = Array.from({ length: SIDES }, (_, k) => [Math.cos(k * Math.PI * 2 / SIDES), Math.sin(k * Math.PI * 2 / SIDES)]);
+    for (const { mesh, index, planes } of this.lines.values()) for (const o of planes) {
+      const i = this.list.indexOf(o.p); if (i < from || i >= to) continue; const p = o.p, h = this.sizes[i] / 2, q = mesh.geometry.attributes.position.array, y0 = this.ground(p.x, p.z); far.fill(0);
+      for (let n = o.from; n < o.from + o.count; n++) { const v = index[n] * 3, x = q[v] - p.x, z = q[v + 2] - p.z, up = Math.max(q[v + 1] - y0, 0), a = x - lean.x * up, b = z - lean.y * up; for (let k = 0; k < SIDES; k++) { const [c, d] = D[k], l = Math.max(x * c + z * d + SOFT, a * c + b * d + 0.4); if (l > far[k]) far[k] = l; } }
+      // Never past its own square of the picture, where the next plane begins.
+      for (let k = 0; k < SIDES; k += 2) far[k] = Math.min(far[k], h); for (let k = 1; k < SIDES; k += 2) far[k] = Math.min(far[k], (far[k - 1] + far[(k + 1) % SIDES]) * Math.SQRT1_2);
+      for (let k = 0; k < SIDES; k++) { const [c, d] = D[k], l = far[k], s = (far[(k + 1) % SIDES] - l * Math.cos(Math.PI * 2 / SIDES)) / Math.sin(Math.PI * 2 / SIDES), x = c * l - d * s, z = d * l + c * s, n = i * SIDES + k; at.setXYZ(n, p.x + x, this.ground(p.x + x, p.z + z) + 0.03, p.z + z); uv.setXY(n, (i % GRID + 0.5 + x / h / 2) / GRID, (Math.floor(i / GRID) + 0.5 + z / h / 2) / GRID); }
+    }
+    at.needsUpdate = uv.needsUpdate = true;
+  }
+  /** Follow the sun in bigger steps and draw one plane a frame. */ thrift = false;
+  private sun = new THREE.Vector3(); private next = 0; private hard = { value: 0 }; private readonly tint = new THREE.Color('#0d1119'); private casts = new Casts();
   /**
    * Follow the sun. `hard` is how clear its shadows are, 0 to 1; without it only the soft shade underneath is left. `day` is 1 in
-   * daylight and 0 at night. A few planes are drawn each frame and shown together, unless `now` asks for all of them at once.
+   * daylight and 0 at night. A few planes are drawn each frame, unless `now` asks for all of them at once.
    */
-  look(sun: THREE.Vector3, hard: number, day: number, now: boolean) {
-    (this.shade.material as THREE.MeshBasicMaterial).color.copy(this.tint).multiplyScalar(0.08 + 0.92 * day);
-    if (now || this.next === Infinity && (Math.abs(hard - this.hard) > 0.12 || hard > 0.02 && this.sun.angleTo(sun) > (this.thrift ? 0.1 : 0.05))) { this.next = 0; this.sun.copy(sun); this.hard = hard; }
-    if (this.next === Infinity) return; const end = now ? this.list.length : Math.min(this.list.length, this.next + (this.thrift ? 1 : 3)); this.draw(this.next, end); this.next = end;
-    if (end === this.list.length) { this.next = Infinity; this.tex.needsUpdate = true; }
+  look(r: THREE.WebGLRenderer, sun: THREE.Vector3, hard: number, day: number, now: boolean) {
+    (this.shade.material as THREE.MeshBasicMaterial).color.copy(this.tint).multiplyScalar(0.08 + 0.92 * day); this.hard.value = hard;
+    if (hard > 0.02 && (now || this.next === Infinity && this.sun.angleTo(sun) > (this.thrift ? 0.04 : 0.02) || !this.sun.lengthSq())) { this.next = 0; this.sun.copy(sun); }
+    if (this.next === Infinity || !this.sun.lengthSq()) return; const end = now ? this.list.length : Math.min(this.list.length, this.next + (this.thrift ? 1 : 3));
+    this.casts.draw(r, this.sun, this.list, this.sizes, this.lines.values(), this.next, end, this.ground); this.trim(this.next, end, this.casts.lean.value); this.next = end === this.list.length ? Infinity : end;
   }
-  private draw(from: number, to: number) {
-    const g = this.paper.getContext('2d')!, { sun, hard } = this, up = Math.max(0.05, sun.y), long = Math.min(1, 1.1 * up / (Math.hypot(sun.x, sun.z) + 1e-6)) / up; /* A low sun would throw them out of the picture, so they stop growing there. */
+  /** The soft shade underneath, which stays the same all day: the blurred shadow of a shape drawn far off the picture, which works in every browser, unlike a filter. */
+  private soft() {
+    const g = this.paper.getContext('2d')!, known = new Map<string, ReturnType<typeof collisionParts>>();
     this.list.forEach((p, i) => {
-      if (i < from || i >= to) return;
-      const f = SHADE / this.sizes[i], ox = (i % GRID + 0.5) * SHADE, oy = (Math.floor(i / GRID) + 0.5) * SHADE, c = Math.cos(p.yaw), n = Math.sin(p.yaw), parts = this.parts.get(p.type) ?? this.parts.set(p.type, collisionParts(specOf(p.type)).filter(q => !q.name.includes('propeller'))).get(p.type)!; g.save(); g.beginPath(); g.rect(ox - SHADE / 2 + 1, oy - SHADE / 2 + 1, SHADE - 2, SHADE - 2); g.clip(); g.clearRect(ox - SHADE / 2, oy - SHADE / 2, SHADE, SHADE);
-      const cast = (kx: number, kz: number) => { g.beginPath(); for (const q of parts) { hullOf(q.points.map(v => [ox + (v.x * c + v.z * n - v.y * kx) * f, oy + (-v.x * n + v.z * c - v.y * kz) * f])).forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); } g.fill(); };
-      // The soft shade underneath is the blurred shadow of a shape drawn far off the picture, which works in every browser, unlike a filter.
-      g.save(); g.shadowColor = `rgba(255,255,255,${0.42 - 0.18 * hard})`; g.shadowBlur = f * 2.2; g.shadowOffsetX = FARAWAY; g.translate(-FARAWAY, 0); cast(0, 0); g.restore();
-      if (hard > 0.02) { g.fillStyle = `rgba(255,255,255,${0.56 * hard})`; cast(sun.x * long, sun.z * long); } g.restore();
+      const f = SHADE / this.sizes[i], ox = (i % GRID + 0.5) * SHADE, oy = (Math.floor(i / GRID) + 0.5) * SHADE, c = Math.cos(p.yaw), n = Math.sin(p.yaw), parts = known.get(p.type) ?? known.set(p.type, collisionParts(specOf(p.type)).filter(q => !q.name.includes('propeller'))).get(p.type)!; g.save(); g.beginPath(); g.rect(ox - SHADE / 2 + 1, oy - SHADE / 2 + 1, SHADE - 2, SHADE - 2); g.clip();
+      g.shadowColor = 'rgba(255,255,255,0.42)'; g.shadowBlur = f * 2.2; g.shadowOffsetX = FARAWAY; g.translate(-FARAWAY, 0); g.beginPath(); for (const q of parts) { hullOf(q.points.map(v => [ox + (v.x * c + v.z * n) * f, oy + (-v.x * n + v.z * c) * f])).forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); } g.fill(); g.restore();
     });
+    this.tex.needsUpdate = true;
   }
   /** Those that are there now. */ standing: Parked[] = [];
   /** Drawn by something else for now. Their shadows stay. */ private away = new Set<Parked>();
@@ -355,10 +367,32 @@ export class ParkedPlanes {
     const shade: number[] = [], here = new Set(this.standing);
     for (const { mesh, index, planes } of this.lines.values()) {
       const at = mesh.geometry.index!, out = at.array as Uint32Array; let n = 0;
-      for (const o of planes) if (here.has(o.p)) { shade.push(...this.shadeAt.subarray(o.quad, o.quad + 6)); if (this.away.has(o.p)) continue; out.set(index.subarray(o.from, o.from + o.count), n); n += o.count; }
+      for (const o of planes) if (here.has(o.p)) { shade.push(...this.shadeAt.subarray(o.quad, o.quad + SIDES * 3)); if (this.away.has(o.p)) continue; out.set(index.subarray(o.from, o.from + o.count), n); n += o.count; }
       at.needsUpdate = true; mesh.geometry.setDrawRange(0, n); mesh.visible = n > 0;
     }
     const q = this.shade.geometry.index!; (q.array as Uint16Array).set(shade); q.needsUpdate = true; this.shade.geometry.setDrawRange(0, shade.length); this.shade.visible = shade.length > 0;
   }
 }
-const SHADE = 204, GRID = 6, FARAWAY = 5000;
+/** Pixels across each plane's square in the picture of soft shade, squares in a row, and pixels across a square of the sharp one. */ const SHADE = 100, GRID = 6, FARAWAY = 5000, SHARP = 400, /** Corners of a shadow's outline. */ SIDES = 8, /** How far the soft shade reaches past the plane, in metres. */ SOFT = 2.6;
+/**
+ * The shadows that the sun throws from the parked planes, in their true shape: each plane is flattened onto the ground along the sunlight and drawn
+ * into its own square of one picture. That is done by the graphics chip, and only when the sun has moved.
+ */
+class Casts {
+  readonly target = new THREE.WebGLRenderTarget(SHARP * GRID, SHARP * GRID, { format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
+  private eye = new THREE.OrthographicCamera(); private room = new THREE.Scene(); private to = { value: new THREE.Vector4() }; readonly lean = { value: new THREE.Vector2() }; private shapes = new Map<THREE.BufferGeometry, THREE.BufferGeometry>(); private was = new THREE.Color();
+  private flat = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: { to: this.to, lean: this.lean }, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, vertexShader: 'uniform vec4 to; uniform vec2 lean; void main() { gl_Position = vec4((position.xz - lean * max(position.y - to.y, 0.) - to.xz) * to.w, .5, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.); }' }));
+  /** One plane at a time, finer than it is kept, so that the edges come out smooth. */ private fine = new THREE.WebGLRenderTarget(SHARP * 2, SHARP * 2, { format: THREE.RedFormat, depthBuffer: false, samples: 4, minFilter: THREE.LinearFilter });
+  private page = new THREE.Scene(); private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: this.fine.texture } }, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, .5, 1.); }', fragmentShader: `uniform sampler2D t; varying vec2 u; void main() { vec2 e = vec2(1., -1.) / ${(SHARP * 2).toFixed(1)}; gl_FragColor = vec4((texture2D(t, u + e.xx).r + texture2D(t, u + e.xy).r + texture2D(t, u + e.yx).r + texture2D(t, u + e.yy).r) * .25); }` }));
+  constructor() { this.flat.frustumCulled = this.quad.frustumCulled = false; this.room.add(this.flat); this.page.add(this.quad); }
+  draw(r: THREE.WebGLRenderer, sun: THREE.Vector3, list: Parked[], sizes: number[], lines: Iterable<{ mesh: THREE.Mesh; index: Uint32Array; planes: One[] }>, from: number, to: number, ground: (x: number, z: number) => number) {
+    const up = Math.max(0.05, sun.y), long = Math.min(1, 1.1 * up / (Math.hypot(sun.x, sun.z) + 1e-6)) / up; /* A low sun would throw them out of the picture, so they stop growing there. */ this.lean.value.set(sun.x * long, sun.z * long);
+    const before = r.getRenderTarget(), auto = r.autoClear, alpha = r.getClearAlpha(), t = this.target; r.getClearColor(this.was); r.autoClear = false; r.setClearColor('#000', 0); t.scissorTest = true;
+    for (const { mesh, index, planes } of lines) for (const o of planes) {
+      const i = list.indexOf(o.p); if (i < from || i >= to) continue; let g = this.shapes.get(mesh.geometry); if (!g) { g = new THREE.BufferGeometry(); g.setAttribute('position', mesh.geometry.attributes.position); g.setIndex(new THREE.BufferAttribute(index, 1)); this.shapes.set(mesh.geometry, g); }
+      g.setDrawRange(o.from, o.count); this.flat.geometry = g; this.to.value.set(o.p.x, ground(o.p.x, o.p.z), o.p.z, 2 / sizes[i]); const x = (i % GRID) * SHARP, y = Math.floor(i / GRID) * SHARP; t.viewport.set(x, y, SHARP, SHARP); t.scissor.set(x + 2, y + 2, SHARP - 4, SHARP - 4);
+      r.setRenderTarget(this.fine); r.clear(true, false, false); r.render(this.room, this.eye); r.setRenderTarget(t); r.render(this.page, this.eye);
+    }
+    r.setRenderTarget(before); r.autoClear = auto; r.setClearColor(this.was, alpha);
+  }
+}

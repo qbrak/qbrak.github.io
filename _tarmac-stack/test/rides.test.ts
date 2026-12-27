@@ -4,7 +4,7 @@ import { SPARES } from '../src/render/people/yard.ts';
 import { block, curbs, free, hits, settle, survey, type Block } from '../src/walk/place.ts';
 import { Vector3 } from 'three';
 import { airfield, ground, keepIn } from '../src/render/billings.ts';
-import { Springs } from '../src/walk/garage.ts';
+import { Springs } from '../src/walk/springs.ts';
 import { WAGON, wagon } from '../src/render/wagon.ts';
 import { takeWheel, TugDrive } from '../src/walk/tug-drive.ts';
 import { blocks, CARTED, clash, doorstep, Drive, DRIVEN, gap, isHome, keepTug, outline, park, resume, RIDES, ROAD, soften, solidify, stance, stay, tidy, tugSpec, type Ask, type AtWheel, type Ride } from '../src/walk/rides.ts';

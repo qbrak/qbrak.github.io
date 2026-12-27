@@ -21,7 +21,7 @@ const KIND: Record<MachineName, Kind> = { loader: 'loader', bagtug: 'tug', cater
 let made: { loader: LoaderMesh; tug: TugRig; cater: CaterMesh } | null = null; const rigs = () => (made ??= { loader: new LoaderMesh(), tug: new TugRig(), cater: new CaterMesh() });
 const machine = (name: MachineName) => ({
   name, spec: SPECS[KIND[name]] as TugSpec,
-  look(tug: Tug): { root: THREE.Object3D; /** Where the driver sits and looks from, in the frame of the machine. */ seat: THREE.Vector3; eye: THREE.Vector3; update(dt: number, time: number): void } { const m: Rig = rigs()[KIND[name]], update = (dt: number) => { const b = tug.body; m.root.position.set(b.pos.x, b.pos.y, b.pos.z); m.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); m.update(dt, tug.forwardSpeed, tug.steerAngle, tug.brake > 0.05); }; update(0); return { root: m.root, seat: m.seat, eye: m.eye, update }; },
+  look(tug: Tug): { root: THREE.Object3D; /** What leans on the wheels, with the driver in it. */ body: THREE.Object3D; /** Where the driver sits and looks from, in the frame of the machine. */ seat: THREE.Vector3; eye: THREE.Vector3; update(dt: number, time: number): void } { const m: Rig = rigs()[KIND[name]], update = (dt: number) => { const b = tug.body; m.root.position.set(b.pos.x, b.pos.y, b.pos.z); m.root.quaternion.set(b.rot.x, b.rot.y, b.rot.z, b.rot.w); m.update(dt, tug.forwardSpeed, tug.steerAngle, tug.brake > 0.05, tug.rpm); }; update(0); return { root: m.root, body: m.body, seat: m.seat, eye: m.eye, update }; },
 });
 export const loader = machine('loader'), bagtug = machine('bagtug'), catering = machine('catering');
 

@@ -23,9 +23,10 @@ export function detailTexture() {
   const soft = cloudNoise(n, r);
   g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighten';
   /* Draws a path wherever it shows on the tile, wrapped round the edges. */ const wrap = (p: number[], draw: () => void) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); } for (let ox = -n; ox <= n; ox += n) for (let oy = -n; oy <= n; oy += n) { if (x1 + ox < -30 || x0 + ox > n + 30 || y1 + oy < -30 || y0 + oy > n + 30) continue; g.setTransform(1, 0, 0, 1, ox, oy); g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); draw(); } };
-  // Cracks wander about a heading, mostly along or across the paving, and fork now and then.
-  const crack = (x: number, y: number, way: number, len: number, wide: number) => { const p = [x, y]; let a = way; for (let i = 0; i < len; i++) { a += (way - a) * 0.22 + (r() - 0.5) * 1.15; x += Math.cos(a) * 7; y += Math.sin(a) * 7; p.push(x, y); if (len > 16 && r() < 0.035) crack(x, y, way + (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.8), 6 + r() * 14, wide * 0.8); } wrap(p, () => { for (let k = 1; k <= 6; k++) { g.lineWidth = (6.5 - k) * 2 * wide; g.strokeStyle = `rgb(0,${Math.round(k / 6 * 255)},0)`; g.stroke(); } }); };
-  for (let k = 0; k < 15; k++) crack(r() * n, r() * n, Math.floor(r() * 4) * Math.PI / 2 + (r() - 0.5) * 0.7, 18 + r() * 60, 0.75 + r() * 0.4);
+  // Cracks run for metres about one heading, jagged at every size, and fork now and then. They open and close along the way and thin out to nothing at both ends.
+  const crack = (x: number, y: number, way: number, len: number, wide: number, root = false) => { const p = [x, y]; let a = way, lean = 0; for (let i = 0; i < len; i++) { if (i % 9 === 0) lean = (r() - 0.5) * 0.9; a = way + lean + (r() - 0.5) * 1.5; x += Math.cos(a) * 3.5; y += Math.sin(a) * 3.5; p.push(x, y); if (len > 40 && r() < 0.016) crack(x, y, way + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.8), 12 + r() * 34, wide * 0.8, true); }
+    const run = 6, all = p.length / 2 - 1; for (let i = 0; i < all; i += run) { const t = (i + run / 2) / all, end = Math.min(1, (1 - t) * 4, root ? 1 : t * 4), open = wide * (0.8 + 0.2 * r()) * (0.45 + 0.55 * end), q = p.slice(i * 2, (Math.min(i + run, all) + 1) * 2); wrap(q, () => { for (let k = 1; k <= 6; k++) { g.lineWidth = (6.5 - k) * 2 * open; g.strokeStyle = `rgb(0,${Math.round(k / 6 * 255)},0)`; g.stroke(); } }); } };
+  for (let k = 0; k < 15; k++) crack(r() * n, r() * n, Math.floor(r() * 4) * Math.PI / 2 + (r() - 0.5) * 0.7, 50 + r() * 150, 0.75 + r() * 0.4);
   // Tyres turning: two marks side by side, uneven along their length.
   for (let k = 0; k < 9; k++) { const x = r() * n, y = r() * n, R = 90 + r() * r() * 420, a0 = r() * 7, sweep = 0.5 + r() * 1.1, gap = 34 + r() * 14, w = 2.2 + r() * 2.6, v = 90 + r() * 130; for (const q of [R, R + gap]) for (let i = 0; i < 24; i++) { const p: number[] = [], e = Math.sin((i + 0.5) / 24 * Math.PI) * (0.55 + 0.45 * r()); for (let j = 0; j < 5; j++) { const a = a0 + sweep * (i + j / 4) / 24; p.push(x + Math.cos(a) * q, y + Math.sin(a) * q); } wrap(p, () => { for (const [f, l] of [[1.5, 0.4], [1, 0.8], [0.6, 1]]) { g.lineWidth = w * f; g.strokeStyle = `rgb(${Math.round(v * e * l)},0,0)`; g.stroke(); } }); } }
   // Drips gather under where engines stood: a faint wide stain, a few heavy spots, and small ones strewn round them.
@@ -34,7 +35,7 @@ export function detailTexture() {
   const p = g.getImageData(0, 0, n, n).data; for (let i = 0, k = 0; i < d.length; i += 4, k++) { d[i] = p[i]; d[i + 1] = p[i + 1]; d[i + 2] = soft[k]; d[i + 3] = p[i + 2]; }
   cloudMap(d, n); return tiled(d, n, 4);
 }
-/** Stones in their binder, one tile 2.4 m: red and green slope, blue how light each stone is, alpha height. Far off, the smaller copies of it average to flat by themselves. */
+/** Stones in their binder, one tile 1.7 m: red and green slope, blue how light each stone is, alpha height. Far off, the smaller copies of it average to flat by themselves. */
 function stoneTexture() {
   const n = 1024, r = random(4242), h = new Float32Array(n * n), tone = new Float32Array(n * n).fill(0.40), d = new Uint8Array(n * n * 4), rough = new Float32Array(n * n); noise(rough, n, 256, 0.16, r); noise(rough, n, 512, 0.16, r);
   for (let k = 0; k < 42000; k++) { const x = r() * n, y = r() * n, big = r(), R = 1.5 + big * big * 3.6, top = 0.45 + r() * 0.55, t = 0.5 + (r() - 0.5) * (r() < 0.2 ? 0.9 : 0.4), e = 0.7 + r() * 0.6, tx = (r() - 0.5) * 0.12, ty = (r() - 0.5) * 0.12, i0 = Math.ceil(x - R * 1.3), i1 = x + R * 1.3, j0 = Math.ceil(y - R * 1.3), j1 = y + R * 1.3;
@@ -44,6 +45,17 @@ function stoneTexture() {
   for (let i = 0; i < h.length; i++) tone[i] = tone[i] * 0.8 + h[i] * 0.22; for (const a of [tone, h]) { const m = 32, k = n / m, low = new Float32Array(m * m); let all = 0; for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o++) low[Math.floor(y / k) * m + Math.floor(x / k)] += a[o]; for (let i = 0; i < low.length; i++) { low[i] /= k * k; all += low[i] / low.length; }
     for (let y = 0, o = 0; y < n; y++) { const f = (y + 0.5) / k - 0.5 + m, j = Math.floor(f), q = f - j, A = j % m * m, B = (j + 1) % m * m; for (let x = 0; x < n; x++, o++) { const g = (x + 0.5) / k - 0.5 + m, i = Math.floor(g), p = g - i, u = i % m, v = (i + 1) % m; a[o] += all - ((low[A + u] * (1 - p) + low[A + v] * p) * (1 - q) + (low[B + u] * (1 - p) + low[B + v] * p) * q); } } }
   const byte = (v: number) => v < 0 ? 0 : v > 255 ? 255 : v; for (let y = 0, o = 0; y < n; y++) { const up = ((y + n - 1) % n) * n, dn = ((y + 1) % n) * n, me = y * n; for (let x = 0; x < n; x++, o++) { const i = o * 4; d[i] = byte(127.5 + (h[me + (x + 1) % n] - h[me + (x + n - 1) % n]) * 110); d[i + 1] = byte(127.5 + (h[dn + x] - h[up + x]) * 110); d[i + 2] = byte(255 * tone[o]); d[i + 3] = byte(255 * h[o]); } }
+  return tiled(d, n, 2);
+}
+
+/** What years of sun, frost and tyres do, one tile 9.1 m: red worn patches with ragged edges, green a net of hair cracks as a ramp towards each crack, blue specks and pits the size of a hand. Far off it averages to flat. */
+function wearTexture() {
+  const n = 512, r = random(1901), d = new Uint8Array(n * n * 4), a = new Float32Array(n * n), b = new Float32Array(n * n), u = new Float32Array(n * n), v = new Float32Array(n * n);
+  for (const [m, g] of [[7, 0.30], [17, 0.26], [41, 0.20], [97, 0.14], [211, 0.10]]) noise(a, n, m, g, r); for (const [m, g] of [[60, 0.35], [131, 0.35], [256, 0.30]]) noise(b, n, m, g, r); for (const q of [u, v]) { noise(q, n, 24, 14, r); noise(q, n, 90, 7, r); }
+  const m = 13, side = n / m, at = Float32Array.from({ length: m * m * 2 }, r), clip = (x: number) => x < 0 ? 0 : x > 1 ? 255 : x * 255;
+  for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o++) {
+    const p = (x + u[o]) / side, q = (y + v[o]) / side, I = Math.floor(p), J = Math.floor(q); let one = 9, two = 9; for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) { const k = (((j + m) % m) * m + (i + m) % m) * 2, e = i + at[k] - p, f = j + at[k + 1] - q, l = e * e + f * f; if (l < one) { two = one; one = l; } else if (l < two) two = l; }
+    const i = o * 4; d[i] = clip(0.5 + (a[o] - 0.5) * 2.6); d[i + 1] = clip(1 - (Math.sqrt(two) - Math.sqrt(one)) * side / 7); d[i + 2] = clip(0.5 + (b[o] - 0.5) * 2); d[i + 3] = 255; }
   return tiled(d, n, 2);
 }
 
@@ -59,65 +71,71 @@ vec3 smear(vec2 bend, float to, float len, float room) { vec2 u = gl_FragCoord.x
 /** Side of the squares that each take their own piece of the crack picture. Their edges fall on a joint or a paving seam, where cracks do stop in life. Three slabs, or four paver widths. */ const CELL = 18.3;
 /**
  * Open land, tarmac and concrete, dry or wet. The painted picture says where pavement is and how light it is; everything finer is added here.
- * Joints, slabs, seams and patches are worked out rather than looked up, so they are sharp from the seat and never shimmer. Dry it takes 5 lookups, on phones 4.
+ * Joints, slabs, seams and patches are worked out rather than looked up, so they are sharp from the seat and never shimmer. Dry it takes 6 lookups, on phones 5.
  */
 export class Ground {
   private lean = false; private level = 1; private full = new THREE.MeshStandardMaterial({ roughness: 0.96 }); private plain = new THREE.MeshLambertMaterial();
   constructor(private mesh: THREE.Mesh, q: GroundInputs) {
-    const stone = stoneTexture(); for (const m of [this.full, this.plain]) { m.userData.bare = true; this.hook(m, q, stone); }
+    const stone = stoneTexture(), worn = wearTexture(); for (const m of [this.full, this.plain]) { m.userData.bare = true; this.hook(m, q, stone, worn); }
     onQuality((l, s) => { this.lean = s.lean; if (!s.lean && l !== this.level) { this.level = l; this.full.needsUpdate = true; } this.mesh.material = this.material; });
   }
   /** Phones and the lowest level use the lean one: matte light worked out once for the whole ground, the sky from a small picture. */
   get material(): THREE.Material { return this.lean ? this.plain : this.full; }
-  private hook(mat: THREE.Material, q: GroundInputs, stone: THREE.Texture) {
+  private hook(mat: THREE.Material, q: GroundInputs, stone: THREE.Texture, worn: THREE.Texture) {
   const lean = mat === this.plain, O = `vec2(${q.area.x.toFixed(1)},${q.area.z.toFixed(1)})`; mat.customProgramCacheKey = () => `ground ${lean ? 'lean' : this.level}`;
   mat.onBeforeCompile = p => {
-    Object.assign(p.uniforms, FRAME, SKY_MAP, YEAR, HEAD, SNOW, { tSat: { value: q.sat }, tPic: { value: q.pic }, tDet: { value: q.detail }, tStone: { value: stone }, tShade: { value: q.shade }, shadeK: q.shadeK, dusk: q.dusk, boxes: q.boxes, boxTop: q.boxTop, lampDir: q.lampDir, lampCol: q.lampCol });
+    Object.assign(p.uniforms, FRAME, SKY_MAP, YEAR, HEAD, SNOW, { tSat: { value: q.sat }, tPic: { value: q.pic }, tDet: { value: q.detail }, tStone: { value: stone }, tWear: { value: worn }, tShade: { value: q.shade }, shadeK: q.shadeK, dusk: q.dusk, boxes: q.boxes, boxTop: q.boxTop, lampDir: q.lampDir, lampCol: q.lampCol });
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 turf; varying vec2 gUv, gTurf; varying vec3 gP, gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv = uv; gTurf = turf; gP = position; gW = (modelMatrix * vec4(position, 1.)).xyz;');
     p.fragmentShader = `#define TAPS ${this.level > 1 ? 5 : 3}\n#define SHORE ${lean ? '.08\n#define PLAIN\n#define SOAK .25\n#define DEEP 1.\n#define NEAR 1.\n#define GLOSS .34' : '.02\n// In steady rain water covers all of the ramp, not only the hollows.\n#define SOAK mix(.25, .62, smoothstep(.65, .95, wet))\n#define GLOSS mix(.34, .78, smoothstep(.65, .95, wet))\n#define DEEP mix(1., .66, smoothstep(.65, .95, wet))\n#define NEAR mix(1., .26, smoothstep(.65, .95, wet))'}\n` + p.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LOW}${LAND}${PAVE}${GROUND}${SNOW_GLSL}
+      varying vec2 gUv, gTurf; varying vec3 gP, gW; uniform sampler2D tSat, tPic, tDet, tStone, tWear, tShade; uniform float dusk, shadeK, boxTop[${BOXES}]; uniform vec4 boxes[${BOXES}]; uniform vec4 lampDir[${STREAKS}]; uniform vec3 lampCol[${STREAKS}]; ${FRAME_GLSL}${SKY_MAP_GLSL}${LOW}${LAND}${PAVE}${GROUND}${SNOW_GLSL}
       /** x: how much of the surface is water film, y: standing water, zw: slope of the surface. */ vec4 gWet = vec4(0.); float gRough = .95;`)
     .replace('#include <color_fragment>', `{
         vec2 P = gP.xz, q = (P - ${O}) / ${q.area.size.toFixed(1)}; vec2 e = min(q, 1. - q); float inside = smoothstep(0., .04, min(e.x, e.y)); vec4 pic = texture2D(tPic, q); vec2 rwy = runway(P); float strip = rwy.x; pic.rgb = mix(pic.rgb, vec3(.170,.165,.155) * (1. - .72 * rwy.y), strip); float pave = max(pic.a * inside, strip), r = length(P);
         vec2 fw = abs(dFdx(P)) + abs(dFdy(P)) + 1e-4; float fm = max(fw.x, fw.y);
         // Two slow waves stand for age and wear over tens of metres, so that no tile of the pictures looks like the next.
         float wear = .5 + .25 * (sin(P.x * .091 + 1.7 * sin(P.y * .061)) + sin(P.y * .083 + 2.1 * sin(P.x * .047 + 1.))), use = .5 + .5 * sin(P.x * .057 - P.y * .113 + 2.3 * sin(P.y * .039 + P.x * .028));
-        vec4 b = texture2D(tDet, vec2(P.x * .879 + P.y * .477, P.y * .879 - P.x * .477) / 47.3 + .37), f = texture2D(tStone, vec2(P.x * .951 + P.y * .309, P.y * .951 - P.x * .309) / 2.4);
+        vec2 uB = vec2(P.x * .879 + P.y * .477, P.y * .879 - P.x * .477) / 47.3 + .37;
+        #ifdef PLAIN
+        vec4 b = textureLod(tDet, uB, log2(fm * 21.6) - .9); // Soft marks do not need the slow, sharp kind of lookup.
+        #else
+        vec4 b = texture2D(tDet, uB);
+        #endif
+        vec4 f = texture2D(tStone, vec2(P.x * .951 + P.y * .309, P.y * .951 - P.x * .309) / 1.7), mo = texture2D(tWear, P / 9.1); /* Far off the patches calm down, or they would crawl while you drive. */ mo.rb = mix(mo.rb, vec2(.5), .75 * smoothstep(.05, .32, fm));
         #ifdef PLAIN
         vec4 m = vec4(.5, .5, mix(f.b, b.b, .5), .5);
         #else
         vec4 m = texture2D(tStone, vec2(P.x * .8 - P.y * .6, P.y * .8 + P.x * .6) / 13.7);
         #endif
-        vec2 dx = dFdx(gUv), dy = dFdy(gUv); vec3 land = vec3(.17,.13,.09); if (r >= 60. && pave < .996) { land = textureGrad(tSat, gUv, dx, dy).rgb;
+        vec2 dx = dFdx(gUv), dy = dFdy(gUv); vec3 land = vec3(.17,.13,.09); if (pave < .996) { /* None of this is worked out where only pavement shows. */ if (r >= 60.) { land = textureGrad(tSat, gUv, dx, dy).rgb;
           // The airfield's prairie: cured straw in stands, worn dun between them, and greener where the ditches keep the rain. The satellite's own tones still show through.
-          float wide = textureGrad(tDet, P.yx / 613. + .23, dFdx(P.yx) / 613., dFdy(P.yx) / 613.).b, stand = smoothstep(.34, .66, wide * .62 + b.b * .22 + m.b * .16), damp = smoothstep(.35, .95, gTurf.y + (b.b - .5) * .4); vec3 dry = mix(vec3(.205,.158,.088), vec3(.345,.262,.140), stand); land = mix(land, mix(dry, vec3(.105,.112,.044), damp * .85) * (.80 + .4 * smoothstep(.02, .22, land.g)), gTurf.x * .9); } if (gP.y < -9.) { float steep = 1. - smoothstep(.80, .93, inverseTransformDirection(normalize(vNormal), viewMatrix).y); land = mix(land, mix(vec3(.33,.22,.12), vec3(.56,.41,.25), .5 + .32 * sin(gP.y * .62 + b.b * 13.)) * (.45 + 1.1 * m.b), steep * .8); } land = landColour(land, 0., b.b * .6 + m.b * .4); land *= .45 + .46 * mix(f.b, .5, gTurf.x * .65) + .52 * m.b + .60 * (b.b - .5); vec3 c = max(pic.a, strip) > .004 ? pic.rgb : vec3(.3);
+          float wide = textureGrad(tDet, P.yx / 613. + .23, dFdx(P.yx) / 613., dFdy(P.yx) / 613.).b, stand = smoothstep(.34, .66, wide * .62 + b.b * .22 + m.b * .16), damp = smoothstep(.35, .95, gTurf.y + (b.b - .5) * .4); vec3 dry = mix(vec3(.205,.158,.088), vec3(.345,.262,.140), stand); land = mix(land, mix(dry, vec3(.105,.112,.044), damp * .85) * (.80 + .4 * smoothstep(.02, .22, land.g)), gTurf.x * .9); } if (gP.y < -9.) { float steep = 1. - smoothstep(.80, .93, inverseTransformDirection(normalize(vNormal), viewMatrix).y); land = mix(land, mix(vec3(.33,.22,.12), vec3(.56,.41,.25), .5 + .32 * sin(gP.y * .62 + b.b * 13.)) * (.45 + 1.1 * m.b), steep * .8); } land = landColour(land, 0., b.b * .6 + m.b * .4); land *= .45 + .46 * mix(f.b, .5, gTurf.x * .65) + .52 * m.b + .60 * (b.b - .5); } vec3 c = max(pic.a, strip) > .004 ? pic.rgb : vec3(.3);
         // Light grey is old concrete, dark is asphalt. A painted building shadow is dark and blue, and must not turn one into the other.
         float shade = smoothstep(1.2, 1.45, c.b / max(c.r, .002)), old = smoothstep(mix(.20, .041, shade), mix(.26, .049, shade), c.g), grain = f.b + m.b * .35 - .675;
-        vec2 cell = floor(P / ${CELL}), in_ = P - cell * ${CELL}; vec3 h = hash3(cell + 71.), k = hash3(cell + 19.); float mark = 0., tone = 1., seal = 0., slab = 9., bare = 0.; vec2 wob = P + (m.rg - .5) * .02;
+        vec2 cell = floor(P / ${CELL}), in_ = P - cell * ${CELL}; vec3 h = hash3(cell + 71.), k = hash3(cell + 19.); float mark = 0., tone = 1., seal = 0., slab = 9., bare = 0.; vec2 wob = P + (mo.rb - .5) * .03;
         #ifdef PLAIN
         // On phones rain leaves little to spare, and cracks hardly show on black ground: they fade as it gets wet, and then the lookup is saved.
         float seen = 1. - smoothstep(.45, .75, wet); if (seen > 0.)
         #else
         const float seen = 1.;
         #endif
-        { vec2 t = h.x > .5 ? vec2(-in_.y, in_.x) : in_; if (h.y > .5) t.x = -t.x; /* Where two squares meet the card picks a blurred copy, in which no crack is left, under the seam. */ vec4 a = texture2D(tDet, t / 36.6 + h.zx * 7.); mark = a.g + (m.b - .5) * .10 - .22 * smoothstep(.45, .9, k.x) - .6 * (1. - seen); }
+        { vec2 t = h.x > .5 ? vec2(-in_.y, in_.x) : in_; if (h.y > .5) t.x = -t.x; /* Where two squares meet the card picks a blurred copy, in which no crack is left, under the seam. */ vec4 a = texture2D(tDet, t / 36.6 + h.zx * 7.); /* Short of the edge of its square a crack closes, instead of being cut off there. */ vec2 rim = min(in_, ${CELL} - in_); mark = a.g + (mo.b - .5) * .13 - .55 * smoothstep(1.6, 0., min(rim.x, rim.y) + (mo.r - .5) * 1.4) - .22 * smoothstep(.45, .9, k.x) - .6 * (1. - seen); }
         if (old < .99) { // Asphalt: paver widths with their seams, some sealed; cut-out patches; sealed cracks.
           float w = wob.x / ${(CELL / 4).toFixed(3)}, id = floor(w + .5), d = abs(w - id) * ${(CELL / 4).toFixed(3)}; vec3 s1 = hash3(vec2(id, 5.)); float seam = ln(d, s1.x > .6 ? .032 : .006, fw.x); seal = seam * (s1.x > .6 ? 1. : .55); tone = .955 + .09 * hash3(vec2(floor(w), 11.)).y;
-          float cut = .85 + .04 * k.x, soft = clamp(fm * 28. * .16, .05, .5); seal = max(seal, smoothstep(cut - soft, cut + soft, mark + soft * .5) * (1. - .35 * smoothstep(.1, .5, soft)));
+          /* One square in four had its cracks filled with tar: wide and smooth. The others gape, thin and ragged. */ float cut = k.z > .75 ? .80 : .87 + .04 * k.x, soft = clamp(fm * 28. * .16, .05, .5); seal = max(seal, smoothstep(cut - soft, cut + soft, mark + soft * .5) * (1. - .35 * smoothstep(.1, .5, soft)));
           if (k.y > .45) { vec2 half_ = vec2(.8 + 1.5 * h.z, .6 + 3. * k.z * k.z), o = abs(in_ - ${CELL} * (.25 + .5 * vec2(h.y, k.x)) + (m.rg - .5) * .03) - half_; float far = max(o.x, o.y), on = clamp(.5 - far / fm, 0., 1.); tone *= mix(1., k.y > .72 ? .80 : 1.10, on); seal = max(seal * (1. - on), ln(abs(far), .028, fm)); }
-          tone *= .90 + .20 * wear; }
+          tone *= .90 + .20 * wear; /* Where the wear is worst a net of hair cracks has opened. */ float net = smoothstep(.62, .92, mo.g) * smoothstep(.52, .72, b.b + (wear - .5) * .4 + (mo.r - .5) * .3) * (1. - clamp(fm * 7., 0., 1.)); seal = max(seal, net * .5); }
         float dark = seal * (1. - old), joint = 0.;
         if (old > .01) { // Concrete: slabs of 6.1 m, each its own shade, sawn joints with sealant, a few broken corners and chipped edges.
           vec2 g = wob / 6.1, id = floor(g), at = (g - id) * 6.1, d = min(at, 6.1 - at); vec3 s1 = hash3(id + 3.), s2 = hash3(id + 57.); slab = min(d.x, d.y); float near_ = slab == d.x ? fw.x : fw.y; joint = max(ln(d.x, .011, fw.x), ln(d.y, .011, fw.y));
           bare = max(ln(slab, .011 + .05 * smoothstep(.60, .78, b.b * .4 + m.b * .7) * step(.4, s2.z), near_) - joint, 0.); float crack = 0.;
-          if (s1.y > .80) { vec2 o = vec2(s1.z > .5 ? at.x : 6.1 - at.x, s2.x > .5 ? at.y : 6.1 - at.y); float far = o.x * (.7 + s2.y * .6) + o.y - (.5 + 1.3 * s2.z) + (b.b - .5) * 1.1 + (m.g - .5) * .12; crack = ln(abs(far), .005, fm) * .9; tone = mix(tone, tone * .95, old * step(far, 0.)); }
+          if (s1.y > .80) { vec2 o = vec2(s1.z > .5 ? at.x : 6.1 - at.x, s2.x > .5 ? at.y : 6.1 - at.y); float far = o.x * (.7 + s2.y * .6) + o.y - (.5 + 1.3 * s2.z) + (b.b - .5) * 1.1 + (mo.g - .5) * .06; crack = ln(abs(far), .005, fm) * .9; tone = mix(tone, tone * .95, old * step(far, 0.)); }
           float hair = smoothstep(.93 - clamp(fm * 3., .02, .4), .97, mark) * step(.45, k.z) * (1. - clamp(fm * 4., 0., .8)); joint = max(joint, max(crack, hair) * .75); float own = .86 + .22 * s1.x; own = mix(own, .97, smoothstep(2., 9., fm)); tone = mix(tone, own * (.95 + .10 * wear), old); joint *= old; bare *= old; }
         // Tone: stones, blotches, then marks left by use. Each kind has its own places, so the ramp is not dirty all over.
         // Asphalt that has lain in the sun for years is a warm light grey, not blue: the binder has worn off the stones.
         c *= mix(vec3(1.30, 1.25, 1.17), vec3(1.), old); c *= tone * (1. + grain * mix(.82, .55, old));
         // Worn asphalt is mottled: ragged light patches where the fines are gone, darker where the binder still holds.
-        float bald = smoothstep(.34, .66, b.b + (f.b - .5) * .22 + (wear - .5) * .16); c *= mix(.86 + .25 * bald, .93 + .14 * b.b, old); c *= mix(vec3(1.), vec3(1.05,1.,.93), old * (b.b - .3));
-        float rub = b.r * smoothstep(.35, .75, use) * (.55 + .9 * f.a), oil = b.a * smoothstep(.62, .25, use + (wear - .5) * .5); c *= 1. - min(rub * .85, .62) * mix(.62, 1., old); vec3 spill = mix(vec3(.30,.27,.24), vec3(.74,.46,.27), step(.86, k.x) * old); c *= mix(vec3(1.), spill, smoothstep(.04, .75, oil));
+        float bald = smoothstep(.34, .66, b.b * .6 + .2 + (mo.r - .5) * .50 + (wear - .5) * .16); c *= mix(.875 + .22 * bald, .93 + .14 * b.b + (mo.r - .5) * .10, old) * (1. + (mo.b - .5) * mix(.16, .09, old)); c *= mix(vec3(1.), vec3(1.05,1.,.93), old * (b.b - .3));
+        float rub = b.r * smoothstep(.35, .75, use) * (.35 + .5 * f.a + .8 * mo.r), oil = b.a * smoothstep(.62, .25, use + (wear - .5) * .5); c *= 1. - min(rub * .85, .62) * mix(.62, 1., old); vec3 spill = mix(vec3(.30,.27,.24), vec3(.74,.46,.27), step(.86, k.x) * old); c *= mix(vec3(1.), spill, smoothstep(.04, .75, oil));
         c = mix(c, vec3(.026,.026,.028), dark * .74); c = mix(c, vec3(.030,.029,.028), joint * .80); c *= 1. + bare * .28;
         gRough = mix(.93, .88, old) - .12 * rub - .10 * smoothstep(.1, .8, oil) - .10 * dark; gRough = mix(.96, gRough, pave);
         f.rg = vec2(f.r * .951 - f.g * .309, f.g * .951 + f.r * .309) - vec2(.321, .630); vec2 slope = f.rg * mix(1.05, .45, old) + (m.rg - .5) * mix(.16, .10, old); slope = mix((f.rg * (1. - .75 * gTurf.x) + (m.rg - .5) * .6) * 1.2, slope, pave); slope *= 1. - .75 * dark;
@@ -132,10 +150,10 @@ export class Ground {
         c *= mix(vec3(1.), mix(vec3(.50,.50,.53) * DEEP, vec3(.56,.54,.53) * DEEP, old), damp); gRough = mix(gRough, mix(.85, .70, film), damp); }
         vec2 lieN = vec2(0.); if (lieV.y + lieV.z > .002) { vec2 n = vec2(texture2D(tDet, round_(P * vec2(.021, .0062) + .11)).b, texture2D(tDet, round_(P / 7.3)).b); lieN = vec2(n.x, b.b * .5 + n.y * .5); }
         if (snowK.x > .5) { vec4 o = vec4(c, gRough); vec2 w = vec2(film, pool); float in_ = onSnow(gW.xz, c, gRough, film, pool, b.b, f.b * .45 + m.b * .55, pave);
-          /* Past the edge of snow from the weather lies the painted kind. */ if (in_ < 1.) { lying(o.rgb, o.a, w.x, lieN.x, lieN.y, f.a, pave); c = mix(o.rgb, c, in_); gRough = mix(o.a, gRough, in_); film = mix(w.x, film, in_); pool = mix(w.y, pool, in_); } slope *= 1. - .6 * film; }
+          /* Past the edge of snow from the weather lies the painted kind. */ if (in_ < 1.) { lying(o.rgb, o.a, w.x, lieN.x, lieN.y, f.a, pave); o.rgb *= snowC; c = mix(o.rgb, c, in_); gRough = mix(o.a, gRough, in_); film = mix(w.x, film, in_); pool = mix(w.y, pool, in_); } slope *= 1. - .6 * film; }
         else if (lieV.y + lieV.z > .002) { lying(c, gRough, film, lieN.x, lieN.y, f.a, pave); slope *= 1. - .8 * smoothstep(0., .5, lieV.y); }
         pool = min(pool, film);
-        diffuseColor.rgb = mix(land, c, pave) * mix(vec3(1.), vec3(.40, .43, .50), texture2D(tShade, q).r * shadeK * inside); gWet = vec4(film, pool, slope * (1. - .92 * pool) * (1. - .25 * film)); }`)
+        diffuseColor.rgb = mix(land, c, pave); if (shadeK > .004) diffuseColor.rgb *= mix(vec3(1.), vec3(.27, .30, .37), textureLod(tShade, q, 0.).r * shadeK * inside); gWet = vec4(film, pool, slope * (1. - .92 * pool) * (1. - .25 * film)); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
     .replace('#include <normal_fragment_maps>', '#ifndef PLAIN\nnormal = normalize(normal - (viewMatrix * vec4(gWet.z, 0., gWet.w, 0.)).xyz * 1.3);\n#endif')
     .replace('#include <lights_fragment_end>', `#if defined(USE_ENVMAP) && !defined(PLAIN)

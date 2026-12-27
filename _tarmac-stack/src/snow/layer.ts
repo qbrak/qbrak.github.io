@@ -160,7 +160,7 @@ export class SnowLayer {
    */
   follow(x: number, z: number): boolean {
     const S = TILE * CELL, R = 26, W = this.width, D = this.depth; if (W < 3 * R || D < 3 * R) return false; const hx = this.x0 - this.ox * S, hz = this.z0 - this.oz * S, step = 8;
-    if ((this.ox || this.oz) && Math.min(x - hx, hx + W - x, z - hz, hz + D - z) > R + 8) { this.shift(-this.ox, -this.oz); return true; }
+    if ((this.ox || this.oz) && Math.min(x - hx, hx + W - x, z - hz, hz + D - z) > R + 3) { this.shift(-this.ox, -this.oz); return true; }
     const go = (p: number, from: number, size: number) => p < from + R ? -Math.ceil((from + R - p) / S / step) * step : p > from + size - R ? Math.ceil((p - from - size + R) / S / step) * step : 0, a = go(x, this.x0, W), b = go(z, this.z0, D); if (!a && !b) return false; this.shift(a, b); return true;
   }
   /** Whether it lies where the job is. */ get home() { return !this.ox && !this.oz; }

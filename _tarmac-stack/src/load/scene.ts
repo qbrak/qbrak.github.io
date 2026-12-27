@@ -43,7 +43,7 @@ export class LoadScene {
   /** Carts with the bags that are on them. The first `empty` carts carry nothing. */
   setCarts(n: number, bags: Bag[], empty = 0) { for (const c of this.carts) { c.root.removeFromParent(); freed(c.root); } const per = Math.ceil(bags.length / Math.max(1, n - empty)); this.carts = Array.from({ length: n }, (_, i) => { const c = new CartMesh(i + 1, bags.map((bag, k) => ({ bag, i: k })).slice(Math.max(0, i - empty) * per, i < empty ? 0 : (i - empty + 1) * per)); lean(c.root); for (const q of c.bags) q.castShadow = false; this.extra.add(c.root); return c; }); }
   /** Bags still on the carts, first to last. */ get onCarts() { return this.carts.flatMap(c => c.bags); }
-  placeCarts(t: Train, hitch: P2) { this.carts.forEach((c, i) => { const p = t.pose(i); c.root.position.set(p.x, 0, p.z); c.root.rotation.y = p.yaw; c.steer = t.tongue(i, hitch) - p.yaw; }); }
+  placeCarts(t: Train, hitch: P2) { this.carts.forEach((c, i) => { const p = t.pose(i), o = c.root.position; c.roll((p.x - o.x) * Math.cos(p.yaw) - (p.z - o.z) * Math.sin(p.yaw)); o.set(p.x, 0, p.z); c.root.rotation.y = p.yaw; c.steer = t.tongue(i, hitch) - p.yaw; }); }
   /** The bed of a cart, to put a bag in. */ cart(i: number) { return this.carts[i]; }
   get cartsOut() { return this.carts.length > 0; }
   /** Aim at a door: mark it, open it and stand the guide beside it. */
