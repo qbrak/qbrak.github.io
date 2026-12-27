@@ -5,7 +5,7 @@ import { PROOFS } from '../src/game/jobs/levels.ts';
 import { LEVELS, SHIFT, STACKS } from '../src/game/levels.ts';
 import proofs from '../scripts/jobs/proofs.json' with { type: 'json' };
 import { driveJob, planJob } from '../scripts/jobs/solve.ts';
-import { SnowLayer } from '../src/snow/layer.ts';
+import { FieldSheet } from '../src/snow/sheet.ts';
 import { rolling, WeatherSnow } from '../src/snow/weather-snow.ts';
 import { WeatherField } from '../src/snow/weather-field.ts';
 import { Tracks } from '../src/snow/tracks.ts';
@@ -14,7 +14,7 @@ import { CARTED, clash, Drive, DRIVEN, gap, outline, ROAD, wrap } from '../src/w
 /** As slippery as snow from the weather ever gets, everywhere. */
 const WORST: Surface = { id: 'snow', name: 'Snow', mu: 0.2, rolling: 0.018, slide: 0.9 };
 /** The real thing, on 9 cm of snow. */
-const lie = () => { const q = new WeatherSnow(); q.layer = new SnowLayer(-48, -48, 96, 96); q.layer.fill({ powder: 0.09 }); q.model = new WeatherField(x => x <= 30 || x > 48, 0.09); return q; };
+const lie = () => { const q = new WeatherSnow(); q.model = new WeatherField(x => x <= 30 || x > 48, 0.09); q.layer = new FieldSheet(q.model.field, 0, 0, 96); return q; };
 
 declare const process: { env: Record<string, string | undefined> };
 describe('jobs on a snowy ramp', () => {
@@ -60,5 +60,5 @@ describe('driving about on snow', () => {
     on('packed'); const d = car(9), man = { x: 40, z: 0 }; let near = 99; go(d, 12, { go: 0.8 }, 60, () => { near = Math.min(near, gap(DRIVEN, d.at, man)); }, [], [man]); expect(near).toBeGreaterThan(0.4); expect(Math.abs(d.v)).toBeLessThan(0.1); off();
   });
   it('the golf cart spins its rear wheels on ice and stays easy to hold', () => { on('ice'); const d = car(3, CARTED); let w = 0, out = 0; go(d, 4, { go: 1, turn: 0.5 }, 60, () => { w = Math.max(w, d.tread[1] - d.v); out = Math.max(out, Math.abs(lean(d))); }); off(); expect(w).toBeGreaterThan(1); expect(out).toBeLessThan(45); });
-  it('a tread that slides digs the snow up', () => { const lies = (slip: number) => { const q = lie(), t = new Tracks(); for (let x = -3; x < 3; x += 0.1) t.tread(q.layer!, 1 / 60, [], [{ key: 'w', x, z: 0, wide: 0.2, load: 3800, slip, yaw: 0 }]); let left = 0; for (let x = -2; x < 2; x += 0.2) left += q.layer!.depthAt(x, 0); return left; }; expect(lies(0.15)).toBeLessThan(lies(0)); });
+  it('a tread that slides digs the snow up', () => { const lies = (slip: number) => { const q = lie(), t = new Tracks(); for (let x = -3; x < 3; x += 0.1) { const w = [{ key: 'w', x, z: 0, wide: 0.2, load: 3800, slip, yaw: 0 }]; t.tread(q.layer!, 1 / 60, [], w); q.model!.tread(1 / 60, [], w); } q.layer!.settle(); let left = 0; for (let x = -2; x < 2; x += 0.2) left += q.layer!.pack[q.layer!.index(x, 0)]; return left; }; expect(lies(0.15)).toBeLessThan(lies(0)); });
 });

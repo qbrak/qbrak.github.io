@@ -51,7 +51,7 @@ export class SnowLayer {
   /** m3 of heaped snow that went over the edge of the layer. */ gone = 0;
   /** Amounts of the last `take`, m3 as they lay. */ readonly taken = { powder: 0, heap: 0, pack: 0 };
   /** The west and south edge of what the layer covers now. It moves in whole tiles: see `follow`. */ x0: number; z0: number; /** Tiles it has moved away from where it began. */ ox = 0; oz = 0;
-  /** What lies on ground that nobody has touched, for ground that the layer comes to later. */ base: Mix = {}; /** Ground under a roof, where no snow lies. */ cover: ((x: number, z: number) => boolean) | null = null; private dry: Uint8Array | null = null; /** How much the falling snow has to fill the tracks in, for each row of tiles. */ private fade: Float32Array;
+  /** What lies on ground that nobody has touched, for ground that the layer comes to later. */ base: Mix = {}; /** Ground under a roof, where no snow lies. */ cover: ((x: number, z: number) => boolean) | null = null; protected dry: Uint8Array | null = null; /** How much the falling snow has to fill the tracks in, for each row of tiles. */ private fade: Float32Array;
   /** Metres of powder that fell so far. */ private snowed = 0; /** Tiles that something has touched, and those the layer has left behind. */ private used: Uint8Array; private kept = new Map<string, { snowed: number; cells: Float32Array; marks: Uint8Array }>();
   private hot: Uint8Array; private wall: Uint8Array; private walls: number[] = []; private flip = 0; private slice = 0; private seed = 7;
   /** Covers x0 to x0 + w and z0 to z0 + d. */
@@ -103,6 +103,11 @@ export class SnowLayer {
         if (this.pack[k] > 0.002 && loose < 0.05 && this.ice[k] < 1) { const was = this.ice[k]; this.ice[k] = Math.min(1, was + cov * (rub * 0.5 / n + (this.pack[k] > PACKED ? BONDS : 0.008) * roll * firm)); if (((was * 32) | 0) !== ((this.ice[k] * 32) | 0)) this.mark(i, j); }
       }
     }
+    this.draw(x0, z0, x1, z1, width, load, rub, tread, rolled, bend);
+  }
+  /** The picture of a tyre's track: the rut with its tread, and what is thrown out of it. `rub`: metres the tread slid. */
+  protected draw(x0: number, z0: number, x1: number, z1: number, width: number, load: number, rub: number, tread: Tread, rolled: number, bend: number) {
+    const len = Math.hypot(x1 - x0, z1 - z0), r = width / 2, dx = len > 1e-5 ? (x1 - x0) / len : 1, dz = len > 1e-5 ? (z1 - z0) / len : 0, firm = clamp(load / (width * 45000), 0.35, 1);
     this.scratch(x0, z0, x1, z1, r, len, dx, dz, Math.min(255, 105 * firm + 115 + rub * 900), rub > 0.03 ? 'plain' : tread, rolled); if (len > 0.01) this.spill(x0, z0, x1, z1, r, len, dx, dz, bend, rub);
   }
   /** What a tyre throws out of its rut: a crumbly ridge along both sides, and lumps scattered beside it. Every place has its own lump or none, so passing twice shows more of them and never makes them jump. */
@@ -123,7 +128,7 @@ export class SnowLayer {
     this.boot(x, z, c, s);
   }
   /** The shape of a winter boot, with soft edges, or the 3 cm squares would show: round toe, narrow middle, and a ridge where the heel begins. */
-  private boot(x: number, z: number, c: number, s: number) {
+  protected boot(x: number, z: number, c: number, s: number) {
     const f = CELL / FINE, W = this.nx * FINE, D = this.nz * FINE, R = BOOT / 2 + 0.05, i0 = Math.max(0, Math.floor((x - R - this.x0) / f)), i1 = Math.min(W - 1, Math.ceil((x + R - this.x0) / f)), j0 = Math.max(0, Math.floor((z - R - this.z0) / f)), j1 = Math.min(D - 1, Math.ceil((z + R - this.z0) / f));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const ax = this.x0 + (i + 0.5) * f - x, az = this.z0 + (j + 0.5) * f - z, u = ax * c + az * s, over = Math.abs(-ax * s + az * c), ball = 0.068 - Math.hypot(Math.max(0, Math.abs(u - 0.045) - 0.052), over), heel = 0.056 - Math.hypot(Math.max(0, Math.abs(u + 0.105) - 0.008), over), cov = clamp(Math.max(ball, heel) / f + 0.5, 0, 1); if (cov <= 0) continue;
@@ -215,9 +220,14 @@ export class SnowLayer {
   fall(depth: number) {
     this.snowed += depth;
     const N = this.tz, t = this.slice = (this.slice + 1) % N, a = t * TILE * this.nx, b = a + TILE * this.nx, add = depth * N, dry = this.dry; if (add <= 0) return; for (let k = a; k < b; k++) if (!dry || !dry[k]) this.powder[k] += add;
+    this.bury(t, add); for (let i = 0; i < this.tx; i++) this.stale[t * this.tx + i] |= 1;
+  }
+  /** A mark after new snow. The tread goes long before the rut does. */ private sink(m: number, left: number) { const r = m - LIGHT_MARK, v = (r - Math.max(0, r - 55) * Math.min(1, (1 - left) * 1.5)) * left; return v < 3 ? 0 : LIGHT_MARK + v; }
+  /** New snow, so many metres of it, fills the marks in one row of tiles. */
+  protected bury(t: number, add: number) {
+    const a = t * TILE * this.nx, b = a + TILE * this.nx;
     // Tracks fill in now and then, not a hair in every frame: that would be a lot of work for nothing.
-    const due = this.fade[t] += Math.min(1, add / 0.06), f = FINE * FINE; if (due > 0.05) { this.fade[t] = 0; const left = Math.max(0, 1 - due); for (let i = 0; i < this.tx; i++) { const o = t * this.tx + i; if (!this.used[o]) continue; this.stale[o] |= 2; } for (let k = a; k < b; k++) this.dent[k] *= left; for (let k = a * f; k < b * f; k++) { const m = this.marks[k]; if (m) this.marks[k] = m < LIGHT_MARK ? m * left : /* A rut gets shallower and is gone. It does not turn into a ridge. */ m * left + LIGHT_MARK * (1 - left) < LIGHT_MARK + 3 ? 0 : m * left + LIGHT_MARK * (1 - left); } }
-    for (let i = 0; i < this.tx; i++) this.stale[t * this.tx + i] |= 1;
+    const due = this.fade[t] += Math.min(1, add / 0.06), f = FINE * FINE; if (due > 0.12) { this.fade[t] = 0; const left = Math.max(0, 1 - due); for (let i = 0; i < this.tx; i++) { const o = t * this.tx + i; if (!this.used[o]) continue; this.stale[o] |= 2; } for (let k = a; k < b; k++) this.dent[k] *= left; for (let k = a * f; k < b * f; k++) { const m = this.marks[k]; if (m) this.marks[k] = m < LIGHT_MARK ? m * left : /* A rut gets shallower and is gone. It does not turn into a ridge. */ this.sink(m, left); } }
   }
 
   /**
