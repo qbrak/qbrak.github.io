@@ -13,7 +13,7 @@ import { Gauge } from './instruments.ts';
 import { JobBoard, MAKER } from './jobboard.ts';
 import { CALL, offer, rests, words } from './buttons.ts';
 import { Board } from './board.ts';
-import { OPENING, HOOKUPS, LEVELS, SHIFT, STACKS, hookupLevel, type Level } from './levels.ts';
+import { OPENING, HOOKUPS, LEVELS, SHIFT, STACKS, freeLevel, hookupLevel, type Level } from './levels.ts';
 import { Places } from './places.ts';
 import { NEWS, ORDERED, STARTS, STEPS, TAUGHT, inOrder } from './one-order.ts';
 import { erase } from './start-over.ts';
@@ -147,9 +147,6 @@ class Game {
     if (!on && this.world?.door) this.world.door.walker = null; trouble.step(on ? 'off the tug, on foot' : 'back on the tug'); this.paused = on; this.last = 0; this.keys.clear(); if (this.snow.on) this.snow.afoot(on); if (on) { this.pad = { steer: 0, drive: 0, brake: false }; this.hush(); } }
   /** Engine down to a faint idle, tyres and brakes silent: nothing moves for now. */
   hush() { if (this.world) try { const e = engineOf(this.world.tug.spec); this.revs.step(e, 0.2, this.life.state, 0, 0); this.sound.bed(e, this.revs.rpm, 0, 0, 0, false); this.sound.weather(AIR, this.scene.indoors, false); this.hangar.quiet(); } catch (e) { console.warn(e); /* Silence is never worth a card that does not come up. */ } }
-  private freeLevel(type: string): Level {
-    const s = AIRCRAFT[type], tug = tugFor(s).id; return { id: 'free', name: s.name, brief: 'Open ramp. Pull it, push it, find its limits.', how: 'No rush and no rules here.', tug, site: 'apron', zone: { x: 0, z: -45 - s.length, w: s.span + 5, d: s.length + 5 }, aircraft: [{ id: type, type, pose: { x: 0, z: 10, yaw: Math.PI / 2 } }], plan: [{ x: 0, z: -45 - s.length + (s.noseOverhang + (s.taildragger ? 0 : s.wheelbase)) - s.length / 2, yaw: Math.PI / 2 }] };
-  }
   private turning: typeof import('../turn/turn.ts') | null = null;
   /** The airliner turnaround, while it is on. It runs itself, and is fetched when somebody opens it. */ turn: Turnaround | null = null;
   /** Esc shuts what is open on top, and otherwise always means the menu: open it, or go back to where the player was. */
@@ -173,7 +170,7 @@ class Game {
   private async setUp(id: string, snap?: Snap, keep = false) {
     this.turn?.dispose(); this.turn = null; this.endRoll(false); this.cancelHold(); this.hush(); this.hangar.quiet(); if (this.sky.shown) this.sky.open(false); if (snap && SNOWS.some(l => l.id === id)) snap = undefined; /* The snow itself is not kept, so a snow job starts over. */ if (id === 'free' && snap) this.free = snap.free;
     if (snap) this.round = snap.round ?? 0; else if (id !== 'hookup' || !keep) this.round = 0;
-    const L = this.level = id === 'hookup' ? hookupLevel(this.round) : id === 'free' ? this.freeLevel(this.free) : this.school.task?.level ?? (id === OPENING.id ? OPENING : id === TURN.id ? TURN : ALL.find(l => l.id === id)) ?? SHIFT[0], old = this.world; this.paused = true; this.along = ORDERED.includes(L.id); this.adrift = null;
+    const L = this.level = id === 'hookup' ? hookupLevel(this.round) : id === 'free' ? freeLevel(this.free) : this.school.task?.level ?? (id === OPENING.id ? OPENING : id === TURN.id ? TURN : ALL.find(l => l.id === id)) ?? SHIFT[0], old = this.world; this.paused = true; this.along = ORDERED.includes(L.id); this.adrift = null;
     if (snap) { stay(); this.world = await TowWorld.restore(snap.world, L.obstacles, L.door); this.world.slope = this.slope(); this.stats = { ...fresh(), ...snap.stats, minGap: snap.stats.minGap ?? Infinity }; this.surface = snap.world.surface; this.slack = snap.world.extraPlay; const b = this.world.tug.spec.ballast / this.base.ballast; this.ballast = Math.abs(b - 1) < 0.005 ? null : b; }
     else {
       const w = this.world = await TowWorld.create(), a = L.aircraft.find(q => q.id === L.job?.begin) ?? L.aircraft[L.order?.[0] ?? 0], base = styledTug(TUGS[L.tug], this.style), spec = { ...base, ballast: this.ballast === null ? base.ballast : this.ballast * base.ballast };
@@ -300,7 +297,7 @@ class Game {
   private sign = { key: '', end: 0 };
   private voice = { key: '', top: Infinity };
   /** Upright, the gear and Stop buttons stand higher than the rest on the right: tags stay left of them. */
-  private get lever() { const key = `${innerWidth}|${innerHeight}`; if (this.leverAt.key !== key) { const q = $('gear').getBoundingClientRect(), b = $('brake').getBoundingClientRect(); if (q.width) this.leverAt = { key, top: q.top - 8, left: b.left - 8 }; } return this.leverAt; }
+  private get lever() { const key = `${innerWidth}|${innerHeight}`; if (this.leverAt.key !== key) { const q = $('gear').getBoundingClientRect(), b = $('brake').getBoundingClientRect(); if (q.width) this.leverAt = { key, top: q.top - 8, left: (b.width ? b : q).left - 8 }; } return this.leverAt; }
   private leverAt = { key: '', top: Infinity, left: Infinity };
   /** One above the other: how far, or 0 when they are side by side. That gap does not close by driving on, and seen from the top it looks like a crash. */
   private stacked(c: Clearance) { const d = c.from.y - c.to.y; return c.distance > 0.1 && Math.abs(d) > 0.85 * c.distance ? d : 0; }
@@ -845,7 +842,7 @@ class Game {
     const down = () => { if (held) return; if (!risky()) { hook(); return; } hb.classList.add('hold'); held = window.setTimeout(() => { held = 0; hb.classList.remove('hold'); if (this.world.hooked && !this.paused) hook(); }, 1000); };
     this.cancelHold = () => { clearTimeout(held); held = 0; hb.classList.remove('hold'); }; const up = () => { if (!held) return; clearTimeout(held); held = 0; hb.classList.remove('hold'); this.toast(`${this.risk()} Set its brakes first, or hold Drop bar for a second.`, 4); };
     hb.onpointerdown = e => { if (e.button === 0 && !hb.disabled && !swapped('hook')) { hb.setPointerCapture(e.pointerId); down(); } }; hb.onpointerup = hb.onpointercancel = up; hb.onclick = e => { if (e.detail === 0) { if (risky()) this.toast(`${this.risk()} Set its brakes first.`, 4); else hook(); } };
-    const view = () => { const order = CAMS.map(c => c[1]), c = this.scene; this.look(order[(order.indexOf(c.close && c.view !== 'pov' ? 'wing' : c.view) + 1) % order.length]); }; for (const [id, v] of CAMS) press(id, () => { this.look(v); this.cameras(false); }); press('camb', () => this.cameras(true)); press('gl', () => this.turnHead(1)); press('gr', () => this.turnHead(-1)); press('gear', () => this.nextGear());
+    const view = () => { const order = CAMS.map(c => c[1]), c = this.scene; this.look(order[(order.indexOf(c.close && c.view !== 'pov' ? 'wing' : c.view) + 1) % order.length]); }; for (const [id, v] of CAMS) press(id, () => { this.look(v); this.cameras(false); }); press('camb', () => this.cameras(true)); press('gl', () => this.turnHead(1)); press('gr', () => this.turnHead(-1)); press('gear', () => this.nextGear()); /* A click leaves no focus ring behind once the driver is back on the keys. */ $('gear').addEventListener('mousedown', e => e.preventDefault());
     const plan = () => { this.scene.showPlan = !this.scene.showPlan; $<HTMLInputElement>('plan').checked = this.scene.showPlan; }; $('plan').onchange = plan;
     $('slack').oninput = () => { const mm = +$<HTMLInputElement>('slack').value, b = this.world.bars.values().next().value!; this.slack = this.world.extraPlay + mm / 2000 - b.play; this.world.extraPlay = this.slack; $('slackv').textContent = `${mm} mm`; };
     $('ballast').onchange = () => { if (this.turn) return; const f = +$<HTMLInputElement>('ballast').value / 100; this.ballast = f; const snap = this.snapshot(); snap.world.tug.ballast = this.base.ballast * f; this.rebuild(snap); }; $('ballast').oninput = () => { $('ballastv').textContent = `${(this.base.ballast * +$<HTMLInputElement>('ballast').value / 1e5).toFixed(1)} t`; };

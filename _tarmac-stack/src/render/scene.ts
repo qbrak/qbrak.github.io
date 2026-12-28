@@ -16,7 +16,7 @@ import { clamp, heading, patches, patchesAt, headX, planHull, rad, toWorld, type
 import { AircraftMesh, cyl, dark, metal, rubber, std, wheel } from './aircraft-mesh.ts';
 import { AIR } from './air.ts';
 import type { Parked } from './parked-planes.ts';
-import { Airfield, stood, SUN, type Site } from './billings.ts';
+import { Airfield, frontOf, stood, SUN, type Site } from './billings.ts';
 import { Laid, layAt, layBoth } from './swell.ts';
 import { Precip, type Shelter } from './precip.ts';
 import { HEAVEN, LIGHT, YEAR, lightUp, settle } from './sky.ts';
@@ -110,7 +110,7 @@ export class TowScene {
     this.planes.forEach((p, i) => dress(p.root, undefined, this.loads[i] ??= { value: 0 })); for (const b of this.bars.values()) dress(b.root); dress(this.tug.root, o => o === this.tug.driver.root, this.tugLoad);
     const walls = world.obstacles.filter(hangarWall); if (zone && walls.length === 3) { this.hangar = new Hangar(zone, walls, world.door); this.job.add(this.hangar.root); }
     // In front of the hangar line: the job's back edge lies along the front of the real buildings.
-    const a0 = world.aircraft[0], front = this.back ?? (this.hangar ? 0 : !zone || Math.abs(zone.z) > 1000 ? Math.min(0, 14.7 - (headX(a0.spec) + world.bars.get(a0.id)!.spec.length + 5.5 + world.tug.spec.length + 22)) : Math.min(0, zone.z - zone.d / 2 + 5)), mid = this.hangar?.middle; this.front = this.hangar ? null : front; this.flood.position.set(mid?.x ?? 0, (this.hangar?.eave ?? 8) + 1, mid ? Math.max(...walls.map(o => o.z + o.d / 2)) + 9 : front - 6);
+    const a0 = world.aircraft[0], front = this.back ?? (this.hangar ? 0 : frontOf(zone, headX(a0.spec) + world.bars.get(a0.id)!.spec.length + world.tug.spec.length)), mid = this.hangar?.middle; this.front = this.hangar ? null : front; this.flood.position.set(mid?.x ?? 0, (this.hangar?.eave ?? 8) + 1, mid ? Math.max(...walls.map(o => o.z + o.d / 2)) + 9 : front - 6);
     if (this.hangar) this.hangar.light(FRAME.hall.value, FRAME.hallTop.value); else FRAME.hall.value.set(1, 1, -1, -1);
     // Ground the job needs: every aircraft and the space, with room for the longest one to swing round.
     const long = Math.max(0, ...world.aircraft.map(a => a.spec.length)), on = [...world.aircraft.map(a => a.pose), ...(zone && Math.abs(zone.z) < 1000 ? [zone] : []), ...(box ? [box] : [])], busy = on.length ? [{ x0: Math.min(...on.map(p => p.x)) - long * 0.8, x1: Math.max(...on.map(p => p.x)) + long * 0.8, z0: Math.min(...on.map(p => p.z)) - long * 0.8, z1: Math.max(...on.map(p => p.z)) + long * 0.8 }] : []; if (faceWest(site)) for (const b of busy) b.x1 += 10; /* The tug works on that side. */ if (this.spare) busy.push(this.spare); /* On a tie-down nothing crosses the ground beyond the planes themselves. */ const tight = faceWest(site) ? [...world.aircraft.map(a => { const r = Math.max(a.spec.length, a.spec.span) / 2; return { x0: a.pose.x - r, x1: a.pose.x + r, z0: a.pose.z - r, z1: a.pose.z + r }; }), ...(zone ? [{ x0: zone.x - zone.w / 2, x1: zone.x + zone.w / 2, z0: zone.z - zone.d / 2, z1: zone.z + zone.d / 2 }] : []), ...(this.spare ? [this.spare] : [])] : busy; this.busy = busy;
