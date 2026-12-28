@@ -217,8 +217,6 @@ When the slack runs out, the engine reports a `clunk` with the speed at which th
 - `src/lobby` holds the rooms of the main building, loaded at the first door. `light.ts` is baked for one exact version of `room.ts`: after a change there, run `scripts/run-ts.sh tools/lobby/bake.ts`.
 - The build now splits: `dist/` has `game.js` and several `part-*.js` with a hash in the name. All of them have to be published together.
 
-`render/angle-dial.ts` shows the same angle on a stamped metal plate over the nose wheel, in the driver view while hooked; `angle-looks.ts` draws it. It is on unless switched off in the menu.
-
 ## The people at Jacob's
 
 Ten invented people, none modelled on anybody. `src/game/people` holds who they are (`cast.ts`), what they say (`lines.ts`), when they say it (`talk.ts`, no screen code, tested) and the radio, card quotes and meeting page (`people.ts`). `src/render/people` holds the figures: `asset.ts` fetches one, `person.ts` moves it, `poses.ts` lists the gestures, `ramp.ts` decides where they stand and keeps them out of the way of wings. The game only reports events to `People`.

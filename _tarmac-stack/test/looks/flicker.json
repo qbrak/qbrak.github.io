@@ -21,7 +21,7 @@
  },
  "tow-from-the-seat": {
   "creep": 2,
-  "shade": 31,
+  "shade": 35,
   "swap": 0
  },
  "tow-from-behind-green-tug": {
@@ -70,7 +70,7 @@
   "swap": 0
  },
  "plow-in-full-sun": {
-  "creep": 57,
+  "creep": 34,
   "shade": 15,
   "swap": 0
  },
