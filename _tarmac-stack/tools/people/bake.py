@@ -55,7 +55,7 @@ MORPH=dict(
  blink=u(eye_left_closure=1,eye_right_closure=1),squint=u(eye_left_slit=.6,eye_right_slit=.6),
  browUp=u(eyebrows_left_up=.7,eyebrows_right_up=.7,eyebrows_left_inner_up=.45,eyebrows_right_inner_up=.45),browDown=u(eyebrows_left_down=.85,eyebrows_right_down=.85))
 # ---- the picture
-extra=bool(wear&{'vest','cap','beanie','tache','fullbeard','sleeves'}) or 'loose' in c; AW,AH=1024,1728 if extra else 1472
+extra=bool(wear&{'vest','cap','beanie','hood','tache','fullbeard','sleeves'}) or 'loose' in c; AW,AH=1024,1728 if extra else 1472
 RECT=dict(skin=(0,0,1024,832),clothes=(0,832,640,640),hair=(640,832,384,384),shoes=(640,1216,128,128),eyes=(768,1216,128,128),teeth=(896,1216,128,128),lashes=(640,1344,192,128),swatch=(832,1344,192,128),vest=(0,1472,512,256),cap=(512,1472,256,256),beard=(768,1472,256,256))
 atlas=np.zeros((AH,AW,4),np.float32); atlas[...,3]=255; nrm=np.zeros((AH//2,AW//2,3),np.float32)+np.array([128,128,220])
 def uvto(r,uv):

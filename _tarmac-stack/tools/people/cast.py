@@ -48,3 +48,7 @@ for n_,k_ in COLD.items():
     if b_['legs'] is None: b_['legs']=(34,38,48)
     if n_=='vance': b_['shoes']=('shoes04',(.5,.44,.4))
     CAST[n_+'-winter']=b_
+
+# The line crew dressed for rain: a bright jacket with reflective bands and its hood up, and rain trousers. Owners and pilots have none: they wait under the awning.
+for n_ in ('lou','cody','roz'):
+    b_={k:v for k,v in CAST[n_].items() if k not in('worn','cap','sleeve','smudge')}; b_.update(suit='male_casualsuit03',plain=True,parka=True,rain=True,snug=True,wear=[w for w in b_['wear'] if w=='glasses']+['hood'],top=(188,214,40),legs=(34,42,60),gloves=(44,46,50)); CAST[n_+'-rain']=b_

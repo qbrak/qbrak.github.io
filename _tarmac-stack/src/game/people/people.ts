@@ -4,7 +4,7 @@ import type { TowScene } from '../../render/scene.ts';
 import { chip, loadPerson, NAMES, type Name } from '../../render/people/asset.ts';
 import { Person } from '../../render/people/person.ts';
 import type { Feeling } from '../../render/people/poses.ts';
-import { Ramp } from '../../render/people/ramp.ts';
+import { LINE, pours, Ramp } from '../../render/people/ramp.ts';
 import type { Regular } from '../../lobby/lobby.ts';
 import type { Level } from '../levels.ts';
 import { faceWest } from '../tie-spots.ts';
@@ -37,7 +37,7 @@ export class People {
     $('meetprev').onclick = () => void this.turnTo(this.meeting - 1); $('meetnext').onclick = () => void this.turnTo(this.meeting + 1); $('meettalk').onclick = () => this.greet(); $('meetback').onclick = () => this.close(); try { this.hired = localStorage.getItem('tarmac-dartin') === 'hired'; } catch { /* private mode */ } $('hire').onclick = $('meethire').onclick = () => this.employ(!this.hired); this.label(); this.ramp.scoot = () => this.swear('scoot');
   }
   /** A job has been set up. */
-  job(l: Level, w: TowWorld, lesson = false) { this.lesson = lesson; if (!$('meet').hidden) this.close(false); const types = l.aircraft.map(a => a.type); this.talk.job(types); this.show(null); this.idle = 0; this.chatAt = 45; const who = crowd(l.id, types), work = lesson || l.id === 'hookup' ? [] : hands(who); this.ramp.stage(who.filter(n => !work.includes(n)), l.aircraft.map(a => a.id), w, l.zone, this.scene.front, this.ground(w), work, faceWest(l.site)); this.level = l; this.temper.calm(); this.queue = []; this.after = null; this.crewAt = 25; if (this.hired) this.ramp.hire('dartin', l.zone); }
+  job(l: Level, w: TowWorld, lesson = false) { this.lesson = lesson; if (!$('meet').hidden) this.close(false); const types = l.aircraft.map(a => a.type); this.talk.job(types); this.show(null); this.idle = 0; this.chatAt = 45; const who = crowd(l.id, types), work = lesson || l.id === 'hookup' ? [] : hands(who).filter(n => !pours() || LINE.includes(n)); this.ramp.stage(who.filter(n => !work.includes(n)), l.aircraft.map(a => a.id), w, l.zone, this.scene.front, this.ground(w), work, faceWest(l.site)); this.level = l; this.temper.calm(); this.queue = []; this.after = null; this.crewAt = 25; if (this.hired && !pours()) this.ramp.hire('dartin', l.zone); }
   /** The airport as the people see it: where things stand, and what the job needs. */
   private ground(w: TowWorld) { this.ramp.yard.clear(); const s = this.scene, at = s.airport.position, site = SITES[s.site], open = s.site !== 'east1' && s.site !== 'east2', take = site.take; return { at: { x: at.x, y: at.y, z: at.z }, standing: s.standing, busy: s.busy, blocks: survey([], null, at, s.standing, w.obstacles, open ? 0 : take), ramp: open && s.front !== null }; }
   private level!: Level; /** At the training computer nobody comments, and he stays in his chair. */ private lesson = false;
@@ -72,12 +72,12 @@ export class People {
     if (this.hired && this.ramp.who('dartin') && this.ramp.quiet && (this.crewAt -= dt) < 0 && !moving) { this.crewAt = 34 + 26 * Math.random(); this.swear('crew'); return; }
     if (this.level.id !== 'hookup' && !this.ramp.who('dartin') && this.ramp.quiet && !this.talk.now && this.quiet > 6 && (this.grumble -= dt) < 0 && !moving) { this.grumble = 90 + 60 * Math.random(); this.swear('window'); return; }
     if (this.level.id === 'hookup' || !this.ramp.quiet || !this.temper.step(dt, Math.abs(this.speed()) > 0.03 /* Creeping up to a bar is work too. */)) return; const f = this.scene.front, some = () => { const n = Math.random() < 0.5 ? 2 : 3; this.queue = Array.from({ length: n }, () => this.mouth.next('rant')); };
-    if (f === null && !this.hired) { this.queue = [this.mouth.next('door'), this.mouth.next('rant')]; return; } // A hangar is too far to walk. That is what the radio is for.
+    if (f === null && !this.hired || pours()) { this.queue = [this.mouth.next('door'), this.mouth.next('rant')]; return; } // A hangar is too far to walk. That is what the radio is for.
     this.swear('door'); void loadPerson('dartin').then(() => this.ramp.send('dartin', this.ramp.yard.door, () => { some(); this.after = () => { this.show(this.talk.say(this.mouth.next('back'), 1)); this.ramp.dismiss(); }; })).catch(() => {});
   }
   /** Take him on, or let him go. It makes no difference to the work. */
   private employ(on: boolean) {
-    if (!this.level) return; this.hired = on; this.label(); try { localStorage.setItem('tarmac-dartin', on ? 'hired' : 'no'); } catch { /* private mode */ } const q = this.mouth.next(on ? 'hired' : 'fired'); if (on) this.ramp.hire('dartin', this.level.zone); else this.ramp.fire('dartin'); this.crewAt = 25; this.queue = []; this.after = null;
+    if (!this.level) return; this.hired = on; this.label(); try { localStorage.setItem('tarmac-dartin', on ? 'hired' : 'no'); } catch { /* private mode */ } const q = this.mouth.next(on ? 'hired' : 'fired'); if (on) { /* Not out into the rain. */ if (!pours()) this.ramp.hire('dartin', this.level.zone); } else this.ramp.fire('dartin'); this.crewAt = 25; this.queue = []; this.after = null;
     if ($('meet').hidden) { $('hiresaid').textContent = `"${q.text}"`; $('hiresaid').hidden = false; } else { const s = $('meetsay'); s.textContent = `"${q.text}"`; s.classList.add('on'); const p = this.ramp.guest; if (p) p.talk = reading(q.text) * 0.75; } this.sound.squelch();
   }
   private label() { $('hire').textContent = $('meethire').textContent = `${this.hired ? 'Fire' : 'Hire'} ${CAST.dartin.name}`; }
