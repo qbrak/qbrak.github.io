@@ -61,6 +61,8 @@ elif s_=='male_casualsuit03':
                 u_,v_=x*sx-1.02,y-2.0; ins=(np.abs(u_)<.50)&(np.abs(v_)<.48)&front; ed=np.minimum(.48-np.abs(u_),.46-np.abs(v_)); seam=np.maximum(seam,line(ed,.025)*ins); seam=np.maximum(seam,line(v_-.20,.03)*ins*1.2); H=H+.6*ins*(v_>.20)+.35*ins
             seam=np.maximum(seam,line(y-(4.35+.12*np.abs(x)),.025)*body_*.7); seam=np.maximum(seam,line(al-6.05,.03)*(arm>.5))
         H=H+.5*nn(5,14)-.8*seam; t*=np.clip(1+.10*(H-blur(H,6)),.75,1.2)[...,None]; t*=(1-.38*np.clip(seam,0,1))[...,None]; t=np.where((zip_>.5)[...,None],np.array([70,70,72]),t); gy_,gx_=np.gradient(blur(H,.7)); N0=N1 if N1 is not None else np.full((640,640,3),128.); N1=np.clip(np.stack([np.where(top,128-gx_*150,N0[...,0]),np.where(top,128-gy_*150,N0[...,1]),N0[...,2]],-1),8,248); r=np.where(top,.55 if 'quilt' in c else .92,r)
+        if 'rain' in c:  # Coated cloth, with a bright band round the chest, one below it, and two on each sleeve.
+            bnd=np.where(arm>.5,np.minimum(np.abs(al-3.15),np.abs(al-4.95)),np.where(body_,np.minimum(np.abs(y-3.55),np.abs(y-2.35)),9)); edge_=st(.34,.31,bnd); tape_=st(.20,.17,bnd); t=t*(1-edge_[...,None])+np.array([236,92,26])*edge_[...,None]; t=t*(1-tape_[...,None])+np.array([188,194,198])*tape_[...,None]; r=np.where(top,.42-.08*tape_,r)
         if c.get('grime',0)>1: soot=np.maximum(st(4.7,6.0,al)*(arm>.5),st(2.2,1.1,y)*body_*.8); t*=(1-.55*np.clip(soot*1.2+nn(9,14)-.2,0,1)*top)[...,None]*np.where(top,1-.28*np.clip(nn(26,60)*.5+.35,0,1),1)[...,None]
     if 'worn' in c:  # A shirt that has been slept in: folds from a noise that lives on the body, so they run on over the seams.
         def folds(px_,py,pz,n=26):
@@ -190,9 +192,33 @@ if 'beanie' in wear:
     hh=rib*1.0+.3*stitch; gy_,gx_=np.gradient(hh); put('cap',np.clip(tex,0,255),rough=.95,normal=np.stack([128-gx_*330,128-gy_*200],-1).clip(20,235))
     def squash(q): d=q-cc; r0=np.linalg.norm(d,axis=1); a_=np.arctan2(d[:,0],d[:,2]); el=np.arcsin(np.clip(d[:,1]/np.maximum(r0,1e-6),-1,1)); mx=skull(a_,el)+np.where(el>low(a_)-.06,.03,.03+(low(a_)-.06-el)*.5); return cc+d*np.minimum(1,mx/r0)[:,None]
     def hatkeep(q,a,p): d=q-cc; r0=np.linalg.norm(d,axis=1); return ((np.arcsin(np.clip(d[:,1]/r0,-1,1))<low(np.arctan2(d[:,0],d[:,2]))+.12)[a]).any(1)
+# ---- the hood of a rain jacket, up: from the brow back over the head and down on to the shoulders, open round the face
+if 'hood' in wear:
+    from scipy.ndimage import map_coordinates
+    scalp=P[np.unique(FV[bodyf])]; scalp=scalp[scalp[:,1]>eyeP[1]-.45]; cc=np.array([0,eyeP[1]+.42,(scalp[:,2].max()+scalp[:,2].min())*.42]); d=scalp-cc; rd=np.linalg.norm(d,axis=1); dn=d/rd[:,None]; nA=64; nE=24; az=np.linspace(0,2*np.pi,nA,endpoint=False); els=np.linspace(-.8,np.pi/2,nE)
+    unit=lambda a_,e_:np.stack([np.cos(e_)*np.sin(a_),np.sin(e_),np.cos(e_)*np.cos(a_)],-1)
+    def radius(u_): k=u_@dn.T; w_=np.where(k>.93,np.exp((k-1)*140),0); s=w_.sum(-1); return np.where(s>1e-6,(w_*rd).sum(-1)/np.maximum(s,1e-9),np.nan)
+    grid=radius(unit(*np.meshgrid(az,els)).reshape(-1,3)).reshape(nE,nA); grid=np.where(np.isnan(grid),np.nanmean(grid,1,keepdims=True),grid); grid=gaussian_filter(np.maximum(grid,np.maximum(np.roll(grid,1,1),np.roll(grid,-1,1))),(1.2,2.4),mode=('nearest','wrap'))
+    skull=lambda a_,e_:map_coordinates(np.c_[grid,grid[:,:1]],[np.clip((np.asarray(e_)+.8)/(np.pi/2+.8)*(nE-1),0,nE-1),(np.asarray(a_)%(2*np.pi))/(2*np.pi)*nA],order=1)
+    # Rows run from the crown down, columns from one edge of the opening round the back to the other.
+    nC=44; bot=eyeP[1]-1.95; rows=[('e',e_) for e_ in np.linspace(1.35,-.25,11)]+[('y',k_) for k_ in np.linspace(.15,1,8)]; V=[]; vv=[]; brow=.30
+    for i,(m_,k_) in enumerate(rows):
+        if m_=='e': op=0 if k_>brow else 1.02*np.sqrt(np.clip((brow-k_)/.42,0,1)); a_=np.linspace(op,2*np.pi-op,nC); r_=skull(a_,np.full(nC,k_))+.17+.05*np.maximum(0,-np.cos(a_)); v=cc+unit(a_,np.full(nC,k_))*r_[:,None]; last=v; aw_=a_
+        else:
+            op=1.02-.72*st(.25,1,k_); a_=np.linspace(op,2*np.pi-op,nC); y_=last[:,1].mean()+(bot-last[:,1].mean())*k_; r0=skull(a_,np.full(nC,-.25))*np.cos(.25)+.19; r1=np.full(nC,1.12)+.34*np.abs(np.sin(a_))**2+.10*np.maximum(0,-np.cos(a_)); q_=r0+(r1-r0)*st(0,1,k_)-.16*np.sin(np.pi*k_)*np.maximum(0,-np.cos(a_)); cz_=cc[2]-.16*k_; v=np.stack([q_*np.sin(a_),np.full(nC,y_)+.05*np.sin(a_*3),cz_+q_*np.cos(a_)],1)
+        fr_=np.maximum(0,np.cos(a_))*(np.exp(-((v[:,1]-(eyeP[1]+.95))/.45)**2)); v[:,2]+=.26*fr_; v+=(.022*np.sin(a_*7+i*.9)+.02*np.sin(a_*4-i*1.7))[:,None]*np.stack([np.sin(a_),0*a_,np.cos(a_)],1); V.append(v); vv.append(1-i/(len(rows)-1))
+    top_=np.repeat((V[0].mean(0)+np.array([0,.06,0]))[None],nC,0); V=[top_]+V; vv=[1.0]+vv; m=len(V); g_=np.stack(V); rim=g_.copy()
+    for j,k_ in((0,1),(-1,-2)): e_=g_[:,k_]-g_[:,j]; e_/=np.maximum(np.linalg.norm(e_,axis=1,keepdims=True),1e-6); c_=cc-g_[:,j]; c_[:,1]=0; c_/=np.maximum(np.linalg.norm(c_,axis=1,keepdims=True),1e-6); rim[:,j]=g_[:,j]+e_*.10+c_*.09
+    full_=np.concatenate([rim[:,:1],g_,rim[:,-1:]],1); nK=full_.shape[1]; V=full_.reshape(-1,3); Tt=[]; cuv=np.array([[.03+.94*j/(nK-1),.03+.94*v_] for v_ in vv for j in range(nK)])
+    for i in range(m-1):
+        for j in range(nK-1): A,B_,C_,D_=i*nK+j,i*nK+j+1,(i+1)*nK+j,(i+1)*nK+j+1; Tt+=[[A,C_,B_],[B_,C_,D_]]
+    lowk=np.clip((eyeP[1]-.75-V[:,1])/1.2,0,1)[:,None]; lowk=lowk*lowk*(3-2*lowk); Tt=np.array(Tt); emit('cap',V,Tt,Tt,uvto('cap',cuv),only('head')[None]*(1-lowk)+(only('neck')[None]*.35+only('chest')[None]*.65)*lowk)
+    Y,X=np.mgrid[0:512,0:512]; nz_=lambda r_,k_:gaussian_filter(rng.normal(size=(512,512)).astype(np.float32),r_,mode='wrap')*k_; hh=nz_(9,16)+nz_(22,30); ln_=np.exp(-((X-256)/3.)**2)+np.exp(-(np.minimum(np.abs(X-34),np.abs(X-478))/3.)**2); tex=np.array(c['top'],np.float32)*(1+.10*(hh-gaussian_filter(hh,14))+nz_(1.2,.12)-.35*ln_)[...,None]; gy_,gx_=np.gradient(gaussian_filter(hh,2)-.6*ln_); put('cap',np.clip(tex,0,255),rough=.42,normal=np.stack([128-gx_*150,128-gy_*150],-1).clip(20,235))
+    def squash(q): d=q-cc; r0=np.linalg.norm(d,axis=1); a_=np.arctan2(d[:,0],d[:,2]); el=np.arcsin(np.clip(d[:,1]/np.maximum(r0,1e-6),-1,1)); return cc+d*np.minimum(1,(skull(a_,el)+.05)/r0)[:,None]
+    def hatkeep(q,a,p): d=q-cc; r0=np.linalg.norm(d,axis=1); an_=np.abs(np.arctan2(d[:,0],d[:,2])); return ((an_[a].max(1)<1.5)&(d[a][:,:,1].min(1)>-1.0))
 # ---- a neck warmer in the wool of the hat
 if 'parka' in c:
-    nj,hj=bone(P,'neck01')[0],bone(P,'head')[0]; np_=P[np.unique(FV[bodyf])]; y1=(bone(P,'oris05')[1][1]+bone(P,'oris01')[1][1])/2-.60; y0=y1-.78; nA_=40; aa=np.linspace(0,2*np.pi,nA_,endpoint=False); ax_=lambda y_:nj+(hj-nj)*np.clip((y_-nj[1])/(hj[1]-nj[1]),-.6,1.2); RV=[]; vv=[]; ww_=[]
+    nj,hj=bone(P,'neck01')[0],bone(P,'head')[0]; np_=P[np.unique(FV[bodyf])]; y1=(bone(P,'oris05')[1][1]+bone(P,'oris01')[1][1])/2-.60; y0=y1-(1.25 if 'rain' in c else .78); nA_=40; aa=np.linspace(0,2*np.pi,nA_,endpoint=False); ax_=lambda y_:nj+(hj-nj)*np.clip((y_-nj[1])/(hj[1]-nj[1]),-.6,1.2); RV=[]; vv=[]; ww_=[]
     def neckr(y_):
         o=ax_(y_); s=np_[(np.abs(np_[:,1]-y_)<.16)&(np.hypot(np_[:,0],np_[:,2]-o[2])<1.15)]; d=s-o; an_=np.arctan2(d[:,0],d[:,2]); rr_=np.hypot(d[:,0],d[:,2]); return np.array([np.percentile(rr_[np.abs(np.arctan2(np.sin(an_-a_),np.cos(an_-a_)))<.3],85) if (np.abs(np.arctan2(np.sin(an_-a_),np.cos(an_-a_)))<.3).any() else .62 for a_ in aa])
     base=[gaussian_filter(np.minimum(neckr(y_),.98),1.2,mode='wrap') for y_ in np.linspace(y0,y1,7)]; prof_=[(i/6,.10+.09*np.sin(np.pi*i/6)+.03*np.sin(i*2.6)) for i in range(7)]+[(.99,.02),(.86,-.02)]
@@ -211,7 +237,11 @@ if True:
       def squash(q):
           q=(_sq(q) if _sq else q).copy(); dy=q[:,1]-eyeP[1]; x0,z0=q[:,0],q[:,2]; e0=np.interp(dy,[-.8,-.6,-.4,-.2,0,.2,.6,.8],[-.5,-.53,-.3,-.18,.09,.13,.12,.3]); e1=np.interp(dy,[-.8,-.5,-.2,.1,.3,.45,.6,.72,.8],[-.5,-.58,-.64,-.62,-.55,-.44,-.24,.02,.3]); O=-.97
           env=lambda v:np.interp(v,[-.97,-.86,-.78,-.7,-.6,-.5,-.3,0,.2],[.76,1.0,1.12,1.22,1.33,1.40,1.50,1.60,1.55]); t=np.clip((x0-O)/(e0-O),0,1); x1=np.where(x0<e0+.3,O+t*(e1-O),x0); k=st(.75,1.0,z0)*(x0<np.interp(dy,[.5,.8],[.45,.3])); q[:,0]=x0+(x1-x0)*k; q[:,2]=z0+(env(x1)-env(x0)-.14*st(.02,.3,x0-x1))*k; return q
-  if 'snug' in c:  # Under a wool hat only the sides and the back show.
+  if 'hood' in wear:  # Pressed flat, or it comes through the hood.
+      _sh=squash
+      def squash(q):
+          q=(_sh(q) if _sh else q).copy(); d=q-cc; r_=np.maximum(np.linalg.norm(d,axis=1),1e-6); e_=np.arcsin(np.clip(d[:,1]/r_,-1,1)); lim=skull(np.arctan2(d[:,0],d[:,2]),e_)+.09+.5*st(.2,.7,-e_); return cc+d*np.minimum(1,lim/r_)[:,None]
+  if 'snug' in c and 'hood' not in wear:  # Under a wool hat only the sides and the back show.
       _hk=hatkeep
       def hatkeep(q,a,p): d=q-cc; an_=np.abs(np.arctan2(d[:,0],d[:,2])); return _hk(q,a,p)&(an_[a].min(1)>1.0)
   fitted('hair','hair/%s/%s'%(hs,hs),'hair',w='head' if hs not in('braid01','ponytail01','long01') else None,morph=False,keep=hatkeep,squash=squash)

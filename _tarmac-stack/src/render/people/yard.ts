@@ -93,6 +93,7 @@ export class Yard {
   }
   /** Just outside the line room's door, coming out. */ get door(): Post { const a = this.g?.at ?? { x: 0, z: 0 }; return { x: -25.15 + a.x, z: -13.75 + a.z, yaw: -Math.PI / 2 }; }
   /** Beside that door, for a chair. */ get porch(): Post | null { const g = this.g; return g?.ramp ? { x: -27.6 + g.at.x, z: -13.2 + g.at.z, yaw: -Math.PI / 2 + 0.25 } : null; }
+  /** The bench under the green awning of the main building: two places on it, facing the ramp. Its seat is 0.47 high. */ bench(): Post[] { const g = this.g; return g?.ramp ? [-10.29, -9.26].map((x, i) => ({ x: x + g.at.x, z: -12.6 + g.at.z, yaw: -Math.PI / 2 + (i ? 0.12 : -0.12) })) : []; }
   /** Beside the golf cart, the spare tug or one of the trucks by the fence, with a back or a hip against it. */
   leans(): Post[] { const g = this.g; if (!g?.ramp) return this.fuel ? [this.fuel.lean] : []; const n = -Math.PI / 2, at = (x: number, z: number): Post => ({ x: x + g.at.x, z: z + g.at.z, yaw: n }); return [...(this.cartHome ? [at(CART.x + 0.85, CART.z + 0.62 + 0.15)] : []), ...(this.tug ? [at(this.tug.x, this.tug.z + TUGS.open5.length / 2 + 0.15)] : []), at(FUEL[0], FUEL_Z + TANKER.l / 2 + 0.16), ...(this.fuel ? [this.fuel.lean] : [])]; }
   private get cartHome() { return isHome(RIDES.get('cart')!); }

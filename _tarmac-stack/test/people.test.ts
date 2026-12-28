@@ -12,8 +12,10 @@ import { reading, Talk } from '../src/game/people/talk.ts';
 import { JOB_LEVELS } from '../src/game/jobs/levels.ts';
 import { SNOWS } from '../src/snow/jobs.ts';
 import { LEVELS, SHIFT, STACKS, type Level } from '../src/game/levels.ts';
-import { COATS, NAMES, type Name } from '../src/render/people/asset.ts';
-import { around, gapTo, stepAside } from '../src/render/people/ramp.ts';
+import { COATS, JACKETS, NAMES, type Name } from '../src/render/people/asset.ts';
+import { around, gapTo, LINE, stepAside } from '../src/render/people/ramp.ts';
+import { Yard } from '../src/render/people/yard.ts';
+import { PORCH } from '../src/render/front.ts';
 import { FEELINGS, POSES } from '../src/render/people/poses.ts';
 
 const all = (): Line[] => { const out: Line[] = []; for (const set of [BRIEFS, LINES, ENDS, RUNNING, { WALKING }] as Record<string, Line[]>[]) for (const l of Object.values(set)) for (const q of l) for (let k: Line | undefined = q; k; k = k.then) out.push(k); return out; };
@@ -33,6 +35,14 @@ describe('running on the ramp', () => {
 describe('people', () => {
   it('has a baked shape and pictures for everyone, with the bones the figure needs', () => {
     for (const n of NAMES) { for (const f of ['.json', '.webp', 'N.webp', '-s.webp', 'N-s.webp']) expect(existsSync(`public/people/${n}${f}`)).toBe(true); const h = JSON.parse(readFileSync(`public/people/${n}.json`, 'utf8')).head; const bones = h.rig.map((r: { name: string }) => r.name); for (const b of ['hips', 'spine', 'chest', 'neck', 'head', 'eyeL', 'eyeR', ...['L', 'R'].flatMap(s => ['clav', 'armA', 'armB', 'foreA', 'foreB', 'hand', 'fingA', 'fingB', 'thumbA', 'thumbB', 'thighA', 'thighB', 'shin', 'foot', 'toe'].map(k => k + s))]) expect(bones).toContain(b); const [a, b, c] = h.L.map((l: number[]) => l[1] / 3); expect(a).toBeLessThan(24000); expect(b).toBeLessThan(6500); expect(c).toBeLessThan(2000); expect(statSync(`public/people/${n}.json`).size).toBeLessThan(800e3); }
+  });
+  it('has rain jackets for the line crew that works outside, on the same bones, and for nobody else', () => {
+    expect([...JACKETS].sort()).toEqual([...LINE].sort());
+    for (const n of JACKETS) { for (const f of ['.json', '.webp', 'N.webp', '-s.webp', 'N-s.webp']) expect(existsSync(`public/people/${n}-rain${f}`)).toBe(true); const rig = (f: string) => JSON.parse(readFileSync(`public/people/${f}.json`, 'utf8')).head.rig.map((r: { name: string; parent: number }) => `${r.name} ${r.parent}`); expect(rig(`${n}-rain`)).toEqual(rig(n)); }
+  });
+  it('has two places on the bench under the awning, both on its seat, and none where there is no awning', () => {
+    const y = new Yard(); expect(y.bench()).toEqual([]); (y as unknown as { g: object }).g = { at: { x: 0, z: 0 }, ramp: true }; const b = y.bench(), [l, r] = PORCH.awning; expect(b).toHaveLength(2);
+    for (const p of b) { expect(p.x).toBeGreaterThan(l); expect(p.x).toBeLessThan(r); expect(p.x - 0.25).toBeGreaterThan(-10.75); expect(p.x + 0.25).toBeLessThan(-8.8); expect(p.z).toBeGreaterThan(-12.81); expect(p.z).toBeLessThan(-12.35); } expect(Math.abs(b[0].x - b[1].x)).toBeGreaterThan(0.8);
   });
   it('has winter clothes for whoever works outside, on the same bones', () => {
     for (const n of COATS) { for (const f of ['.json', '.webp', 'N.webp', '-s.webp', 'N-s.webp']) expect(existsSync(`public/people/${n}-winter${f}`)).toBe(true); const rig = (f: string) => JSON.parse(readFileSync(`public/people/${f}.json`, 'utf8')).head.rig.map((r: { name: string; parent: number }) => `${r.name} ${r.parent}`); expect(rig(`${n}-winter`)).toEqual(rig(n)); }

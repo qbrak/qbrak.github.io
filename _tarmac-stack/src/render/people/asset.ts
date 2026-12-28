@@ -3,8 +3,9 @@ import * as THREE from 'three';
 /** Everyone at Jacob's, in the order they stand in the line-up. Shapes and pictures are baked by tools/people. */
 export const NAMES = ['marlene', 'dot', 'walt', 'lou', 'cody', 'roz', 'vance', 'merle', 'neil', 'dartin'] as const;
 export type Name = (typeof NAMES)[number];
-/** Everybody who has a figure. The woman at the front desk stays in her room and is not in the line-up. */ export type Body = Name | 'reception' | `${Name}-winter`;
+/** Everybody who has a figure. The woman at the front desk stays in her room and is not in the line-up. */ export type Body = Name | 'reception' | `${Name}-winter` | `${Name}-rain`;
 /** Everybody who has a winter coat. Dot stays indoors. */ export const COATS: readonly Name[] = ['marlene', 'walt', 'lou', 'cody', 'roz', 'vance', 'merle', 'neil', 'dartin'];
+/** Those with a rain jacket: the line crew that works outside. */ export const JACKETS: readonly Name[] = ['lou', 'cody', 'roz'];
 export interface PersonBone { name: string; parent: number; head: [number, number, number] }
 export interface PersonAsset { rig: PersonBone[]; morphs: string[]; /** Left eye at rest. */ eye: [number, number, number]; palm: Record<'L' | 'R', [number, number, number]>; tall: number; /** Close, across the ramp, far off. They share their corners; only the first has a face that moves. */ levels: THREE.BufferGeometry[]; mat: THREE.MeshStandardMaterial; pictures: Pictures }
 type Run = [at: number, length: number];
