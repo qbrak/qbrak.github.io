@@ -1,5 +1,4 @@
 import { DEPTH, finer } from './gfx/depth.ts';
-import { AngleDial } from './angle-dial.ts';
 import { pastEaves } from './eaves.ts';
 import type { Mood } from './driver.ts';
 import { lean } from './lean.ts';
@@ -97,7 +96,7 @@ export class TowScene {
     // A lean picture has flat clouds and few drops: weather gets simpler before driving gets slower.
     onQuality((l, q) => { const n = q.lean ? 0 : l > 1 ? 2 : 1; this.precip.setLevel(n); this.precip.light = q.post; this.field.thrift = q.lean; this.glowing = q.post; });
 
-    this.track.frustumCulled = false; this.track.visible = false; this.job.add(this.contact.mesh, this.heads.glow, this.dyn, this.plan, this.limit, this.track, this.smoke.root, this.dial.root); this.gfx.over = this.dial.root;
+    this.track.frustumCulled = false; this.track.visible = false; this.job.add(this.contact.mesh, this.heads.glow, this.dyn, this.plan, this.limit, this.track, this.smoke.root);
     this.gap = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0, 0, 0), V(0, 0, 0)]), new THREE.LineBasicMaterial({ color: '#ffffff', depthTest: false })); this.gap.frustumCulled = false; this.gap.renderOrder = 5; this.gap.visible = false; this.job.add(this.gap);
   }
   /** Metres the real buildings stand further back than usual (negative) for the next `load`, or null to work it out from the job. */ back: number | null = null;
@@ -229,7 +228,7 @@ export class TowScene {
   setWalk(on: boolean, foot = on) {
     this.upright(foot);
     this.field.cars.visible = !on; this.smallGate(0);
-    for (const c of this.tug.driver.root.children) if (c !== this.tug.driver.cockpit.root) c.visible = !on; this.track.visible = this.limit.visible = this.gap.visible = this.dial.root.visible = false; this.plan.visible = !on && this.plans; if (this.marker) this.marker.visible = !on; for (const [, b] of this.bars) if (on && (b.root.visible = !b.b.stowed)) b.update(0); /* One that was too far off to be drawn until now has no place yet. */
+    for (const c of this.tug.driver.root.children) if (c !== this.tug.driver.cockpit.root) c.visible = !on; this.track.visible = this.limit.visible = this.gap.visible = false; this.plan.visible = !on && this.plans; if (this.marker) this.marker.visible = !on; for (const [, b] of this.bars) if (on && (b.root.visible = !b.b.stowed)) b.update(0); /* One that was too far off to be drawn until now has no place yet. */
     for (const m of [this.zoneMat, this.zoneFill]) if (m) m.visible = !on; if (on) for (const q of this.soft) q.update(!!this.hangar?.covers(q.a.pose.x, q.a.pose.z), 0, this.snow?.top);
   }
   /** The driver seen getting off or on, while the walk has the picture: see `climb.ts`. */
@@ -262,7 +261,7 @@ export class TowScene {
   /** A view from anywhere, with the job's marks off the ground and the driver on the tug. For the opening of the game, after `update`. */
   vista(eye: { x: number; y: number; z: number }, yaw: number, pitch: number, fov: number, time: number) {
     if (!this.field.upright) this.upright(true);
-    if (this.marker) this.marker.visible = false; for (const m of [this.zoneMat, this.zoneFill]) if (m) m.visible = false; this.track.visible = this.limit.visible = this.gap.visible = this.plan.visible = this.dial.root.visible = false; const d = this.tug.driver; d.pov = d.far = false; this.walkView(V(eye.x, eye.y, eye.z), yaw, pitch, 0, fov, time); this.camera.updateMatrixWorld();
+    if (this.marker) this.marker.visible = false; for (const m of [this.zoneMat, this.zoneFill]) if (m) m.visible = false; this.track.visible = this.limit.visible = this.gap.visible = this.plan.visible = false; const d = this.tug.driver; d.pov = d.far = false; this.walkView(V(eye.x, eye.y, eye.z), yaw, pitch, 0, fov, time); this.camera.updateMatrixWorld();
   }
   endVista() { for (const m of [this.zoneMat, this.zoneFill]) if (m) m.visible = true; this.track.visible = true; this.upright(false); this.endWalk(); this.cut(); }
   walkView(eye: THREE.Vector3, yaw: number, pitch: number, roll: number, fov: number, time: number, /** With the hangar's roof off. */ open = false) {
@@ -309,11 +308,10 @@ export class TowScene {
     this.clearLimit(); this.fan = []; const R = b.spec.length * (b.aircraft.triangle ? 0.55 : 0.92), max = b.limit.max, warn = Math.min(rad(15), max * 0.25);
     const arc = (a: number, c: number, col: string, op: number) => { const g = new THREE.RingGeometry(R * 0.42, R, 32, 1, a, c - a); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, arcPaint(col, op)); m.position.y = 0.013; this.fan.push(m); this.limit.add(m); };
     arc(-max + warn, max - warn, '#39c46f', 0.34); for (const s of [1, -1]) { const q = (a: number, c: number) => s > 0 ? [a, c] : [-c, -a]; const [a, c] = q(max - warn, max), [d, e] = q(max, max + rad(18)); arc(a, c, '#ffc02e', 0.6); arc(d, e, '#e8392b', 0.72); }
-    this.needle = new THREE.Mesh(new THREE.PlaneGeometry(R, 0.05 + R * 0.012), NEEDLE); this.needle.geometry.rotateX(-Math.PI / 2); this.needle.geometry.translate(R * 0.5, 0.018, 0); this.limit.add(this.needle); this.lanes(b, max, warn); this.dial.build(max);
+    this.needle = new THREE.Mesh(new THREE.PlaneGeometry(R, 0.05 + R * 0.012), NEEDLE); this.needle.geometry.rotateX(-Math.PI / 2); this.needle.geometry.translate(R * 0.5, 0.018, 0); this.limit.add(this.needle); this.lanes(b, max, warn);
   }
   /** The same limits for the driver, who sits over the arc and cannot see it: they run on past the tug on both sides. Every line is moved out by half the
    * tug's width, so with the tug square behind the bar the white line runs along its side, and where white meets red the nose gear is at its limit. */
-  /** The same angle again, upright by the nose wheel. */ readonly dial = new AngleDial();
   private lane = new THREE.Group(); private edge!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private lanes(b: Towbar, max: number, warn: number) {
     const t = b.tug.spec, h = t.width / 2 + 0.12, from = b.aircraft.triangle ? -3 : Math.max(0.6, b.spec.length * 0.45, Math.min(b.spec.length + 1.5, 2.2 / Math.max(0.1, Math.PI - 2 * max))) /* clear of the ones ahead, or they cross */, to = (b.aircraft.triangle ? 0 : b.spec.length) + t.length + 9, step = 0.4; this.lane = new THREE.Group();
@@ -441,8 +439,6 @@ export class TowScene {
       const yaw = t.yaw + this.look, pitch = -0.14 - this.lean * 1.1 - (o.el) + Math.sin(J.t * 62) * s * 0.016, f = heading(yaw), cp = Math.cos(pitch); this.cam.az = yaw + Math.PI; this.camera.position.copy(eye); this.camera.lookAt(eye.x + f.x * cp, eye.y + Math.sin(pitch), eye.z + f.z * cp);
     }
     if (this.hand) { const a = this.hand, cam = this.camera; a.t += dt / 0.9; const e = a.t >= 1 ? 1 : a.t * a.t * (3 - 2 * a.t), d = this.tug.driver; const seat = this.seatFrame(V(0.1, 0.12, -0.42)), far = cam.position.distanceTo(seat) > 6, to = this.onLine(cam.position, cam.getWorldDirection(V(0, 0, 0)), seat), aim = this.onLine(a.at, V(0, 0, -1).applyQuaternion(a.rot), seat); cam.position.lerpVectors(a.at, cam.position, e); if (pov) { /* Round past his shoulder and in from the front, not through his neck. */ const f = heading(t.yaw), k = Math.sin(Math.PI * e) * 0.9; cam.position.x += f.x * k; cam.position.z += f.z * k; } /* A long way keeps the tug in the picture. */ if (far) cam.lookAt(aim.lerp(to, e)); else cam.quaternion.slerpQuaternions(a.rot, cam.quaternion, e); cam.fov = a.fov + (fov - a.fov) * e; cam.updateProjectionMatrix(); /* His head is gone only once the camera is in it. */ d.pov = pov && cam.position.distanceTo(this.seatFrame(d.eye)) < 0.4; if (a.t >= 1) this.hand = null; }
-    { const f = focus?.hooked && pov && this.lean < 0.35 ? focus : null; let at: { x: number; z: number } = f?.head ?? this.target, seen = !!f; if (f) { /* With the tug folded far round, the nose wheel leaves a narrow picture: the dial then waits at its edge. */ const h = heading(t.yaw + this.look), e = this.camera.position, ahead = (at.x - e.x) * h.x + (at.z - e.z) * h.z, side = (at.x - e.x) * -h.z + (at.z - e.z) * h.x, half = Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect, wide = Math.max(0.05, half * Math.min(1, 1 - Math.sign(side) * 2 * this.shift.x / S.w) - 0.2) * ahead; seen = ahead > Math.abs(side) * 0.8; /* Not while looking off to the side. */ if (seen && Math.abs(side) > wide) { const q = Math.sign(side) * wide - side; at = { x: at.x - h.z * q, z: at.z + h.x * q }; } }
-      this.dial.update(seen, at, f?.aircraft.triangle ? 0.5 : f?.aircraft.spec.gear.noseR ?? 0.2, this.camera.position, f ? f.limit.angle * f.end : 0); }
     { const x = free ? free.x + free.w / 2 - S.w / 2 : 0, y = free ? free.y + free.h / 2 - S.h / 2 : 0, q = snap ? 1 : 1 - Math.exp(-dt * 5); this.shift.x += (x - this.shift.x) * q; this.shift.y += (y - this.shift.y) * q; if (Math.hypot(this.shift.x, this.shift.y) > 0.5) this.camera.setViewOffset(S.w, S.h, -this.shift.x, -this.shift.y, S.w, S.h); else if (this.camera.view?.enabled) this.camera.clearViewOffset(); }
     const hall = this.hangar, tight = this.view === 'wing' || !!this.close || this.portrait || !!this.visit; if (hall) hall.update(this.camera.position, this.target, !!this.admire || this.view === 'top' && !pov, dt, snap); this.field.update(this.camera, time); this.fall(dt); for (const q of this.soft) q.update(!!hall?.covers(q.a.pose.x, q.a.pose.z), snap ? 0 : dt, this.snow?.top); { const n = this.away ? this.planes.findIndex(p => p.a.id === this.away!.id) : -1; this.soft.forEach((q, i) => { q.mesh.visible = i !== n; }); }
     // With a hangar about, the shadows reach over all of it, so the light inside is the same from near and far. They move in whole texels, or edges crawl.

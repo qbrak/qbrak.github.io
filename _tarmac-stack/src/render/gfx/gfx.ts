@@ -9,7 +9,6 @@ export class Gfx {
   private mirror: Mirror | null = null; private post: Post | null = null; private set!: Settings; private size = { w: 1, h: 1 }; private beat = 0; private warming = false; private still = 0; private was: number[] = []; private buffer = new THREE.Vector2();
   /** Where things that cast shadows stand, and the sun. While it stays the same the shadow picture is kept. */ readonly key: number[] = [];
   /** Something in view is wet or polished enough to mirror. Set by the scene each frame. */ shiny = false;
-  /** Something that is a drawing over the picture, not a part of it. */ over: THREE.Object3D | null = null;
   constructor(readonly r: THREE.WebGLRenderer, private sun: THREE.DirectionalLight) {
     r.info.autoReset = false; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; useTone(r);
     quality.on((_l, s) => { this.set = s; if (sun.shadow.mapSize.x !== s.shadow) { sun.shadow.mapSize.set(s.shadow, s.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } this.fit(); });
@@ -39,7 +38,6 @@ export class Gfx {
     r.shadowMap.needsUpdate = !this.sun.shadow.map || this.warming || this.sun.intensity > 0.02 && (!this.set.lean || this.beat % (this.still > 4 ? 10 : 2) === 0);
     if (this.mirror && this.shiny) this.mirror.draw(r, scene, cam); else FRAME.mirrorOn.value = 0;
     if (!this.post) { r.render(scene, cam); return; }
-    // The glow and the tone curve leave the dial alone: it is drawn afterwards, straight on to the screen.
-    const o = this.over, on = !!o?.visible; if (o) o.visible = false; this.post.draw(r, scene, cam); if (!o || !on) return; const clear = r.autoClear; o.visible = true; r.autoClear = false; r.render(o, cam); r.autoClear = clear;
+    this.post.draw(r, scene, cam);
   }
 }

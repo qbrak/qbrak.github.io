@@ -880,7 +880,6 @@ class Game {
     { const c = $<HTMLSelectElement>('crewed'); try { const v = localStorage.getItem('tarmac-people'); if (v === 'always' || v === 'never') this.crewed = v; } catch { /* private mode */ } c.value = this.crewed; c.onchange = () => this.setCrewed(c.value as Crewed); }
     for (const id of ['coach', 'coach2']) $(id).onchange = () => { this.lessons.choose($<HTMLInputElement>(id).checked); this.showLessons(); if (this.world) this.slowTick(); }; this.showLessons();
     $('hookgame').onclick = () => void this.start('hookup');
-    /* Whoever had the look that is gone gets the plate. */ keep('dial', 'tarmac-dial', on => { this.scene.dial.on = on; });
     { const s = $<HTMLSelectElement>('heads'), h = this.scene.heads; s.value = h.mode; s.onchange = () => { h.mode = s.value as HeadMode; }; }
     $('surface').onchange = () => { this.surface = $<HTMLSelectElement>('surface').value || 'dry'; if (!this.snow.on) this.world.surface = this.ground(); };
     // Enter presses the yellow button of the card that is up, unless another button in it has the focus.
