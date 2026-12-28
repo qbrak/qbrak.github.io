@@ -83,7 +83,9 @@ describe('people', () => {
     const m = new Mouth(() => 0.4), said = DARTIN.talk.map(() => m.next('talk').text); expect(said.slice(0, 4)).toEqual(['F*** off.', 'I wanna go fishin.', 'Would you like some bear meat?', 'There is not enough guys here.']); expect(new Set(said).size).toBe(said.length); expect(said).toContain(m.next('talk').text);
     expect(m.next('spray').text).toMatch(/^Get this .* out of here! People eat here!$/); m.next('spray'); m.restart('spray'); expect(m.next('spray').text).toMatch(/People eat here/);
   });
-  it('has him come out when you are slow, sooner if you stand about, and not again soon', () => {
-    const until = (t: Temper, moving: boolean) => { let s = 0; while (!t.step(0.1, moving) && s < 999) s += 0.1; return s; }; expect(until(new Temper(), true)).toBeGreaterThan(100); expect(until(new Temper(), false)).toBeLessThan(60); const t = new Temper(), a = until(t, true); expect(until(t, true)).toBeGreaterThan(a * 2); const p = new Temper(); for (let i = 0; i < 1000; i++) p.step(0.1, true); p.please(); expect(until(p, true)).toBeGreaterThan(40);
+  it('has him come out when the tug stands about, never because you go slowly or stop to look, and not again soon', () => {
+    const until = (t: Temper, moving: boolean) => { let s = 0; while (!t.step(0.1, moving) && s < 1999) s += 0.1; return s; }, first = new Temper(), a = until(first, false); expect(until(new Temper(), true)).toBeGreaterThan(1900); expect(a).toBeGreaterThan(80); expect(a).toBeLessThan(100); expect(until(first, false)).toBeGreaterThan(a * 1.5);
+    // A careful driver: twenty-five seconds of looking after every ten of creeping, for half an hour.
+    const careful = new Temper(); let came = 0; for (let i = 0; i < 18000; i++) if (careful.step(0.1, i % 350 < 100)) came++; expect(came).toBe(0);
   });
 });

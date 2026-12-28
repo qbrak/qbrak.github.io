@@ -107,9 +107,12 @@ export interface BladeOptions {
   /** Loose snow that a lowered edge presses onto the pavement instead of taking along, kg/m2. A real edge leaves about 1. */ film?: number;
   /** Share of the snow near each end of the edge that slips out past it and stays behind as a windrow, 0 to 1. */ leak?: number;
   /** With this, snow within so many metres of an end slips past it (see `leak`) and comes to lie outside the edge, and what finds no room in front of a full blade goes there too. */ spill?: number;
+  /** Share of what a full blade cannot hold that comes down behind its edge instead of beside it, in lumps, 0 to 1. Only with `spill`. */ over?: number;
+  /** Pushing presses snow together. With this, a full blade presses part of what it cannot hold into the pile, up to this density, kg/m3. Only with `spill`. */ dense?: number;
   /** Uneven wear: how much of `film` stays, by place across the edge, metres from its middle. */ wear?: (w: number) => number;
   /** Side plates that reach this far ahead of the edge and keep sliding snow in, metres. */ plate?: number;
 }
+/** Share of the surplus of a full blade that loose snow lets itself be pressed into. */ const PRESSED = 0.7;
 export interface Pushed { /** kg the edge picked up in this move. */ cut: number; /** kg of that kept by the caller's bucket, out of the field. */ kept: number }
 
 export class Blade implements Barrier {
@@ -148,7 +151,15 @@ export class Blade implements Barrier {
     return out;
   }
   /** Put snow (kg/m2 on one cell) down just outside an end of the edge. It slides to its own shape from there. `dice` is 0 to 1. */
-  private beside(e: Edge, side: number, mass: number, dice: number) { const f = this.field, c = f.p.cell, w = side * (this.half + c + 0.5 * dice), u = 0.4 * (dice * 7 % 1); f.at(Math.floor((e.x + e.fx * u - e.fz * w) / c), Math.floor((e.z + e.fz * u + e.fx * w) / c), true); f.put(mass, f.p.worked); f.touch(f.T); }
+  private beside(e: Edge, side: number, mass: number, dice: number, long = 0.4) { const f = this.field, c = f.p.cell, w = side * (this.half + c + 0.5 * dice), u = long * (dice * 7 % 1); f.at(Math.floor((e.x + e.fx * u - e.fz * w) / c), Math.floor((e.z + e.fz * u + e.fx * w) / c), true); f.put(mass, f.p.worked); f.touch(f.T); }
+  /** What finds no room ahead of a full blade: most runs over the side plates, all along them, and lies there as a ridge once the blade has gone by. Some falls over the top. Nothing of it moves on with the blade. */
+  private overflow(e: Edge, q: number, mass: number) {
+    const f = this.field, c = f.p.cell, half = this.half, w = q * c - half, s = w < 0 ? -1 : 1, long = this.o.plate ?? 0.4, parts = 4, spot = Math.floor((e.x + e.z) * 9), dice = (n: number) => hash(q + n * 31, spot);
+    // Over the top it falls in lumps near the ends, where the machine's own wheels do not pack it.
+    const lump = dice(5) < 0.12 ? (this.o.over ?? 0) / 0.12 : 0, top = Math.abs(w) > half * 0.52 ? mass * Math.min(1, lump) : 0;
+    if (top > 0) { const u = -0.35 - 0.5 * dice(6); f.at(Math.floor((e.x + e.fx * u - e.fz * w) / c), Math.floor((e.z + e.fz * u + e.fx * w) / c), true); f.put(top, f.p.worked); f.touch(f.T); }
+    for (let i = 0; i < parts; i++) this.beside(e, s, (mass - top) / parts, dice(i), long);
+  }
   /** Lay what each strip of the edge carries down ahead of it: filled up to a line that falls away from the blade at the angle of repose. */
   private pour(e: Edge) {
     const f = this.field, p = f.p, c = p.cell, A = c * c, half = this.half, { cols, vols, bucket } = this, n = cols.length, far = 3, cap = e.bottom + this.o.tall;
@@ -161,10 +172,11 @@ export class Blade implements Barrier {
     for (let q = 0; q < n; q++) {
       const mass = cols[q]; if (mass <= 0) continue; const cells = bucket[q], N = cells.t.length, { packed, repose } = p;
       if (!N) { f.at(Math.floor((e.x + e.fx * c) / c), Math.floor((e.z + e.fz * c) / c), true); f.put(mass / A, p.worked); f.touch(f.T); continue; } // Cannot happen on open ground; nothing may be lost if it does.
-      const rho = Math.max(p.worked, mass / Math.max(vols[q], 1e-9)), room = mass / rho / A; let need = room; // Metres of depth to hand out over the cells of this strip.
+      let rho = Math.max(p.worked, mass / Math.max(vols[q], 1e-9)), room = mass / rho / A; const loose = rho, dense = Math.max(loose, this.o.dense ?? 0); let need = room; // Metres of depth to hand out over the cells of this strip.
       const added = (L: number, capped: number) => { let s = 0; for (let i = 0; i < N; i++) { const t = cells.t[i], k = cells.k[i], want = Math.min(capped, L - cells.u[i] * repose) - t.pack[k] / packed - t.depth[k]; if (want > 0) s += want; } return s; };
       // Find the level of the line. If the blade's height is not room enough, the snow stands higher than the blade: it has nowhere else to go.
-      let top = cap; const fits = added(cap + far * repose + 1, cap); if (fits < need) { if (this.o.spill) { need = fits; const s = q * c < half ? -1 : 1, parts = 4; for (let i = 0; i < parts; i++) this.beside(e, s, (room - fits) * rho / parts, hash(q + i * 31, Math.floor((e.x + e.z) / c))); if (fits <= 0) continue; } else top = Infinity; } let lo = 0, hi = cap + far * repose + 1; if (top === Infinity) while (added(hi, top) < need) hi *= 2;
+      // A blade with `spill` holds no more than lies level between its side plates, up to half their length, and the slope ahead of that: a pile with a flat top would grow on ahead, and be pushed along for ever.
+      let top = cap; const most = this.o.spill ? cap + (this.o.plate ?? 0) / 2 * repose : cap + far * repose + 1, fits = added(most, cap); if (fits < need) { if (this.o.spill) { /* The denser the pile is already, the less goes in, and the more runs over. */ if (fits > 0 && dense > loose) { rho = Math.min(dense, loose * (1 + (room / fits - 1) * PRESSED * (dense - loose) / (dense - p.worked))); room = mass / rho / A; } need = Math.min(room, fits); if (room > fits) this.overflow(e, q, (room - fits) * rho); if (need <= 0) continue; } else top = Infinity; } let lo = 0, hi = most; if (top === Infinity) while (added(hi, top) < need) hi *= 2;
       for (let it = 0; it < 13; it++) { const mid = (lo + hi) / 2; if (added(mid, top) < need) lo = mid; else hi = mid; }
       const got = added(hi, top), scale = got > 0 ? need / got : 0;
       for (let i = 0; i < N; i++) { const t = cells.t[i], k = cells.k[i], want = (Math.min(top, hi - cells.u[i] * repose) - t.pack[k] / packed - t.depth[k]) * scale; if (want <= 0) continue; const m = want * rho; t.mass[k] += m; t.depth[k] += want; t.worked[k] += m; f.touch(t); }

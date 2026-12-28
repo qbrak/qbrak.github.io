@@ -30,8 +30,8 @@
   "swap": 0
  },
  "tow-from-above": {
-  "creep": 69,
-  "shade": 78,
+  "creep": 41,
+  "shade": 67,
   "swap": 0
  },
  "into-the-hangar-from-the-seat": {
@@ -49,6 +49,11 @@
   "shade": 115,
   "swap": 0
  },
+ "night-stop-from-above": {
+  "creep": 23,
+  "shade": 9,
+  "swap": 0
+ },
  "jet-tow-sideways-phone": {
   "creep": 8,
   "shade": 4,
@@ -60,13 +65,13 @@
   "swap": 0
  },
  "plow-after-a-long-push": {
-  "creep": 49,
+  "creep": 46,
   "shade": 0,
   "swap": 0
  },
  "plow-in-full-sun": {
-  "creep": 84,
-  "shade": 24,
+  "creep": 57,
+  "shade": 15,
   "swap": 0
  },
  "plow-blizzard": {

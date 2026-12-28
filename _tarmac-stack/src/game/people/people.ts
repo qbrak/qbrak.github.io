@@ -58,7 +58,7 @@ export class People {
   update(dt: number, playing: boolean, turning: boolean, busy: boolean) {
     if (playing && !this.lesson && !this.mute) {
       const q = this.talk.update(dt), still = Math.abs(this.speed()) < 0.15; this.show(q ?? this.talk.now); /* The small sign stays small until the next words. */ if (!this.showing) this.brief_ = false; else if (!still) this.brief_ = true; $('radio').classList.toggle('brief', this.brief_); $('radio').classList.toggle('hold', this.hush = turning); this.idle = busy ? 0 : this.idle + dt; this.quiet = this.talk.silence;
-      if (this.idle > 32 && !turning) { this.idle = 0; this.cue('idle'); } else if (this.quiet > this.chatAt && still && !turning) { this.chatAt = 38 + 34 * Math.random(); this.cue('chat'); }
+      if (this.idle > 60 && !turning) { this.idle = 0; this.cue('idle'); } else if (this.quiet > this.chatAt && still && !turning) { this.chatAt = 38 + 34 * Math.random(); this.cue('chat'); }
       this.dartin(dt, Math.abs(this.speed()) > 0.15);
     }
     this.ramp.update(dt, this.scene.camera, this.scene.portrait || this.scene.visit ? this.scene.camera.position : null);
@@ -71,7 +71,7 @@ export class People {
     if (!this.talk.on) return; if (this.queue.length || this.after) { if (!this.talk.now) { const q = this.queue.shift(); if (q) this.show(this.talk.say(q, 1)); else { const f = this.after!; this.after = null; f(); } } return; }
     if (this.hired && this.ramp.who('dartin') && this.ramp.quiet && (this.crewAt -= dt) < 0 && !moving) { this.crewAt = 34 + 26 * Math.random(); this.swear('crew'); return; }
     if (this.level.id !== 'hookup' && !this.ramp.who('dartin') && this.ramp.quiet && !this.talk.now && this.quiet > 6 && (this.grumble -= dt) < 0 && !moving) { this.grumble = 90 + 60 * Math.random(); this.swear('window'); return; }
-    if (this.level.id === 'hookup' || !this.ramp.quiet || !this.temper.step(dt, moving)) return; const f = this.scene.front, some = () => { const n = Math.random() < 0.5 ? 2 : 3; this.queue = Array.from({ length: n }, () => this.mouth.next('rant')); };
+    if (this.level.id === 'hookup' || !this.ramp.quiet || !this.temper.step(dt, Math.abs(this.speed()) > 0.03 /* Creeping up to a bar is work too. */)) return; const f = this.scene.front, some = () => { const n = Math.random() < 0.5 ? 2 : 3; this.queue = Array.from({ length: n }, () => this.mouth.next('rant')); };
     if (f === null && !this.hired) { this.queue = [this.mouth.next('door'), this.mouth.next('rant')]; return; } // A hangar is too far to walk. That is what the radio is for.
     this.swear('door'); void loadPerson('dartin').then(() => this.ramp.send('dartin', this.ramp.yard.door, () => { some(); this.after = () => { this.show(this.talk.say(this.mouth.next('back'), 1)); this.ramp.dismiss(); }; })).catch(() => {});
   }

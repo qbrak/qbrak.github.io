@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AIR } from '../render/air.ts';
 import { Crumbs } from './crumbs.ts';
 import { close } from '../render/gfx/close.ts';
-import { FINE_GLEAM, FINE_GRAIN, FINE_SHADE, fineTrack } from './fine.ts';
+import { FINE_GLEAM, FINE_GRAIN, FINE_SHADE, fineTrack, marksAt } from './fine.ts';
 import { CELL, FINE, TILE, type SnowLayer } from './layer.ts';
 
 /**
@@ -13,8 +13,8 @@ import { CELL, FINE, TILE, type SnowLayer } from './layer.ts';
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
 export const SNOW = {
   /** Loose metres, packed metres, ice, and how much of the loose snow has been pushed about. */ tSnow: { value: null as THREE.Texture | null }, /** Tyre marks. */ tMarks: { value: null as THREE.Texture | null },
-  /** What a job wants: red is ground to clear, green is where snow may be piled. Stakes show those two. Blue is ground that needs another go, and only that is drawn, in red. */ tNeed: { value: null as THREE.Texture | null },
-  /** Where the pictures begin, x and z, and 1/width, 1/depth. They wrap round: the layer moves across the ground, a point of the ground keeps its place in them. */ snowR: { value: new THREE.Vector4(0, 0, 1, 1) }, /** 1 with a layer, else 0; snow around the layer, 0 to 1, or below 0 where the painted snow of the weather goes on; strength of the red on ground that needs another go; free. */ snowK: { value: new THREE.Vector4() }, /** x0, z0, width and depth of what the layer covers now. */ snowW: { value: new THREE.Vector4(0, 0, 1, 1) }, /** What full sun leaves of the white of the snow. Without it, snow in the sun is brighter than the picture can show, and all its shape is lost. */ snowC: { value: new THREE.Vector3(1, 1, 1) }, /** Which way the light comes from over the ground, x and z, for the relief of level snow, and how strong that is. */ snowS: { value: new THREE.Vector3(-0.8, 0.6, 1) }, /** See `comb`. */ tComb: { value: null as THREE.Texture | null }, /** Height of the ground under it, a value every 2 m. */ tLie: { value: null as THREE.Texture | null },
+  /** What a job wants: red is ground to clear, green is where snow may be piled. */ tNeed: { value: null as THREE.Texture | null },
+  /** Where the pictures begin, x and z, and 1/width, 1/depth. They wrap round: the layer moves across the ground, a point of the ground keeps its place in them. */ snowR: { value: new THREE.Vector4(0, 0, 1, 1) }, /** 1 with a layer, else 0; snow around the layer, 0 to 1, or below 0 where the painted snow of the weather goes on; strength of the job's colours; metres that fell since the job began, which the colours leave out. */ snowK: { value: new THREE.Vector4() }, /** x0, z0, width and depth of what the layer covers now. */ snowW: { value: new THREE.Vector4(0, 0, 1, 1) }, /** What full sun leaves of the white of the snow. Without it, snow in the sun is brighter than the picture can show, and all its shape is lost. */ snowC: { value: new THREE.Vector3(1, 1, 1) }, /** Which way the light comes from over the ground, x and z, for the relief of level snow, and how strong that is. */ snowS: { value: new THREE.Vector3(-0.8, 0.6, 1) }, /** See `comb`. */ tComb: { value: null as THREE.Texture | null }, /** Height of the ground under it, a value every 2 m. */ tLie: { value: null as THREE.Texture | null },
 };
 /** The slopes of snow that the wind has combed, as a picture that repeats: along the wind in red, across it in green. Worked out once, so that a phone only has to look it up. */
 function comb() {
@@ -36,22 +36,27 @@ const EDGE = /* glsl */`float shore(vec2 q, vec2 d, float h) { vec4 a = vec4(tex
  * two ways of drawing are the same, because it only asks for the place.
  */
 const CRUST = /* glsl */`uniform sampler2D tComb; float crust(vec2 W, float far) { vec2 w = vec2(W.x * .94 + W.y * .34, W.y * .94 - W.x * .34), l = vec2(snowS.x * .94 + snowS.y * .34, snowS.y * .94 - snowS.x * .34); vec2 g = (texture2D(tComb, w / vec2(36., 18.)).rg - .5) + (texture2D(tComb, w / vec2(233., 117.) + .3).rg - .5) * .7;
-  if (far < 14.) g += (texture2D(tComb, w / vec2(5.2, 2.6) + .6).rg - .5) * .5 * smoothstep(14., 5., far); return clamp(-dot(g, l) * 1.6, -1., 1.) * snowS.z; }
+  if (far < 34.) g += (texture2D(tComb, w / vec2(5.2, 2.6) + .6).rg - .5) * .55 * smoothstep(34., 8., far); return clamp(-dot(g, l) * 1.6, -1., 1.) * snowS.z; }
 vec3 combed(vec3 c, float k) { return c * (k < 0. ? 1. + k * vec3(.30, .235, .15) : vec3(1. + k * .07)); }`;
 export const SNOW_GLSL = /* glsl */`uniform sampler2D tSnow, tMarks, tNeed; uniform vec4 snowR, snowK, snowW; uniform vec3 snowC, snowS;
 ${CRUST}
 ${EDGE}
 float onSnow(vec2 W, inout vec3 c, inout float rough, inout float film, inout float pool, float a, float b, float pave) { if (snowK.x < .5) return 0.; vec2 q = (W - snowR.xy) * snowR.zw, e = (W - snowW.xy) / snowW.zw; e = min(e, 1. - e); float in_ = smoothstep(0., snowK.y < 0. ? .05 : .012, min(e.x, e.y)), far_ = in_; /* The painted snow takes over from the full depth of this one. */ if (snowK.y < 0.) in_ = 1.;
-  vec4 s = min(e.x, e.y) > 0. ? textureLod(tSnow, q, 0.) : vec4(0.); if (s.r > .001) s.r = max(0., shore(q, snowR.zw * ${CELL}, s.r)); float m = textureLod(tMarks, q, 0.).r, n = a * .5 + b * .5;
+  vec4 s = min(e.x, e.y) > 0. ? textureLod(tSnow, q, 0.) : vec4(0.); float foot = 0.; if (s.r > .001) { float h = max(0., shore(q, snowR.zw * ${CELL}, s.r)); foot = smoothstep(.0, .05, s.r - h); s.r = h; } float m = textureLod(tMarks, q, 0.).r, n = a * .5 + b * .5;
   /* What a blade leaves is a millimetre or two, and covers more than it weighs. */ float cover = s.g + min(s.g * 1.8, .0035) * (1. - smoothstep(.002, .014, s.g));
-  float pack = smoothstep(.003, .013, cover + (n - .5) * .009 * step(.0002, s.g)) * in_, thin = smoothstep(.10, .55, s.r * 44. + (n - .5) * .7 * step(.001, s.r)) * in_ * (1. - .8 * smoothstep(.4, .8, m)), ice = s.b * (1. - thin) * in_;
+  float pack = smoothstep(.003, .013, cover + (n - .5) * .009 * step(.0002, s.g)) * in_, thin = smoothstep(.10, .55, s.r * 44. + (n - .5) * .7 * step(.001, s.r)) * /* The foot of a plowed edge breaks up into crumbs. As one even band it looked like a paper cut-out. */ mix(1., smoothstep(.25, .95, s.r * 24. + (n - .5) * 2.6), foot) * in_ * (1. - .8 * smoothstep(.4, .8, m)), ice = s.b * (1. - thin) * in_;
   // Ice: the pavement shows through dark, with pale frosted veins, and it shines. Packed snow: grey, squeezed, a little dirty.
-  vec3 glaze = mix(c * .50 + vec3(.02, .045, .065), vec3(.36, .46, .55), smoothstep(.44, .66, b) * .6); c = mix(c, glaze, smoothstep(.08, .7, ice) * (1. - pack)); c = mix(c, mix(vec3(.42, .46, .51), vec3(.78, .83, .89), smoothstep(.28, .62, n)) * mix(vec3(1.), vec3(.66, .78, .88), ice), pack * .94); float comb_ = max(thin, step(in_, .999)) > .01 ? crust(W, distance(vec3(W.x, 0., W.y), cameraPosition)) : 0.; c = mix(c, combed(vec3(.97, 1.0, 1.03) * snowC * (.93 + .12 * n), comb_ * (1. - m)), thin);
+  vec3 glaze = mix(c * .50 + vec3(.02, .045, .065), vec3(.36, .46, .55), smoothstep(.44, .66, b) * .6); c = mix(c, glaze, smoothstep(.08, .7, ice) * (1. - pack)); c = mix(c, mix(vec3(.42, .46, .51), vec3(.78, .83, .89), smoothstep(.1, .9, n)) * mix(vec3(1.), vec3(.66, .78, .88), ice), pack * .94); float comb_ = max(thin, step(in_, .999)) > .01 ? crust(W, distance(vec3(W.x, 0., W.y), cameraPosition)) : 0.; c = mix(c, combed(vec3(.97, 1.0, 1.03) * snowC * (.93 + .12 * n), comb_ * (1. - m)), thin);
   { /* The film a blade leaves: white streaks along its way, bare lines between. */ float film_ = in_ * step(.0002, s.g) * (1. - smoothstep(.009, .014, cover)) * (1. - thin), lines = smoothstep(.05, .30, m); /* Where a wheel went over it, its tread shows. */ lines *= .7 + .3 * smoothstep(.25, .6, a); lines = mix(lines, .15 + .75 * smoothstep(.62, .85, m), smoothstep(.34, .38, m)); c = mix(c, vec3(.74, .79, .85), film_ * max(lines, .22 + .3 * smoothstep(.35, .65, b)) * .84 * (1. - ice)); }
   { float bad = snowK.z * textureLod(tNeed, q, 0.).b * step(0., min(min(q.x, q.y), min(1. - q.x, 1. - q.y))) * in_ * (1. - thin); c = mix(c, c * vec3(1.35, .56, .44), bad * .6); }
   float shine = smoothstep(.2, .85, ice) * mix(1., .6, pack) * smoothstep(.75, .5, b), dull = max(pack, thin); film = max(film * (1. - dull), shine * .9); pool = max(pool * (1. - dull), shine * .55); rough = mix(rough, .94, dull); rough = mix(rough, .3, shine);
   float out_ = (1. - in_) * max(0., snowK.y) * smoothstep(.05, .5, n + snowK.y * .8 - .4); c = mix(c, combed(vec3(1.02, 1.05, 1.09) * snowC * (.95 + .10 * a), comb_), out_); rough = mix(rough, .96, out_); film *= 1. - out_; return snowK.y < 0. ? far_ : 1.; }`;
 
+/**
+ * Light goes into snow and comes out again a little further on, so a small slope that faces away from the sun is dim blue, not black, and one that faces it
+ * is not much brighter than the level snow. Level snow keeps exactly the light it had, so nothing changes where this snow meets the painted one.
+ */
+const DEEP = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', /* glsl */`float up_ = max(.06, dot(viewMatrix[1].xyz, directLight.direction)), dotNL = max(0., dot(geometryNormal, directLight.direction) + .45) * up_ / (up_ + .45);`);
 /** Thinner than this, in metres, the ground paints the snow by itself, and nothing is drawn on top of it. */ const HIDE = 0.03;
 const DETAIL = [2.8, 7, 15, 34]; /** Corners along one side of the picture of the ground's height, for each tile. */ const LIE = 2;
 /** A square of (n + 1) x (n + 1) corners, `step` cells apart, with a rim that dips under its neighbours so that no gap shows beside a coarser one. */
@@ -145,15 +150,16 @@ export class SnowLook {
 #ifdef BEST
 ${fineTrack(this.s.nx, this.s.nz)}
 #else
-float track(vec2 q) { float m = textureLod(tMarks, q, 0.).r, up = 1. - rut(m); up *= up; /* The floor is packed nearly level, with only a faint tread. */ return bump(m) * min(.055, vN.z * .6) - (1. - up * up) * min(vN.z * 1.2, vN.z * .9 + .02); }
+${marksAt(this.s.nx, this.s.nz)}float close_ = 0., ridge_ = 1.; float track(vec2 q) { float m = close_ > .5 ? marksAt(q) : textureLod(tMarks, q, 0.).r, up = 1. - rut(m); up *= up; /* The floor is packed nearly level, with only a faint tread. */ return ridge_ * bump(m) * min(.055, vN.z * .6) - (1. - up * up) * min(vN.z * 1.2, vN.z * .9 + .02); }
 #endif
 
         ${EDGE}
         ${CRUST}
         float speck(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.); }
-        // Lumps: rounded stones of snow of all sizes, packed together. Gives the slope of the lump in xy and the dark gap beside it in z.
-        vec3 clods(vec2 p) { vec2 i = floor(p), f = p - i, best = vec2(0.); float near = 9., next = 9.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y), c = i + o; vec2 q = o + .15 + .7 * vec2(speck(c), speck(c + 17.3)) - f; float d = dot(q, q) / (.45 + .9 * speck(c + 41.7)); if (d < near) { next = near; near = d; best = q; } else next = min(next, d); } return vec3(best, smoothstep(-.05, .42, next - near)); }`)
-      .replace('#include <color_fragment>', `${torn ? `{ float a = texture2D(tDet, sW.xz / 1.3 + .4).b; /* For every pixel, or the edge of a plowed strip would show the coarse corners of a far piece as stairs. */ if (shore(vS, snowR.zw * ${CELL}, textureLod(tSnow, vS, 0.).r) < ${HIDE} * (.7 + .8 * a)) discard; }` : ''} float far = distance(sW, cameraPosition), /* A cut or shoveled slope is as lumpy as a heap; snow that fell there lies level. */ pushed = max(smoothstep(.15, .8, vN.w), .75 * smoothstep(.05, .20, length(vN.xy))), near = smoothstep(30., 14., far); vec4 n1 = texture2D(tDet, sW.xz * vec2(.053, .041)); vec2 n2 = vec2(texture2D(tDet, sW.zx / 1.9).b, texture2D(tDet, sW.xz / 1.3 + .4).b); float mark = 0., sunk = 0., edge = 0., hollow = 0.; vec2 g = vec2(0.); lean_ = vN.xy;
+        // Lumps: soft rounded stones of snow of all sizes, packed together. Gives the slope of the lump in xy and the dim gap beside it in z.
+        // They melt into each other. With a sharp border between two lumps the light jumped there from one pixel to the next, and a heap looked made of squares.
+        vec3 clods(vec2 p) { vec2 i = floor(p), f = p - i, lean = vec2(0.); float all = 1e-3, most = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y), c = i + o; vec2 q = o + .15 + .7 * vec2(speck(c), speck(c + 17.3)) - f; float w = max(0., 1. - dot(q, q) / (.5 + .6 * speck(c + 41.7))); w *= w; w *= w * w; lean += w * q; all += w; most = max(most, w); } return vec3(lean / all, smoothstep(.45, .85, most / all)); }`)
+      .replace('#include <color_fragment>', `${torn ? `{ float a = texture2D(tDet, sW.xz / 1.3 + .4).b; /* For every pixel, or the edge of a plowed strip would show the coarse corners of a far piece as stairs. */ if (shore(vS, snowR.zw * ${CELL}, textureLod(tSnow, vS, 0.).r) < ${HIDE} * (.5 + 1.9 * smoothstep(.3, .7, a))) discard; }` : ''} float far = distance(sW, cameraPosition), /* A cut or shoveled slope is as lumpy as a heap; snow that fell there lies level. */ pushed = max(smoothstep(.15, .8, vN.w), .75 * smoothstep(.05, .20, length(vN.xy))), near = smoothstep(30., 14., far); vec4 n1 = texture2D(tDet, sW.xz * vec2(.053, .041)); vec2 n2 = vec2(texture2D(tDet, sW.zx / 1.9).b, texture2D(tDet, sW.xz / 1.3 + .4).b); float mark = 0., sunk = 0., edge = 0., hollow = 0.; vec2 g = vec2(0.); lean_ = vN.xy;
         // The slope is taken for every pixel, not for every corner: so a coarse piece looks the same as the fine one beside it, and heaps keep their shape from afar.
         /* Level snow does without. */ if (far < 70. && dot(vN.xy, vN.xy) > .0004) { vec2 d = snowR_, e = vec2(textureLod(tSnow, vS + vec2(d.x, 0.), 0.).r, textureLod(tSnow, vS + vec2(0., d.y), 0.).r), w = vec2(textureLod(tSnow, vS - vec2(d.x, 0.), 0.).r, textureLod(tSnow, vS - vec2(0., d.y), 0.).r); lean_ = mix((e - w) * ${(0.5 / CELL).toFixed(1)} * vB.z + vB.xy, lean_, smoothstep(50., 70., far)); hollow = clamp((e.x + e.y + w.x + w.y - 4. * textureLod(tSnow, vS, 0.).r) * vB.z * smoothstep(70., 50., far), -.35, .7); }
         // On a slope the grain is measured along it, not from above, or it would run down in streaks.
@@ -164,28 +170,32 @@ float track(vec2 q) { float m = textureLod(tMarks, q, 0.).r, up = 1. - rut(m); u
           #ifdef BEST
           nibble = smoothstep(20., 11., far); float w = max(.22, 1.3 * wide_ / ${CELL / FINE}), h = track(vS);
           #else
-          float w = max(1., wide_ / ${CELL / FINE}), h = track(vS);
+          /* Close by along a smooth curve, or the 3 cm squares of the picture would show. The looks around it can do without. */ close_ = step(far, 9.); float w = max(1., wide_ / ${CELL / FINE}), h = track(vS);
           #endif
-           mark = rut(m); thrown = bump(m); clear_ = min(1., clear_ / max(vN.z, .01));
+           float soft_ = texture2D(tDet, sW.xz * 2.7).b; mark = rut(m); thrown = bump(m); clear_ = min(1., clear_ / max(vN.z, .01));
           float a = track(vS + vec2(d.x, 0.) * w), b = track(vS + vec2(0., d.y) * w); g = clamp(vec2(a - h, b - h) / (${CELL / FINE} * w), -1.5, 1.5) * vN.z / max(vN.z, .02) * clear_; mark *= clear_; thrown *= clear_;
-          { /* What lies lower than its surroundings gets less of the sky: the foot of a wall is darkest, a crest is bright. */ float all = 0.; for (int i = 0; i < 4; i++) all += track(vS + d * max(2.2, w) * /* Uneven, or the edge would show again as a ring. */ (far < 9. ? .72 + .56 * speck(floor(sW.xz * 80.) + float(i)) : 1.) * vec2(float(i % 2) * 2. - 1., float(i / 2) * 2. - 1.)); edge = clamp((h - all * .25) * 13., -.8, .16) * clear_; }
+          #ifndef BEST
+          close_ = 0.; /* Between a hole and the level snow beside it the picture passes through what means a ridge. It is thin as a finger, and at full height its shadow lay round every print as rings. */ ridge_ = .35;
+          #endif
+          { /* What lies lower than its surroundings gets less of the sky: the foot of a wall is darkest, a crest is bright. */ float all = 0.; for (int i = 0; i < 4; i++) all += track(vS + d * max(2.2, w) * /* Uneven, or the edge would show again as a ring. */ (1. + (soft_ - .5) * (i % 3 == 0 ? .7 : -.7)) * vec2(float(i % 2) * 2. - 1., float(i / 2) * 2. - 1.)); edge = (h - all * .25) * 13.; /* Softly up to its most, or a bright patch with a rim would lie round every print. */ edge = (edge > 0. ? .16 * edge / (edge + .5) : max(edge, -.8)) * clear_; }
           #if NUM_DIR_LIGHTS > 0
           
 #ifdef BEST
 ${FINE_SHADE}
 #else
-if (far < 34.) { /* Walls, ridges and lumps throw their shadows. */ vec3 L = (vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz; float up = max(L.y, .12) / max(length(L.xz), .05); vec2 to = normalize(L.xz + 1e-5); for (int i = 0; i < 4; i++) { /* Grains blur the edges of the shadow. */ float s = (i == 0 ? .04 : i == 1 ? .09 : i == 2 ? .16 : .27) * (.72 + .56 * mix(.5, speck(floor(sW.xz * 90.)), smoothstep(7., 3., far))); sunk = max(sunk, smoothstep(-.002, .026, track(vS + to * s * snowR.zw) - h - s * up)); } /* Under clouds only a trace of it. */ sunk *= clear_ * smoothstep(34., 24., far) * mix(.2, 1., (1. - snowS.z) / .45); }
+if (far < 34.) { /* Walls, ridges and lumps throw their shadows. */ vec3 L = (vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz; float up = max(L.y, .12) / max(length(L.xz), .05); vec2 to = normalize(L.xz + 1e-5); float s = far < 12. ? .028 * (.85 + .3 * soft_) : .04, wider = far < 12. ? 1.5 : 1.9; for (int i = 0; i < 6; i++) { /* Added up: a wall shades several steps in full, a ridge as narrow as a finger only a little at one. The darkest step alone would show that ridge again as rings. */ if (i > 3 && far > 12.) break; sunk += smoothstep(0., .014 + s * .2, track(vS + to * s * snowR.zw) - h - s * up); s *= wider; } sunk = min(1., sunk * .5); /* Under clouds only a trace of it. */ sunk *= clear_ * smoothstep(34., 24., far) * mix(.2, 1., (1. - snowS.z) / .45); }
 #endif
           #endif
         } }
         // Pushed snow is lumpy, fallen snow is combed by the wind.
         g -= (n1.bb - .5) * vec2(.32, .20) * (1. - pushed) * vB.z + (n2 - .5) * mix(.22, 1.1, pushed) * (.3 + .7 * near);
-        vec3 c = mix(vec3(1.02, 1.05, 1.09), vec3(.97, 1.0, 1.04), pushed) * snowC; c *= .95 + .10 * n1.b; c = combed(c, crust(sW.xz, far) * (1. - pushed) * (1. - mark)); { float k = max(pushed, .7 * smoothstep(.15, .6, thrown)) * smoothstep(26., 12., far) * (1. - mark); if (k > .01) { vec2 p = P + (n2 - .5) * .10; vec3 a = clods(p * 4.6 + n2 * 1.3), b = far < 9. ? clods(p * 19. + 5.) : vec3(0., 0., 1.); float some = smoothstep(.40, .56, n1.b * .4 + n2.x * .6); g += (a.xy * 1.3 * some + b.xy * .8 * (.4 + .6 * n2.y)) * k; c *= 1. - k * (.11 * (1. - a.z) * some + .07 * (1. - b.z)); } }
+        /* Grain, a centimetre or two: without it snow up close is a blur. */ if (near > 0. && (pushed > .05 || far < 18.)) { vec2 n3 = vec2(texture2D(tDet, P * 2.9).b, texture2D(tDet, P.yx * 3.3 + .37).b) - .5; g += n3 * mix(.45, .85, pushed) * near * max(pushed, smoothstep(18., 12., far)) * (1. - .6 * mark); }
+        vec3 c = mix(vec3(1.02, 1.05, 1.09), vec3(.97, 1.0, 1.04), pushed) * snowC; c *= .95 + .10 * n1.b; c = combed(c, crust(sW.xz, far) * (1. - pushed) * (1. - mark)); { float k = max(pushed, .7 * smoothstep(.15, .6, thrown)) * smoothstep(26., 12., far) * (1. - mark); if (k > .01) { vec2 p = P + (n2 - .5) * .10; vec3 a = clods(p * 4.6 + n2 * 1.3), b = far < 9. ? clods(p * 19. + 5.) : vec3(0., 0., 1.); float some = smoothstep(.40, .56, n1.b * .4 + n2.x * .6); g += (a.xy * 2. * some + b.xy * 1.7 * (.4 + .6 * n2.y)) * k; c *= 1. - k * (.16 * (1. - a.z) * some); c *= 1. + k * .05 * (b.z - .6); } }
         #ifdef BEST
         ${FINE_GRAIN}
         #endif
         c = mix(c, mix(vec3(.84, .90, .98), vec3(.66, .75, .88), smoothstep(.05, .14, wide_)) * snowC, mark * .6); c *= 1. - vec3(.50, .42, .30) * sunk; c *= 1. + vec3(.68, .62, .52) * edge; { /* Under clouds the light still comes more from one side. */ float s = dot(g, -snowS.xy) * (mark + thrown); c = combed(c, clamp(s * .55, -1., 1.) * snowS.z); } c *= mix(vec3(1.), vec3(.93, .92, .90), pushed * n2.x);
-        c *= mix(1., .82, pushed * smoothstep(.5, 1.6, length(lean_))); /* Hollows get less of the sky, crests more. */ c *= 1. - .55 * hollow * vec3(1.12, 1., .84); if (snowK.z > .0) { vec4 need = texture2D(tNeed, clamp(vS, 0., 1.)) * step(0., min(min(vS.x, vS.y), min(1. - vS.x, 1. - vS.y))); c = mix(c, c * vec3(1.18, .55, .42), need.b * snowK.z * .7); }
+        c *= mix(1., .82, pushed * smoothstep(.5, 1.6, length(lean_))); /* Hollows get less of the sky, crests more. */ c *= 1. - .55 * hollow * vec3(1.12, 1., .84); if (snowK.z > .0) { vec4 need = texture2D(tNeed, clamp(vS, 0., 1.)) * step(0., min(min(vS.x, vS.y), min(1. - vS.x, 1. - vS.y))); need.rg *= vec2(smoothstep(snowK.w + .02, snowK.w + .06, vN.z), 1.); float line = smoothstep(.5, .35, abs(fract((sW.x + sW.z) * .33) - .5)); c = mix(c, c * vec3(.42, .70, 1.16), need.r * snowK.z * .46 * (1. - .7 * smoothstep(.15, .8, vN.w))); c = mix(c, vec3(.10, .38, .95), smoothstep(.12, .4, need.r) * smoothstep(.88, .6, need.r) * snowK.z * .75 * smoothstep(.5, .1, vN.w)); c = mix(c, c * vec3(.62, 1.05, .66), need.g * snowK.z * (.10 + .34 * line) * (1. - .6 * pushed) * (1. - .8 * smoothstep(.35, .8, vN.z))); c = mix(c, c * vec3(1.18, .55, .42), need.b * snowK.z * .7); }
         /* Crystals that catch the sun: round points about as wide as a pixel at any distance. Each lights up from its own few directions, so they come and go as the eye moves. */
         if (near > 0.) { float z = exp2(floor(log2(max(far, 1.5) * .02))); vec2 p = sW.xz / z, i = floor(p); float s = speck(i + 7.); if (s > .86) { vec2 o = p - i - .2 - .6 * vec2(speck(i + 31.), speck(i + 57.)); vec3 v = normalize(cameraPosition - sW); float turn = sin(dot(v, vec3(speck(i + 3.), speck(i + 11.), speck(i + 19.)) - .5) * 90. + s * 400.); gleam = smoothstep(.16, .05, length(o)) * smoothstep(.72, .98, turn) * near * (1. - .8 * pushed) * (1. - mark); } }
         #ifdef BEST
@@ -194,7 +204,7 @@ if (far < 34.) { /* Walls, ridges and lumps throw their shadows. */ vec3 L = (ve
          diffuseColor.rgb = c;`.replaceAll('snowR_', `vec2(${(1 / this.s.nx).toFixed(8)}, ${(1 / this.s.nz).toFixed(8)})`))
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(normalize(vec3(-lean_.x, 1., -lean_.y)) - vec3(g.x, 0., g.y), 0.)).xyz);')
       .replace('#include <lights_fragment_maps>', 'irradiance += vUp * upLight * PI * (.64 + .36 * inversesqrt(1. + dot(lean_ + g, lean_ + g)));')
-      .replace('#include <envmap_fragment>', '').replace('#include <opaque_fragment>', `outgoingLight += gleam * reflectedLight.directDiffuse * 1.6; #include <opaque_fragment>`.replace('; #include', ';\n#include'));
+      .replace('#include <lights_lambert_pars_fragment>', DEEP).replace('#include <envmap_fragment>', '').replace('#include <opaque_fragment>', `outgoingLight += gleam * reflectedLight.directDiffuse * 1.6; #include <opaque_fragment>`.replace('; #include', ';\n#include'));
     };
   }
 }

@@ -5,11 +5,13 @@ import { FINE } from './layer.ts';
  * same pictures as the plain look and changes nothing about where the snow lies.
  */
 /** The marks are kept every 3 cm. This reads a smooth curve through them, where straight lines between them would show as facets. `nx`, `nz`: cells of the layer. */
+export const marksAt = (nx: number, nz: number) => /* glsl */`float marksAt(vec2 q) { vec2 N = vec2(${nx * FINE}., ${nz * FINE}.), p = q * N - .5, i = floor(p), f = p - i, a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), m = b + c, u = (i + .5 + c / m) / N, v = (i - .5) / N, w = (i + 2.5) / N;
+  float s = textureLod(tMarks, u, 0.).r * m.x * m.y + textureLod(tMarks, vec2(u.x, v.y), 0.).r * m.x * a.y + textureLod(tMarks, vec2(v.x, u.y), 0.).r * a.x * m.y + textureLod(tMarks, vec2(w.x, u.y), 0.).r * d.x * m.y + textureLod(tMarks, vec2(u.x, w.y), 0.).r * m.x * d.y; return clamp(s / (m.x * m.y + (a.y + d.y) * m.x + (a.x + d.x) * m.y), 0., 1.); }
+`;
+/** Height of what tyres and boots left, for the quality "Best". */
 export const fineTrack = (nx: number, nz: number) => /* glsl */`${PEBBLES}
 vec2 frost(vec2 p) { vec2 i = floor(p), f = p - i; f *= f * (3. - 2. * f); return mix(mix(dice3(i).xy, dice3(i + vec2(1., 0.)).xy, f.x), mix(dice3(i + vec2(0., 1.)).xy, dice3(i + 1.).xy, f.x), f.y) - .5; }
-float marksAt(vec2 q) { vec2 N = vec2(${nx * FINE}., ${nz * FINE}.), p = q * N - .5, i = floor(p), f = p - i, a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f), m = b + c, u = (i + .5 + c / m) / N, v = (i - .5) / N, w = (i + 2.5) / N;
-  float s = textureLod(tMarks, u, 0.).r * m.x * m.y + textureLod(tMarks, vec2(u.x, v.y), 0.).r * m.x * a.y + textureLod(tMarks, vec2(v.x, u.y), 0.).r * a.x * m.y + textureLod(tMarks, vec2(w.x, u.y), 0.).r * d.x * m.y + textureLod(tMarks, vec2(u.x, w.y), 0.).r * m.x * d.y; return clamp(s / (m.x * m.y + (a.y + d.y) * m.x + (a.x + d.x) * m.y), 0., 1.); }
-/** Snow breaks, it does not bend: the edge of a rut is nibbled by lumps of every size. Set once for a pixel, and then every look around it agrees. */ float nibble = 0.;
+${marksAt(nx, nz)}/** Snow breaks, it does not bend: the edge of a rut is nibbled by lumps of every size. Set once for a pixel, and then every look around it agrees. */ float nibble = 0.;
 float track(vec2 q) { float m; if (nibble > .01) { vec2 W = q / snowR.zw; m = marksAt(q + (frost(W * 31.) * .015 + frost(W * 83.) * .006) * nibble * snowR.zw); } else m = textureLod(tMarks, q, 0.).r; float up = 1. - rut(m); up *= up; return bump(m) * min(.055, vN.z * .6) - (1. - up * up) * min(vN.z * 1.2, vN.z * .9 + .02); }`;
 
 /** Shadows of walls, ridges and lumps, in small steps. Goes where the plain look takes four. */
