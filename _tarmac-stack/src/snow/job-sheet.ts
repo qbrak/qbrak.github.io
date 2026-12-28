@@ -7,7 +7,7 @@ import { Blade, deposit, flatten, lay, SnowField, step, Tyre } from '../snowpack
 import { CELL, DENSITY, wear, type Edge, type Mix, type Patch, type Tread } from './layer.ts';
 import { FieldSheet } from './sheet.ts';
 
-/** Snow can stand this much higher than a blade with side plates is tall. */ const HEAPED = 1.38;
+/** Snow stands this much higher than a blade with side plates is tall, before it runs over. */ const HEAPED = 1.04; /** What pushed snow is pressed to at most, kg/m3. Plowed banks weigh 250 to 400. */ const DENSE = 280;
 /** Film that a cutting edge leaves on the pavement, kg/m2, and the share of a full film that `take` leaves on average. */ const FILM = 1, WORN = 0.67;
 /** Length of a tyre's contact patch, metres, and the pressures a tyre can have, pascals. */ const PATCH = 0.22, PRESSURE = { least: 60000, most: 900000 };
 const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
@@ -46,7 +46,7 @@ export class JobSheet extends FieldSheet {
   /** The cutting edge moved to `b`. Returns the m3 of heaped snow that went into the bucket. */
   override scoop(a: Edge, b: Edge, speed: number, room: number): number {
     if (b.bottom > 0.5) { this.blade?.lift(); return 0; } const low = b.bottom < 0.03;
-    const B = this.blade ??= new Blade(this.field, { half: b.half, tall: b.tall * (b.plate ? HEAPED : 1), leak: b.leak, plate: b.plate, spill: b.plate ? 0.8 : undefined, wear }); if (Math.hypot(b.x - B.x, b.z - B.z) > 1.5) B.lift();
+    const B = this.blade ??= new Blade(this.field, { half: b.half, tall: b.tall * (b.plate ? HEAPED : 1), leak: b.leak, plate: b.plate, spill: b.plate ? 0.8 : undefined, dense: DENSE, wear }); if (Math.hypot(b.x - B.x, b.z - B.z) > 1.5) B.lift();
     // A cutting edge never leaves bare ground, and leaves more the faster it goes. Slow and pressed down it lifts nearly all of the packed snow.
     B.o.film = low ? FILM * clamp(0.6 + speed * 0.12, 0.65, 1.12) : 0;
     this.swept(a, b, low); return B.move({ x: b.x, z: b.z, fx: Math.cos(b.yaw), fz: -Math.sin(b.yaw), bottom: low ? 0 : b.bottom - 0.02 }, low ? clamp(1.12 - speed / 3.8, 0.06, 0.97) : 0, room * DENSITY.heap).kept / DENSITY.heap;

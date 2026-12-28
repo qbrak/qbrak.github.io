@@ -37,6 +37,9 @@ const tyre = new Tyre(snow, width)           // one per wheel; it remembers wher
 tyre.roll(x, z, pressure, slip, hx, hz)      // slip: metres the tread slid; (hx, hz): the way the wheel points
 step(snow, x, z, fx, fz)                     // a boot
 const blade = new Blade(snow, { half, tall, film, leak })
+// { spill, plate, over, dense }: a box with side plates. It holds what lies level between the plates, up to half their
+// length, and the slope ahead of that. The rest is partly pressed in (up to `dense`), runs over the plates into a ridge
+// on each side, and a little (`over`) falls behind the edge. Without `spill`, the pile ahead grows on without end.
 blade.move(edge, scrape, room)               // room > 0: a bucket that keeps snow
 blade.ahead(edge)                            // kg standing in front, for the vehicle to feel
 take(snow, ...) / deposit(snow, ...)         // a blower's intake and where its stream lands, a shovel, a dumped bucket

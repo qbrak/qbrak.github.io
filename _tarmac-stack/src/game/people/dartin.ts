@@ -49,11 +49,19 @@ export class Mouth {
   /** From the top again. */ restart(m: Mood) { this.left.delete(m); this.seen.delete(m); }
 }
 
-/** How long he puts up with a slow tow. Standing about counts more than double, and a pin in or an airplane in its box buys some time. He is in no hurry to come out twice. */
+/**
+ * How long he puts up with a tug that just stands there. Going slowly is how it should be done, so a tug that moves calms him
+ * down, and a stop to look round is free. Only standing about for longer wears him out. A pin in or an airplane in its box buys
+ * some time, and he is in no hurry to come out twice.
+ */
 export class Temper {
-  private t = 0; private limit = 110;
-  /** A new job. */ calm() { this.t = 0; this.limit = Math.min(this.limit, 200); }
+  private t = 0; private stood = 0; private limit = 60;
+  /** A new job. */ calm() { this.t = this.stood = 0; this.limit = Math.min(this.limit, 200); }
   please(s = 45) { this.t = Math.max(0, this.t - s); }
   /** True when he has had enough. */
-  step(dt: number, moving: boolean) { this.t += dt * (moving ? 1 : 2.2); if (this.t < this.limit) return false; this.t = 0; this.limit = Math.min(420, this.limit + 130); return true; }
+  step(dt: number, moving: boolean) {
+    if (moving) { this.stood = 0; this.t = Math.max(0, this.t - dt); return false; }
+    if ((this.stood += dt) < LOOK_ROUND) return false; this.t += dt; if (this.t < this.limit) return false; this.t = 0; this.limit = Math.min(420, this.limit + 130); return true;
+  }
 }
+/** Seconds that anybody may stand still to look at the wings or the rings. */ const LOOK_ROUND = 30;

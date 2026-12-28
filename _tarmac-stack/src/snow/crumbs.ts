@@ -6,7 +6,7 @@ import type { Edge, SnowLayer } from './layer.ts';
 /** Friction of a lump that slides over snow, m/s², and how much of a fall comes back as a hop. */ const DRAG = 3.4, HOP = 0.16;
 const FREE = 0, FLYING = 1, LYING = 2;
 /**
- * Broken lumps of snow, as solid things: they tumble down the front of the pile on the blade, spill past its ends, and stay lying on the ridges.
+ * Broken lumps of snow, as solid things: they come up over the pile on the blade, fall off past its ends and over its top, and stay lying on the ridges.
  * One draw call. They only ever lie on a `SnowLayer` and weigh nothing in it.
  */
 export class Crumbs {
@@ -20,12 +20,13 @@ export class Crumbs {
   drop(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number) {
     const i = this.next, r = () => Math.random() - 0.5; this.next = (i + 1) % MANY; this.live = Math.max(this.live, i + 1); this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.size[i] = size / 2; const l = Math.hypot(1, 1) || 1; this.turn.set([r() / l, r() / l, r() / l, 1], i * 4); this.state[i] = FLYING; this.mesh.visible = true;
   }
-  /** What the blade does: lumps come up over the pile, roll down in front, and fall off past the ends. */
+  /** What the blade does: while it fills, lumps come up over the pile and roll down in front. Once it is full they run over the side plates and over the top, and stay behind. */
   shove(dt: number, e: Edge, speed: number, full: number, s: SnowLayer) {
     const c = Math.cos(e.yaw), n = -Math.sin(e.yaw), r = Math.random;
-    for (let i = 0; i < this.live; i++) { if (!this.state[i]) continue; const o = i * 3, x = this.p[o] - e.x, z = this.p[o + 2] - e.z, u = x * c + z * n, w = -x * n + z * c; if (u > -0.7 && u < 0.25 && Math.abs(w) < e.half && this.p[o + 1] < e.bottom + e.tall) { /* It is taken along, on top of what is being pushed. */ const f = 0.4 + r() * 1.2, X = e.x + c * f - n * w, Z = e.z + n * f + c * w; this.p[o] = X; this.p[o + 2] = Z; this.p[o + 1] = this.top(X, Z, s) + this.size[i]; this.v[o] = c * speed * 1.2; this.v[o + 1] = 0.5; this.v[o + 2] = n * speed * 1.2; this.state[i] = FLYING; } }
+    for (let i = 0; i < this.live; i++) { if (!this.state[i]) continue; const o = i * 3, x = this.p[o] - e.x, z = this.p[o + 2] - e.z, u = x * c + z * n, w = -x * n + z * c; if (u > -0.7 && u < 0.25 && Math.abs(w) < e.half && this.p[o + 1] < e.bottom + (u > 0 ? e.tall : 0.5)) { /* It is taken along, on top of what is being pushed. */ const f = 0.4 + r() * 1.2, X = e.x + c * f - n * w, Z = e.z + n * f + c * w; this.p[o] = X; this.p[o + 2] = Z; this.p[o + 1] = this.top(X, Z, s) + this.size[i]; this.v[o] = c * speed * 1.2; this.v[o + 1] = 0.5; this.v[o + 2] = n * speed * 1.2; this.state[i] = FLYING; } }
     if (speed < 0.3 || full < 0.12) return; this.owed += Math.min(46, speed * (6 + 14 * full)) * dt; let many = Math.min(5, Math.floor(this.owed)); this.owed -= Math.floor(this.owed);
-    for (; many > 0; many--) { const end = r() < 0.4, side = r() < 0.5 ? -1 : 1, w = end ? side * (e.half - 0.5 + r() * 0.9) : (r() * 2 - 1) * (e.half - 0.4), u = 0.35 + r() * (end ? 1.2 : 0.8), x = e.x + c * u - n * w, z = e.z + n * u + c * w, out = end ? side * (0.5 + r()) : (r() - 0.5) * 0.6, go = speed * (0.9 + 0.45 * r()); this.drop(x, this.top(x, z, s) + 0.08, z, c * go - n * out, 0.5 + r() * 0.9, n * go + c * out, 0.04 + 0.17 * r() ** 2.6 * (0.5 + full * 0.7)); }
+    for (; many > 0; many--) { const run = Math.min(1, Math.max(0, full - 0.6) / 0.25), end = r() < 0.4 + 0.35 * run, side = r() < 0.5 ? -1 : 1; if (!end && r() < run) { /* Over the top, a little slower than the blade, so it goes by under them. */ const w = side * e.half * (0.5 + 0.48 * r()), u = -0.18, go = speed * 0.25; this.drop(e.x + c * u - n * w, e.bottom + e.tall + 0.1, e.z + n * u + c * w, c * go, 0.3 + r() * 0.5, n * go, 0.07 + 0.3 * r() ** 2.4); continue; }
+      const w = end ? side * (e.half - 0.5 + r() * 0.9) : (r() * 2 - 1) * (e.half - 0.4), u = 0.35 + r() * (end ? 1.2 : 0.8), x = e.x + c * u - n * w, z = e.z + n * u + c * w, out = end ? side * (0.5 + r() + 0.7 * run) : (r() - 0.5) * 0.6, go = speed * (0.9 + 0.45 * r()) * (end ? 1 - 0.6 * run : 1); this.drop(x, this.top(x, z, s) + 0.08, z, c * go - n * out, 0.5 + r() * 0.9, n * go + c * out, 0.04 + 0.17 * r() ** 2.6 * (0.5 + full * 0.7)); }
   }
   private top(x: number, z: number, s: SnowLayer) { return this.ground(x, z) + s.depthAt(x, z); }
   update(dt: number, s: SnowLayer) {

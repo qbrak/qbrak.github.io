@@ -138,11 +138,12 @@ export class SnowLayer {
   }
   /** Draw the mark of a tyre into the fine picture. A tread stands out against what was there: the last wheel over a place prints it anew. */
   private scratch(x0: number, z0: number, x1: number, z1: number, r: number, len: number, dx: number, dz: number, v: number, tread: Tread = 'plain', rolled = 0) {
-    if (len > 1.5) return; const f = CELL / FINE, W = this.nx * FINE, D = this.nz * FINE, i0 = Math.max(0, Math.floor((Math.min(x0, x1) - r - this.x0) / f)), i1 = Math.min(W - 1, Math.ceil((Math.max(x0, x1) + r - this.x0) / f)), j0 = Math.max(0, Math.floor((Math.min(z0, z1) - r - this.z0) / f)), j1 = Math.min(D - 1, Math.ceil((Math.max(z0, z1) + r - this.z0) / f));
+    if (len > 1.5) return; const f = CELL / FINE, W = this.nx * FINE, D = this.nz * FINE, i0 = Math.max(0, Math.floor((Math.min(x0, x1) - r - f - this.x0) / f)), i1 = Math.min(W - 1, Math.ceil((Math.max(x0, x1) + r + f - this.x0) / f)), j0 = Math.max(0, Math.floor((Math.min(z0, z1) - r - f - this.z0) / f)), j1 = Math.min(D - 1, Math.ceil((Math.max(z0, z1) + r + f - this.z0) / f));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const ax = this.x0 + (i + 0.5) * f - x0, az = this.z0 + (j + 0.5) * f - z0, along = ax * dx + az * dz, side = -ax * dz + az * dx, over = Math.abs(side), k = j * W + i; if (along < -0.08 || along > len + 0.08 || over > r) continue; let e = 1;
-      if (tread !== 'plain' && along >= 0 && along <= len + 0.02) { const u = rolled + along; e = over > r - f * 0.7 ? 0.8 : tread === 'grooves' ? (Math.abs(over / r - 0.42) < 0.13 ? 0.72 : 1) : tread === 'bars' ? ((u + (side > 0 ? 0.13 : 0) + over * 0.75) % 0.26 < 0.12 && over > 0.02 ? 1 : 0.7) : (((u + (side > 0 ? 0.045 : 0)) % 0.11 < 0.065) && over > 0.012 ? 1 : 0.72); this.marks[k] = Math.max(96, v * e); }
-      else { e = over > r - f ? 0.7 : tread === 'plain' ? 1 : 0.7; const q = v * e; if (q <= this.marks[k]) continue; this.marks[k] = q; } this.mark((i / FINE) | 0, (j / FINE) | 0, 2);
+      const ax = this.x0 + (i + 0.5) * f - x0, az = this.z0 + (j + 0.5) * f - z0, along = ax * dx + az * dz, side = -ax * dz + az * dx, over = Math.abs(side), k = j * W + i; if (along < -0.08 || along > len + 0.08 || over >= r + f * 0.7) continue; let e = 1;
+      /* Its edge is written as how far away it is, so that it runs straight between the points of the picture. In or out alone would give a track that turns a stair for an edge. */ if (over > r - f * 0.7) { const q = LIGHT_MARK + Math.max(0, v * 0.8 - LIGHT_MARK) * (0.5 + (r - over) / (1.4 * f)); if (q > this.marks[k]) { this.marks[k] = q; this.mark((i / FINE) | 0, (j / FINE) | 0, 2); } continue; }
+      if (tread !== 'plain' && along >= 0 && along <= len + 0.02) { const u = rolled + along; e = tread === 'grooves' ? (Math.abs(over / r - 0.42) < 0.13 ? 0.72 : 1) : tread === 'bars' ? ((u + (side > 0 ? 0.13 : 0) + over * 0.75) % 0.26 < 0.12 && over > 0.02 ? 1 : 0.7) : (((u + (side > 0 ? 0.045 : 0)) % 0.11 < 0.065) && over > 0.012 ? 1 : 0.72); this.marks[k] = Math.max(96, v * e); }
+      else { e = tread === 'plain' ? 1 : 0.7; const q = v * e; if (q <= this.marks[k]) continue; this.marks[k] = q; } this.mark((i / FINE) | 0, (j / FINE) | 0, 2);
     }
   }
 
@@ -288,7 +289,7 @@ export class SnowLayer {
   /** Weight of snow leaning on the edge from in front, as newtons of drag, and how full the front is, 0 to 1. */
   ahead(b: Edge, out: { force: number; turn: number; full: number }) {
     const c = Math.cos(b.yaw), s = -Math.sin(b.yaw), dw = 0.4, g = 9.81 * DENSITY.heap; let force = 0, turn = 0, full = 0, n = 0;
-    for (let w = -b.half + dw / 2; w < b.half; w += dw) { let area = 0, deep = 0, face = 0; for (let u = 0.2; u < 2.9; u += 0.25) { const k = this.index(b.x + c * u - s * w, b.z + s * u + c * w); if (k < 0) continue; const h = Math.max(0, this.heap[k] + this.powder[k] * TO_HEAP - b.bottom); area += h * 0.25; if (u < 0.6) face = Math.max(face, h); if (u > 1.5 && u < 2.1) deep = Math.max(deep, h); } const f = (1.0 * g * area + 1.5 * g * deep * deep) * dw; force += f; turn += f * w; full += Math.min(1, face / (b.tall * (b.plate ? 1.2 : 1))); n++; }
+    for (let w = -b.half + dw / 2; w < b.half; w += dw) { let area = 0, deep = 0, face = 0; for (let u = 0.2; u < 2.9; u += 0.25) { const k = this.index(b.x + c * u - s * w, b.z + s * u + c * w); if (k < 0) continue; const h = Math.max(0, this.heap[k] + this.powder[k] * TO_HEAP - b.bottom); area += h * 0.25; if (u < 0.6) face = Math.max(face, h); if (u > 1.5 && u < 2.1) deep = Math.max(deep, h); } const f = (1.0 * g * area + 1.5 * g * deep * deep) * dw; force += f; turn += f * w; full += Math.min(1, face / (b.tall * (b.plate ? 0.85 : 1))); n++; }
     out.force = force; out.turn = turn; out.full = full / Math.max(1, n); return out;
   }
 

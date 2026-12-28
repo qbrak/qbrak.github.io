@@ -11,6 +11,7 @@ export const SCENES = [
   { name: 'into-the-hangar-from-the-seat', screen: 'phone', set: () => looks.hall('pov') },
   { name: 'into-the-hangar-from-behind', screen: 'side', set: () => looks.hall('chase') },
   { name: 'hangar-from-above', screen: 'side', set: () => looks.hall('top') },
+  { name: 'night-stop-from-above', screen: 'phone', set: () => looks.job('airliners', { view: 'top' }) },
   { name: 'jet-tow-sideways-phone', screen: 'side', set: () => looks.job('jets', { hooked: true }) },
   { name: 'plow-first-snow', screen: 'side', set: () => looks.job('snow-first') },
   { name: 'plow-after-a-long-push', screen: 'side', set: async () => { await looks.job('snow-first'); await looks.pushOn(); } },
